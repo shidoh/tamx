@@ -3,6 +3,8 @@ package cli
 import (
 	"log"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
@@ -13,12 +15,50 @@ import (
 )
 
 // resolveRepo picks the repository whose files an agent may attach:
-// the --repo flag if given, otherwise the git root above cwd ("" if none).
+// the --repo flag if given, otherwise the git root above cwd ("" if none; never $HOME or /).
 func resolveRepo(flag, cwd string) string {
 	if flag != "" {
 		return flag
 	}
 	return fileguard.FindRepoRoot(cwd)
+}
+
+// newGuard builds the attachment guard. The client config (it holds tokens) is always
+// denied, and so is its directory unless that directory is or contains a root the agent
+// was given (a config kept in the repo root must not deny the whole repo).
+func newGuard(repo string, allowed []string, cfgPath string) (*fileguard.Guard, error) {
+	denies := []string{cfgPath}
+	dir := filepath.Dir(cfgPath)
+	if !containsRoot(dir, append([]string{repo}, allowed...)) {
+		denies = append(denies, dir)
+	}
+	return fileguard.New(repo, allowed, denies...)
+}
+
+// containsRoot reports whether dir is one of roots or an ancestor of one.
+func containsRoot(dir string, roots []string) bool {
+	d := realOrAbs(dir)
+	for _, r := range roots {
+		if r == "" {
+			continue
+		}
+		rel, err := filepath.Rel(d, realOrAbs(r))
+		if err == nil && (rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))) {
+			return true
+		}
+	}
+	return false
+}
+
+func realOrAbs(p string) string {
+	if real, err := filepath.EvalSymlinks(p); err == nil {
+		return real
+	}
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return p
+	}
+	return abs
 }
 
 // announce tells every server this endpoint exists, so others can write to it before the first tool call.
@@ -48,7 +88,11 @@ func newMCPCmd(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			guard, err := fileguard.New(resolveRepo(repo, cwd), s.cfg.AllowedDirs)
+			cfgPath, err := deps.configPath()
+			if err != nil {
+				return err
+			}
+			guard, err := newGuard(resolveRepo(repo, cwd), s.cfg.AllowedDirs, cfgPath)
 			if err != nil {
 				return err
 			}

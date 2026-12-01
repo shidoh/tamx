@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"github.com/go-git/go-git/v5/plumbing/format/gitignore"
+
+	"github.com/shidoh/tamx/internal/namefold"
 )
 
 // Reasons a path can be denied.
@@ -35,12 +37,21 @@ type Guard struct {
 	repoRoot string // symlink-resolved, may be empty
 	allowed  []string
 	matcher  gitignore.Matcher // nil when no repo or no patterns
+	denied   []string          // namefold keys of always-denied paths (with their subtrees)
 }
 
 // New builds a Guard. repoRoot may be empty. Roots are symlink-resolved;
 // allowed dirs that do not exist are skipped (nothing can be read from them).
-func New(repoRoot string, allowedDirs []string) (*Guard, error) {
+// denyPaths (files or directories, such as the client config) are always denied.
+func New(repoRoot string, allowedDirs []string, denyPaths ...string) (*Guard, error) {
 	g := &Guard{}
+	for _, p := range denyPaths {
+		real, err := resolveLoose(p)
+		if err != nil {
+			return nil, fmt.Errorf("deny path %q: %w", p, err)
+		}
+		g.denied = append(g.denied, namefold.Key(real))
+	}
 	if repoRoot != "" {
 		root, err := resolveRoot(repoRoot)
 		if err != nil {
@@ -72,6 +83,27 @@ func resolveRoot(p string) (string, error) {
 	return filepath.EvalSymlinks(abs)
 }
 
+// resolveLoose resolves symlinks in the longest existing prefix of p, so a deny
+// path that does not exist yet still compares equal to its future real path.
+func resolveLoose(p string) (string, error) {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return "", err
+	}
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		return real, nil
+	}
+	parent := filepath.Dir(abs)
+	if parent == abs {
+		return abs, nil
+	}
+	dir, err := resolveLoose(parent)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, filepath.Base(abs)), nil
+}
+
 func loadIgnore(root string) (gitignore.Matcher, error) {
 	f, err := os.Open(filepath.Join(root, ignoreFileName))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -88,9 +120,9 @@ func loadIgnore(root string) (gitignore.Matcher, error) {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		// Lower-cased: matching is case-insensitive on every OS (fail closed;
-		// on case-sensitive filesystems this may over-deny).
-		patterns = append(patterns, gitignore.ParsePattern(strings.ToLower(line), nil))
+		// Folded: matching is case- and normalization-insensitive on every OS
+		// (fail closed; on case-sensitive filesystems this may over-deny).
+		patterns = append(patterns, gitignore.ParsePattern(namefold.Key(line), nil))
 	}
 	if err := sc.Err(); err != nil {
 		return nil, fmt.Errorf("read %s: %w", ignoreFileName, err)
@@ -98,8 +130,8 @@ func loadIgnore(root string) (gitignore.Matcher, error) {
 	return gitignore.NewMatcher(patterns), nil
 }
 
-// Check returns the absolute, symlink-resolved path if the agent may read it,
-// a *DeniedError if not, or a plain error if the file cannot be resolved.
+// Check returns the absolute, symlink-resolved path (spelled as on disk) if the
+// agent may read it, a *DeniedError if not, or a plain error if the file cannot be resolved.
 func (g *Guard) Check(path string) (string, error) {
 	abs := path
 	if !filepath.IsAbs(path) {
@@ -124,9 +156,15 @@ func (g *Guard) Check(path string) (string, error) {
 	}
 	// rootFor guarantees real is inside root, so Rel cannot fail.
 	rel, _ := filepath.Rel(root, real)
-	segs := strings.Split(filepath.ToSlash(rel), "/")
+	// Deny lists apply to the on-disk names: a case-insensitive filesystem opens
+	// "ſecrets/x" as "secrets/x", so the spelling the caller used must not decide.
+	segs, ok := canonicalSegs(root, strings.Split(filepath.ToSlash(rel), "/"))
+	if !ok {
+		return "", &DeniedError{Path: path, Reason: ReasonOutsideAllowed}
+	}
+	real = filepath.Join(append([]string{root}, segs...)...)
 
-	if builtinDenied(segs) {
+	if builtinDenied(segs) || g.explicitlyDenied(real) {
 		return "", &DeniedError{Path: path, Reason: ReasonBuiltin}
 	}
 	if root == g.repoRoot && g.ignored(segs) {
@@ -164,18 +202,11 @@ func isInside(root, p string) bool {
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// builtinDenied checks every segment case-insensitively (APFS/NTFS) after
-// trimming trailing dots and spaces (Windows aliasing). A segment with ':'
-// (Windows alternate data streams) is denied outright.
-func builtinDenied(segs []string) bool {
-	for _, raw := range segs {
-		if strings.Contains(raw, ":") {
-			return true
-		}
-		s := strings.ToLower(strings.TrimRight(raw, ". "))
-		if strings.HasPrefix(s, ".env") || strings.HasSuffix(s, ".pem") ||
-			strings.HasSuffix(s, ".key") || strings.HasPrefix(s, "id_") ||
-			s == ".git" || s == ".ssh" {
+// explicitlyDenied reports whether real is, or lies under, one of the deny paths.
+func (g *Guard) explicitlyDenied(real string) bool {
+	key := namefold.Key(real)
+	for _, d := range g.denied {
+		if key == d || isInside(d, key) {
 			return true
 		}
 	}
@@ -187,32 +218,14 @@ func (g *Guard) ignored(segs []string) bool {
 	if g.matcher == nil {
 		return false
 	}
-	lower := make([]string, len(segs))
+	folded := make([]string, len(segs))
 	for i, s := range segs {
-		lower[i] = strings.ToLower(s)
+		folded[i] = namefold.Key(s)
 	}
-	for i := 1; i < len(lower); i++ {
-		if g.matcher.Match(lower[:i], true) {
+	for i := 1; i < len(folded); i++ {
+		if g.matcher.Match(folded[:i], true) {
 			return true
 		}
 	}
-	return g.matcher.Match(lower, false)
-}
-
-// FindRepoRoot walks up from dir looking for .git; returns "" if none.
-func FindRepoRoot(dir string) string {
-	d, err := filepath.Abs(dir)
-	if err != nil {
-		return ""
-	}
-	for {
-		if _, err := os.Lstat(filepath.Join(d, ".git")); err == nil {
-			return d
-		}
-		parent := filepath.Dir(d)
-		if parent == d {
-			return ""
-		}
-		d = parent
-	}
+	return g.matcher.Match(folded, false)
 }
