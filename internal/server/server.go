@@ -39,7 +39,6 @@ const (
 	// jsonHeadroom is extra room for the JSON envelope around the message body.
 	jsonHeadroom      = 16 << 10
 	idleTimeout       = 120 * time.Second
-	dataDirPerm       = 0o750
 	dbFileName        = "tamx.db"
 	blobDirName       = "blobs"
 	shutdownTimeout   = 10 * time.Second
@@ -420,8 +419,12 @@ func Run(ctx context.Context, cfg Config) error {
 	return nil
 }
 
-// dbFilePerm keeps the database (tokens hashes, every letter) from other local users.
-const dbFilePerm = 0o600
+// The data directory, the database and backups hold token hashes and every letter: they are
+// owner-only, whatever the umask. Attachments are owner-only too (see package blob).
+const (
+	ownerDirPerm  = 0o700
+	ownerFilePerm = 0o600
+)
 
 // openDB opens the server database and makes it and its WAL files private.
 func openDB(dataDir string) (*sqlite.DB, error) {
@@ -431,7 +434,7 @@ func openDB(dataDir string) (*sqlite.DB, error) {
 		return nil, err
 	}
 	for _, p := range []string{path, path + "-wal", path + "-shm"} {
-		if err := os.Chmod(p, dbFilePerm); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := os.Chmod(p, ownerFilePerm); err != nil && !errors.Is(err, os.ErrNotExist) {
 			_ = db.Close()
 			return nil, fmt.Errorf("chmod %s: %w", p, err)
 		}
@@ -468,7 +471,7 @@ func Init(cfg Config, adminName string) (string, error) {
 	if err := cfg.checkTLS(); err != nil {
 		return "", err
 	}
-	if err := os.MkdirAll(cfg.DataDir, dataDirPerm); err != nil {
+	if err := os.MkdirAll(cfg.DataDir, ownerDirPerm); err != nil {
 		return "", fmt.Errorf("create data dir: %w", err)
 	}
 	db, err := openDB(cfg.DataDir)

@@ -17,13 +17,10 @@ import (
 )
 
 const (
-	backupDirPerm = 0o750
 	// backupBlobLimit is the per-file limit of the backup blob store: copy whatever the server stored.
 	backupBlobLimit   = 1 << 50
 	snapshotTimeFmt   = "20060102T150405Z"
 	snapshotTmpSuffix = ".tmp"
-	// snapshotPerm keeps the snapshot from other users, as the database itself.
-	snapshotPerm      = 0o640
 	backupBusyTimeout = "busy_timeout(10000)"
 )
 
@@ -48,7 +45,7 @@ func backupAt(ctx context.Context, cfg Config, outDir string, now time.Time) (Ba
 	if err := cfg.validate(); err != nil {
 		return BackupResult{}, err
 	}
-	if err := os.MkdirAll(outDir, backupDirPerm); err != nil {
+	if err := os.MkdirAll(outDir, ownerDirPerm); err != nil {
 		return BackupResult{}, fmt.Errorf("backup: create out dir: %w", err)
 	}
 	dst := filepath.Join(outDir, "tamx-"+now.UTC().Format(snapshotTimeFmt)+".db")
@@ -91,7 +88,7 @@ func snapshotDB(ctx context.Context, src, dst string) (err error) {
 	if _, err := conn.ExecContext(ctx, `VACUUM INTO ?`, tmp); err != nil {
 		return fmt.Errorf("backup: vacuum into: %w", err)
 	}
-	if err := os.Chmod(tmp, snapshotPerm); err != nil {
+	if err := os.Chmod(tmp, ownerFilePerm); err != nil {
 		return fmt.Errorf("backup: chmod snapshot: %w", err)
 	}
 	if err := syncFile(tmp); err != nil {

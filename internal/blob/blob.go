@@ -16,8 +16,9 @@ import (
 )
 
 const (
-	dirPerm    = 0o750
-	filePerm   = 0o640
+	// dirPerm and filePerm keep attachments to the server's own user, as the database.
+	dirPerm    = 0o700
+	filePerm   = 0o600
 	tempPrefix = ".put-"
 )
 
