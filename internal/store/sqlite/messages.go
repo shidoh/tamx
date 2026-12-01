@@ -225,8 +225,8 @@ func (d *DB) GetMessage(ctx context.Context, userID, id int64) (model.Message, e
 	return loadMessage(ctx, d.sql, userID, id)
 }
 
-// ListMessages lists headers newest first.
-func (d *DB) ListMessages(ctx context.Context, userID int64, q store.ListQuery) ([]store.Header, error) {
+// listSQL builds the listing query of ListMessages.
+func listSQL(userID int64, q store.ListQuery) (string, []any) {
 	limit := q.Limit
 	if limit <= 0 {
 		limit = defaultListLimit
@@ -246,6 +246,9 @@ func (d *DB) ListMessages(ctx context.Context, userID int64, q store.ListQuery) 
 		sb   strings.Builder
 		args []any
 	)
+	// order is the id column the listing is sorted on: in the inbox it is the deliveries'
+	// message_id, so SQLite walks deliveries_user_folder in order instead of sorting.
+	order := "m.id"
 	if q.Awaiting || folder == model.FolderSent {
 		folderExpr := `'` + model.FolderSent + `'`
 		fmt.Fprintf(&sb, cols, "1", folderExpr)
@@ -259,6 +262,7 @@ func (d *DB) ListMessages(ctx context.Context, userID int64, q store.ListQuery) 
 					WHERE j.value<>su.name AND substr(j.value, 1, length(su.name)+1)<>su.name||'+')`)
 		}
 	} else {
+		order = "dl.message_id"
 		fmt.Fprintf(&sb, cols, "dl.is_read", "dl.folder")
 		sb.WriteString(`JOIN deliveries dl ON dl.message_id=m.id WHERE dl.user_id=? AND dl.folder=?`)
 		args = append(args, userID, folder)
@@ -275,13 +279,19 @@ func (d *DB) ListMessages(ctx context.Context, userID int64, q store.ListQuery) 
 		args = append(args, q.From)
 	}
 	if q.BeforeID > 0 {
-		sb.WriteString(` AND m.id<?`)
+		sb.WriteString(` AND ` + order + `<?`)
 		args = append(args, q.BeforeID)
 	}
-	sb.WriteString(` ORDER BY m.id DESC LIMIT ?`)
+	sb.WriteString(` ORDER BY ` + order + ` DESC LIMIT ?`)
 	args = append(args, limit)
 
-	rows, err := d.sql.QueryContext(ctx, sb.String(), args...)
+	return sb.String(), args
+}
+
+// ListMessages lists headers newest first.
+func (d *DB) ListMessages(ctx context.Context, userID int64, q store.ListQuery) ([]store.Header, error) {
+	query, args := listSQL(userID, q)
+	rows, err := d.sql.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
