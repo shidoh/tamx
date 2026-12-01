@@ -64,7 +64,6 @@ type Store interface {
 	ListRules(ctx context.Context, userID int64) ([]model.Rule, error)
 	AddRule(ctx context.Context, userID int64, r model.Rule) (model.Rule, error)
 	DeleteRule(ctx context.Context, userID, id int64) error
-	RulesFor(ctx context.Context, userID int64) ([]model.Rule, error)
 	GroupsOf(ctx context.Context, userName string) ([]string, error)
 	HasAttachmentAccess(ctx context.Context, userID int64, sha string) (bool, error)
 	// RecordBlobUpload remembers that the user uploaded the blob sha.

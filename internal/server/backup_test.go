@@ -83,7 +83,13 @@ func TestBackupConsistentWhileServing(t *testing.T) {
 			sent.Add(1)
 		}
 	}()
+	deadline := time.Now().Add(30 * time.Second)
 	for sent.Load() < 3 { // make sure writes overlap the backup
+		if werr.Load() != nil || time.Now().After(deadline) {
+			stop.Store(true)
+			wg.Wait()
+			t.Fatalf("writer did not get going: sent %d, err %v", sent.Load(), werr.Load())
+		}
 		time.Sleep(time.Millisecond)
 	}
 

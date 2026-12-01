@@ -51,11 +51,11 @@ func TestSubjectAndClientLimits(t *testing.T) {
 	for name, c := range map[string][2]string{
 		"long subject":     {strings.Repeat("я", 301), ""},
 		"newline":          {"a\nb", ""},
-		"format char":      {"a‮b", ""},
-		"line separator":   {"a b", ""},
+		"format char":      {"a\u202eb", ""},
+		"line separator":   {"a\u2028b", ""},
 		"long client":      {"s", strings.Repeat("c", 65)},
 		"control client":   {"s", "cli\x1b[31m"},
-		"format in client": {"s", "cli​"},
+		"format in client": {"s", "cli\u200b"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			requireError(t, send(c[0], c[1]), http.StatusBadRequest, "bad_request")

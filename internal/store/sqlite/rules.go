@@ -97,11 +97,6 @@ func (d *DB) ListRules(ctx context.Context, userID int64) ([]model.Rule, error) 
 	return loadRules(ctx, d.sql, userID)
 }
 
-// RulesFor is the public read of a user's rules (same as ListRules).
-func (d *DB) RulesFor(ctx context.Context, userID int64) ([]model.Rule, error) {
-	return loadRules(ctx, d.sql, userID)
-}
-
 // GroupsOf returns the names of the groups the named user belongs to.
 func (d *DB) GroupsOf(ctx context.Context, userName string) ([]string, error) {
 	var id int64
