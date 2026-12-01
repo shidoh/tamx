@@ -87,12 +87,12 @@ func (t *tools) send(ctx context.Context, _ *mcp.CallToolRequest, in sendIn) (*m
 	if kind != kindRequest && kind != kindInfo {
 		return fail("kind must be %q or %q", kindRequest, kindInfo), nil, nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, transferTimeout)
-	defer cancel()
 	atts, refusal := t.attach(ctx, in.Files)
 	if refusal != nil {
 		return refusal, nil, nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, apiTimeout)
+	defer cancel()
 	ref, err := t.c.Send(ctx, api.SendRequest{
 		To: in.To, Subject: in.Subject, Body: in.Body, Kind: kind, Client: t.clientTag, Attachments: atts,
 	})
@@ -110,9 +110,9 @@ type replyIn struct {
 }
 
 func (t *tools) reply(ctx context.Context, _ *mcp.CallToolRequest, in replyIn) (*mcp.CallToolResult, any, error) {
-	ctx, cancel := context.WithTimeout(ctx, transferTimeout)
+	apiCtx, cancel := context.WithTimeout(ctx, apiTimeout)
 	defer cancel()
-	orig, err := t.c.Get(ctx, in.ID)
+	orig, err := t.c.Get(apiCtx, in.ID)
 	if err != nil {
 		return apiFail(err), nil, nil
 	}
@@ -125,14 +125,14 @@ func (t *tools) reply(ctx context.Context, _ *mcp.CallToolRequest, in replyIn) (
 		subject = "Re: " + subject
 	}
 	replyAll := in.All == nil || *in.All
-	ref, err := t.c.Send(ctx, api.SendRequest{
+	ref, err := t.c.Send(apiCtx, api.SendRequest{
 		Subject: subject, Body: in.Body, Kind: kindInfo, Client: t.clientTag,
 		Attachments: atts, InReplyTo: &in.ID, ReplyAll: replyAll,
 	})
 	if err != nil {
 		return apiFail(err), nil, nil
 	}
-	return text(fmt.Sprintf("Replied #%d in thread %d.", in.ID, ref.ThreadID)), nil, nil
+	return text(fmt.Sprintf("Replied #%d in thread %d.", ref.ID, ref.ThreadID)), nil, nil
 }
 
 // attach checks every file, then uploads them all. A non-nil result is a refusal
@@ -141,6 +141,8 @@ func (t *tools) attach(ctx context.Context, files []string) ([]api.AttachmentRef
 	if len(files) == 0 {
 		return nil, nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, transferTimeout)
+	defer cancel()
 	abs := make([]string, len(files))
 	for i, f := range files {
 		p, err := t.guard.Check(f)
@@ -218,17 +220,19 @@ type readIn struct {
 }
 
 func (t *tools) read(ctx context.Context, _ *mcp.CallToolRequest, in readIn) (*mcp.CallToolResult, any, error) {
-	ctx, cancel := context.WithTimeout(ctx, transferTimeout)
+	apiCtx, cancel := context.WithTimeout(ctx, apiTimeout)
 	defer cancel()
-	m, err := t.c.Get(ctx, in.ID)
+	m, err := t.c.Get(apiCtx, in.ID)
 	if err != nil {
 		return apiFail(err), nil, nil
 	}
-	_, paths, err := localstore.Save(ctx, t.inboxDir, m, t.c.Download)
+	saveCtx, cancelSave := context.WithTimeout(ctx, transferTimeout)
+	defer cancelSave()
+	_, paths, err := localstore.Save(saveCtx, t.inboxDir, m, t.c.Download)
 	if err != nil {
 		return fail("saving letter #%d locally: %v", in.ID, err), nil, nil
 	}
-	if err := t.c.MarkRead(ctx, in.ID); err != nil {
+	if err := t.c.MarkRead(apiCtx, in.ID); err != nil {
 		return apiFail(err), nil, nil
 	}
 	return text(formatLetter(m, paths)), nil, nil
