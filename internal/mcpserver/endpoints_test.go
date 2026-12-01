@@ -8,8 +8,9 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/require"
 
+	"github.com/shidoh/tamx/internal/accounts"
 	"github.com/shidoh/tamx/internal/api"
-	"github.com/shidoh/tamx/internal/client"
+	"github.com/shidoh/tamx/internal/config"
 	"github.com/shidoh/tamx/internal/fileguard"
 	"github.com/shidoh/tamx/internal/mcpserver"
 )
@@ -19,19 +20,10 @@ func (e *env) sessionAt(t *testing.T, user, endpoint string) *mcp.ClientSession 
 	t.Helper()
 	g, err := fileguard.New(e.repo, nil)
 	require.NoError(t, err)
-	c := client.New(e.url, e.tokens[user], nil).WithEndpoint(endpoint)
-	_, err = c.Me(context.Background()) // what `tamx mcp` does at start: announce the endpoint
+	set, err := accounts.New(config.Client{Accounts: []config.Account{{Name: "default", ServerURL: e.url, Token: e.tokens[user]}}}, nil, endpoint)
 	require.NoError(t, err)
-	srv := mcpserver.New(c, g, filepath.Join(t.TempDir(), "inbox"), "mcp")
-	t1, t2 := mcp.NewInMemoryTransports()
-	ctx := context.Background()
-	ss, err := srv.Connect(ctx, t1, nil)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = ss.Close() })
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil).Connect(ctx, t2, nil)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = cs.Close() })
-	return cs
+	require.Empty(t, set.Announce(context.Background())) // what `tamx mcp` does at start
+	return connect(t, mcpserver.New(set, g, filepath.Join(t.TempDir(), "inbox"), "mcp"))
 }
 
 func TestInboxAllAndEndpointDirectory(t *testing.T) {

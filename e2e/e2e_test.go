@@ -76,13 +76,19 @@ func freeAddr(t *testing.T) string {
 	return l.Addr().String()
 }
 
-// startServer initialises and runs a server; returns its URL and the admin token.
+// startServer initialises and runs a server of team acme; returns its URL and the admin token.
 func startServer(t *testing.T, adminName string) (url, adminToken string) {
+	t.Helper()
+	return startTeamServer(t, adminName, "acme")
+}
+
+// startTeamServer initialises and runs a server of the team; returns its URL and the admin token.
+func startTeamServer(t *testing.T, adminName, team string) (url, adminToken string) {
 	t.Helper()
 	dir := t.TempDir()
 	addr := freeAddr(t)
 	cfg := filepath.Join(dir, "server.toml")
-	body := fmt.Sprintf("listen = %q\ndata_dir = %q\nteam = \"acme\"\n", addr, filepath.Join(dir, "data"))
+	body := fmt.Sprintf("listen = %q\ndata_dir = %q\nteam = %q\n", addr, filepath.Join(dir, "data"), team)
 	require.NoError(t, os.WriteFile(cfg, []byte(body), 0o600))
 
 	adminToken = runTamx(t, nil, "init", "--config", cfg, "--admin", adminName)
@@ -172,16 +178,14 @@ func (s *session) call(name string, args map[string]any) string {
 	return sb.String()
 }
 
-var idRe = regexp.MustCompile(`#(\d+)`)
+var idRe = regexp.MustCompile(`[a-z0-9._-]+#\d+`)
 
-func firstID(t *testing.T, text string) int64 {
+// firstID returns the first letter number "<team>#<id>" in text.
+func firstID(t *testing.T, text string) string {
 	t.Helper()
-	m := idRe.FindStringSubmatch(text)
-	require.NotNil(t, m, "no #id in %q", text)
-	var id int64
-	_, err := fmt.Sscan(m[1], &id)
-	require.NoError(t, err)
-	return id
+	ref := idRe.FindString(text)
+	require.NotEmpty(t, ref, "no <team>#<id> in %q", text)
+	return ref
 }
 
 func TestAcceptance(t *testing.T) {
@@ -294,4 +298,37 @@ func TestEndpointsAndLettersToSelf(t *testing.T) {
 	m2.call("reply", map[string]any{"id": note, "body": "done"})
 	require.Contains(t, m1.call("inbox", map[string]any{}), "Re: Note to m2")
 	require.NotContains(t, m2.call("inbox", map[string]any{}), "Re: Note to m2")
+}
+
+func TestTwoServersOneClient(t *testing.T) {
+	workURL, workAdmin := startTeamServer(t, "a", "acme")
+	homeURL, homeAdmin := startTeamServer(t, "a", "fam")
+
+	// a has an account on each server; b is on the home server only.
+	a := newUser(t, "a")
+	require.Contains(t, a.tamx(t, "login", "--server", workURL, "--token", workAdmin, "--account", "work", "--inbox-dir", a.inbox), "Logged in as a@acme")
+	require.Contains(t, a.tamx(t, "login", "--server", homeURL, "--token", homeAdmin, "--account", "home"), "Logged in as a@fam")
+	b := newUser(t, "b")
+	b.login(t, homeURL, a.tamx(t, "--account", "home", "admin", "user", "add", "b"))
+
+	sa := a.mcpSession(t, t.TempDir())
+	sb := b.mcpSession(t, t.TempDir())
+	dir := sa.call("directory", map[string]any{})
+	require.Contains(t, dir, "Account work (acme):\nUsers: a (")
+	require.Contains(t, dir, "Account home (fam):\nUsers: a (")
+
+	sent := sa.call("send", map[string]any{"to": []string{"b@fam"}, "subject": "Across servers", "body": "hi"})
+	require.Contains(t, sent, "Sent fam#")
+	got := sb.call("inbox", map[string]any{})
+	require.Contains(t, got, "Across servers")
+	sb.call("reply", map[string]any{"id": firstID(t, got), "body": "hello back"})
+
+	inbox := sa.call("inbox", map[string]any{})
+	ref := firstID(t, inbox)
+	require.True(t, strings.HasPrefix(ref, "fam#"), inbox)
+	require.Contains(t, sa.call("read", map[string]any{"id": ref}), "hello back")
+	saved, err := filepath.Glob(filepath.Join(a.inbox, "fam", "*", "message.md"))
+	require.NoError(t, err)
+	require.Len(t, saved, 1)
+	require.Contains(t, a.tamx(t, "inbox", "--account", "work"), "No messages.")
 }

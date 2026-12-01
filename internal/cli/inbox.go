@@ -3,6 +3,7 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
+	"github.com/shidoh/tamx/internal/accounts"
 	"github.com/shidoh/tamx/internal/client"
 	"github.com/shidoh/tamx/internal/mcpserver"
 )
@@ -15,20 +16,30 @@ func newInboxCmd(deps Deps) *cobra.Command {
 	var limit int
 	cmd := &cobra.Command{
 		Use:   "inbox",
-		Short: "List letter headers",
+		Short: "List letter headers (of all accounts, newest first, unless --account)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := deps.open(clientTag)
 			if err != nil {
 				return err
 			}
+			s.fillTeams(cmd)
 			ctx, cancel := call(cmd)
 			defer cancel()
-			list, err := s.c.List(ctx, client.ListOptions{Folder: folder, Unread: unread, Awaiting: awaiting, From: from, Limit: limit, All: all})
+			opts := client.ListOptions{Folder: folder, Unread: unread, Awaiting: awaiting, From: from, Limit: limit, All: all}
+			if account(cmd) == "" && !s.set.Single() {
+				hs, failed := s.set.List(ctx, opts)
+				return line(cmd, mcpserver.FormatInbox(hs, failed))
+			}
+			c, acc, err := s.set.ForName(account(cmd))
 			if err != nil {
 				return err
 			}
-			return line(cmd, mcpserver.FormatHeaders(list.Messages))
+			list, err := c.List(ctx, opts)
+			if err != nil {
+				return err
+			}
+			return line(cmd, mcpserver.FormatHeaders(accounts.Tag(acc.Team, list.Messages)))
 		},
 	}
 	cmd.Flags().StringVar(&folder, "folder", "Inbox", "folder to list (Sent shows letters you sent)")

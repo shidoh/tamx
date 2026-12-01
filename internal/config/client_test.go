@@ -21,8 +21,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	// Arrange
 	path := filepath.Join(t.TempDir(), "nested", "config.toml")
 	want := Client{
-		ServerURL:   "https://tamx.example.test",
-		Token:       "abc_DEF-123",
+		Accounts:    []Account{{Name: "default", ServerURL: "https://tamx.example.test", Token: "abc_DEF-123", Team: "corp"}},
 		InboxDir:    "/var/tamx/inbox",
 		AllowedDirs: []string{"/work/a", "/work/b"},
 	}
@@ -37,7 +36,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if got.ServerURL != want.ServerURL || got.Token != want.Token || got.InboxDir != want.InboxDir {
+	if len(got.Accounts) != 1 || got.Accounts[0] != want.Accounts[0] || got.InboxDir != want.InboxDir || got.DefaultAccount != "default" {
 		t.Fatalf("scalar fields: got %+v, want %+v", got, want)
 	}
 	if len(got.AllowedDirs) != len(want.AllowedDirs) {
@@ -56,7 +55,7 @@ func TestSaveLeavesNoTempFilesBehind(t *testing.T) {
 	path := filepath.Join(dir, "config.toml")
 
 	// Act
-	if err := Save(path, Client{ServerURL: "https://x"}); err != nil {
+	if err := Save(path, one("https://x", "")); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 
@@ -82,7 +81,7 @@ func TestSaveWritesFileWith0600(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 
 	// Act
-	if err := Save(path, Client{Token: "secret"}); err != nil {
+	if err := Save(path, one("https://x", "secret")); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 
@@ -99,12 +98,12 @@ func TestSaveWritesFileWith0600(t *testing.T) {
 func TestSaveReplacesExistingFile(t *testing.T) {
 	// Arrange
 	path := filepath.Join(t.TempDir(), "config.toml")
-	if err := Save(path, Client{Token: "old"}); err != nil {
+	if err := Save(path, one("https://x", "old")); err != nil {
 		t.Fatalf("first Save: %v", err)
 	}
 
 	// Act
-	if err := Save(path, Client{Token: "new"}); err != nil {
+	if err := Save(path, one("https://x", "new")); err != nil {
 		t.Fatalf("second Save: %v", err)
 	}
 
@@ -113,8 +112,8 @@ func TestSaveReplacesExistingFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if got.Token != "new" {
-		t.Fatalf("Token: got %q, want %q", got.Token, "new")
+	if got.Accounts[0].Token != "new" {
+		t.Fatalf("Token: got %q, want %q", got.Accounts[0].Token, "new")
 	}
 }
 
@@ -167,7 +166,7 @@ func TestLoadDefaultsInboxDirWhenEmpty(t *testing.T) {
 	// Arrange
 	home := setHome(t)
 	path := filepath.Join(t.TempDir(), "config.toml")
-	if err := Save(path, Client{ServerURL: "https://x"}); err != nil {
+	if err := Save(path, one("https://x", "")); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 
@@ -287,7 +286,7 @@ func TestSaveFailsWhenTargetIsDirectory(t *testing.T) {
 	}
 
 	// Act
-	err := Save(target, Client{Token: "x"})
+	err := Save(target, one("https://x", "x"))
 
 	// Assert
 	if err == nil {
@@ -306,7 +305,7 @@ func TestSaveFailsWhenTargetIsDirectory(t *testing.T) {
 
 func TestLoadDefaultsMachineToShortHostname(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
-	if err := Save(path, Client{ServerURL: "https://x"}); err != nil {
+	if err := Save(path, one("https://x", "")); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	got, err := Load(path)
@@ -322,7 +321,7 @@ func TestLoadDefaultsMachineToShortHostname(t *testing.T) {
 		t.Fatalf("Machine: got %q, want %q", got.Machine, want)
 	}
 
-	if err := Save(path, Client{ServerURL: "https://x", Machine: "laptop"}); err != nil {
+	if err := Save(path, Client{Accounts: one("https://x", "").Accounts, Machine: "laptop"}); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	if got, err = Load(path); err != nil || got.Machine != "laptop" {

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -29,14 +30,65 @@ const (
 // ErrNotConfigured is returned by Load when the config file does not exist.
 var ErrNotConfigured = errors.New(`tamx client is not configured: run "tamx login" first`)
 
+// Account is one login on one tamx server. Team is learned from /me at login; empty in an old
+// single-account config until the first call fills it in memory.
+type Account struct {
+	Name      string `toml:"name"`
+	ServerURL string `toml:"server_url"`
+	Token     string `toml:"token"`
+	Team      string `toml:"team,omitempty"`
+}
+
 // Client is the tamx client configuration. Machine names this computer in endpoints
-// ("<harness>.<machine>"); empty means the short host name.
+// ("<harness>.<machine>"); empty means the short host name. The other top-level fields are
+// shared by all accounts.
 type Client struct {
-	ServerURL   string   `toml:"server_url"`
-	Token       string   `toml:"token"`
-	InboxDir    string   `toml:"inbox_dir"`
-	AllowedDirs []string `toml:"allowed_dirs"`
-	Machine     string   `toml:"machine,omitempty"`
+	Machine        string    `toml:"machine,omitempty"`
+	InboxDir       string    `toml:"inbox_dir"`
+	AllowedDirs    []string  `toml:"allowed_dirs"`
+	DefaultAccount string    `toml:"default_account,omitempty"`
+	Accounts       []Account `toml:"accounts"`
+}
+
+// legacyAccountName is the account an old single-account config is read as.
+const legacyAccountName = "default"
+
+var accountNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
+
+// ValidateAccountName checks an account name.
+func ValidateAccountName(name string) error {
+	if !accountNamePattern.MatchString(name) {
+		return fmt.Errorf("account name %q: want ^[a-z0-9][a-z0-9_-]{0,31}$", name)
+	}
+	return nil
+}
+
+// Account returns the account with the given name; an empty name means the default account.
+func (c *Client) Account(name string) (Account, error) {
+	if len(c.Accounts) == 0 {
+		return Account{}, ErrNotConfigured
+	}
+	if name == "" {
+		name = c.DefaultAccount
+	}
+	if name == "" {
+		return c.Accounts[0], nil
+	}
+	names := make([]string, len(c.Accounts))
+	for i, a := range c.Accounts {
+		if a.Name == name {
+			return a, nil
+		}
+		names[i] = a.Name
+	}
+	return Account{}, fmt.Errorf("no account %q (configured: %s)", name, strings.Join(names, ", "))
+}
+
+// file is the on-disk layout, including the legacy top-level server_url and token.
+type file struct {
+	Client
+	ServerURL string `toml:"server_url"`
+	Token     string `toml:"token"`
 }
 
 // Path returns the config file location: $TAMX_CONFIG if set, otherwise
@@ -52,16 +104,70 @@ func Path() (string, error) {
 	return filepath.Join(base, configDirName, configFileName), nil
 }
 
-// Load reads the config at path. A missing file yields ErrNotConfigured.
-// An empty InboxDir becomes the default inbox, and a leading ~ in InboxDir
-// and AllowedDirs is expanded to the home directory.
-func Load(path string) (Client, error) {
-	var c Client
-	if _, err := toml.DecodeFile(path, &c); err != nil {
+// Read reads the config at path as written: no ~ expansion and no defaults, except that an old
+// single-account file (top-level server_url and token) is returned as one account "default".
+// A missing file yields ErrNotConfigured; unknown keys are an error.
+func Read(path string) (Client, error) {
+	var f file
+	md, err := toml.DecodeFile(path, &f)
+	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return Client{}, ErrNotConfigured
 		}
 		return Client{}, fmt.Errorf("read config %s: %w", path, err)
+	}
+	if undecoded := md.Undecoded(); len(undecoded) > 0 {
+		keys := make([]string, len(undecoded))
+		for i, k := range undecoded {
+			keys[i] = k.String()
+		}
+		return Client{}, fmt.Errorf("config %s: unknown key %s", path, strings.Join(keys, ", "))
+	}
+	c := f.Client
+	if f.ServerURL != "" || f.Token != "" {
+		if len(c.Accounts) > 0 {
+			return Client{}, fmt.Errorf("config %s has both top-level server_url/token and [[accounts]]: move them into an account", path)
+		}
+		c.Accounts = []Account{{Name: legacyAccountName, ServerURL: f.ServerURL, Token: f.Token}}
+	}
+	if err := c.validate(); err != nil {
+		return Client{}, fmt.Errorf("config %s: %w", path, err)
+	}
+	return c, nil
+}
+
+func (c *Client) validate() error {
+	seen := make(map[string]bool, len(c.Accounts))
+	for _, a := range c.Accounts {
+		if err := ValidateAccountName(a.Name); err != nil {
+			return err
+		}
+		if a.Team != "" {
+			if err := model.ValidateName(a.Team); err != nil {
+				return fmt.Errorf("account %q team: %w", a.Name, err)
+			}
+		}
+		if seen[a.Name] {
+			return fmt.Errorf("duplicate account %q", a.Name)
+		}
+		seen[a.Name] = true
+	}
+	if c.DefaultAccount != "" && !seen[c.DefaultAccount] {
+		return fmt.Errorf("default_account %q is not among the accounts", c.DefaultAccount)
+	}
+	return nil
+}
+
+// Load reads the config at path for use: the default account defaults to the first one, an empty
+// InboxDir becomes the default inbox, a leading ~ in InboxDir and AllowedDirs is expanded to the
+// home directory, and an empty Machine becomes the short host name.
+func Load(path string) (Client, error) {
+	c, err := Read(path)
+	if err != nil {
+		return Client{}, err
+	}
+	if c.DefaultAccount == "" && len(c.Accounts) > 0 {
+		c.DefaultAccount = c.Accounts[0].Name
 	}
 	if c.InboxDir == "" {
 		c.InboxDir = defaultInboxDir

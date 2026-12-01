@@ -27,6 +27,7 @@ func NewRoot(deps Deps) *cobra.Command {
 	root := &cobra.Command{Use: "tamx", SilenceUsage: true, SilenceErrors: true}
 	root.SetOut(deps.Stdout)
 	root.SetErr(deps.Stderr)
+	root.PersistentFlags().String(accountFlag, "", "account from the client config (default: default_account)")
 	root.AddCommand(
 		newVersionCmd(),
 		newLoginCmd(deps),

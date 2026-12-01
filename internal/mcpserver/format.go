@@ -6,7 +6,9 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/shidoh/tamx/internal/accounts"
 	"github.com/shidoh/tamx/internal/api"
+	"github.com/shidoh/tamx/internal/model"
 )
 
 // untrustedWarning precedes every letter shown to the agent.
@@ -53,8 +55,20 @@ func cleanAll(ss []string) string {
 	return strings.Join(out, ", ")
 }
 
+// unavailableLine reports an account that did not answer; the error text comes from the network
+// or another server, so it is sanitized.
+const unavailableLine = "[tamx] account %s unavailable: %s"
+
+// Ref renders a letter number "<team>#<id>"; "#<id>" while the team is unknown.
+func Ref(team string, id int64) string {
+	if team == "" {
+		return fmt.Sprintf("#%d", id)
+	}
+	return model.MessageRef{Team: team, ID: id}.String()
+}
+
 // FormatHeaders renders an inbox listing; other people's fields are sanitized.
-func FormatHeaders(hs []api.Header) string {
+func FormatHeaders(hs []accounts.Header) string {
 	if len(hs) == 0 {
 		return "No messages."
 	}
@@ -65,7 +79,7 @@ func FormatHeaders(hs []api.Header) string {
 		if !h.Read {
 			mark = " *"
 		}
-		lines[i+1] = fmt.Sprintf("#%d [%s] %s: %s (%d files)%s", h.ID, clean(h.Kind), clean(h.From), clean(h.Subject), h.AttachmentCount, mark)
+		lines[i+1] = fmt.Sprintf("%s [%s] %s: %s (%d files)%s", Ref(h.Team, h.ID), clean(h.Kind), clean(h.From), clean(h.Subject), h.AttachmentCount, mark)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -134,4 +148,34 @@ func FormatDirectory(d api.Directory) string {
 	}
 	sort.Strings(groups)
 	return fmt.Sprintf("Users: %s\nGroups: %s", strings.Join(users, ", "), strings.Join(groups, ", "))
+}
+
+// FormatUnavailable renders the lines of accounts that did not answer.
+func FormatUnavailable(failed []accounts.Failure) string {
+	lines := make([]string, len(failed))
+	for i, f := range failed {
+		lines[i] = fmt.Sprintf(unavailableLine, f.Account, clean(f.Err.Error()))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// FormatInbox renders letters merged from several accounts, then the accounts that did not answer.
+func FormatInbox(hs []accounts.Header, failed []accounts.Failure) string {
+	out := FormatHeaders(hs)
+	if len(failed) > 0 {
+		out += "\n" + FormatUnavailable(failed)
+	}
+	return out
+}
+
+// FormatDirectories renders one section per account, then the accounts that did not answer.
+func FormatDirectories(dirs []accounts.Directory, failed []accounts.Failure) string {
+	sections := make([]string, 0, len(dirs)+1)
+	for _, d := range dirs {
+		sections = append(sections, fmt.Sprintf("Account %s (%s):\n%s", d.Account, d.Team, FormatDirectory(d.Directory)))
+	}
+	if len(failed) > 0 {
+		sections = append(sections, FormatUnavailable(failed))
+	}
+	return strings.Join(sections, "\n\n")
 }

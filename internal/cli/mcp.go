@@ -7,6 +7,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 
+	"github.com/shidoh/tamx/internal/accounts"
 	"github.com/shidoh/tamx/internal/fileguard"
 	"github.com/shidoh/tamx/internal/mcpserver"
 )
@@ -20,12 +21,12 @@ func resolveRepo(flag, cwd string) string {
 	return fileguard.FindRepoRoot(cwd)
 }
 
-// announce tells the server this endpoint exists, so others can write to it before the first tool call.
-// A failure is only logged: the server may be down now and reachable later.
+// announce tells every server this endpoint exists, so others can write to it before the first tool call.
+// A failure is only logged: a server may be down now and reachable later.
 func announce(cmd *cobra.Command, s session) {
 	ctx, cancel := call(cmd)
 	defer cancel()
-	if _, err := s.c.Me(ctx); err != nil {
+	if err := accounts.Joined(s.set.Announce(ctx)); err != nil {
 		log.Printf("tamx: announcing the endpoint failed: %v", err)
 	}
 }
@@ -51,7 +52,7 @@ func newMCPCmd(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			srv := mcpserver.New(s.c, guard, s.cfg.InboxDir, clientName)
+			srv := mcpserver.New(s.set, guard, s.cfg.InboxDir, clientName)
 			return srv.Run(cmd.Context(), &mcp.StdioTransport{})
 		},
 	}

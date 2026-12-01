@@ -21,13 +21,13 @@ func newAdminUserAddCmd(deps Deps) *cobra.Command {
 		Short: "Create a user; prints the token once",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			s, err := deps.open(clientTag)
+			c, err := deps.openAccount(cmd)
 			if err != nil {
 				return err
 			}
 			ctx, cancel := call(cmd)
 			defer cancel()
-			token, err := s.c.AdminCreateUser(ctx, args[0], isAdmin)
+			token, err := c.AdminCreateUser(ctx, args[0], isAdmin)
 			if err != nil {
 				return err
 			}
@@ -44,13 +44,13 @@ func newAdminUserTokenCmd(deps Deps) *cobra.Command {
 		Short: "Issue a new token for a user (the old one stops working); prints it once",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			s, err := deps.open(clientTag)
+			c, err := deps.openAccount(cmd)
 			if err != nil {
 				return err
 			}
 			ctx, cancel := call(cmd)
 			defer cancel()
-			token, err := s.c.AdminRotateToken(ctx, args[0])
+			token, err := c.AdminRotateToken(ctx, args[0])
 			if err != nil {
 				return err
 			}
@@ -65,13 +65,13 @@ func newAdminGroupAddCmd(deps Deps) *cobra.Command {
 		Short: "Create a group",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			s, err := deps.open(clientTag)
+			c, err := deps.openAccount(cmd)
 			if err != nil {
 				return err
 			}
 			ctx, cancel := call(cmd)
 			defer cancel()
-			if err := s.c.AdminCreateGroup(ctx, args[0]); err != nil {
+			if err := c.AdminCreateGroup(ctx, args[0]); err != nil {
 				return err
 			}
 			return printf(cmd, "Group %s created.\n", args[0])
@@ -89,7 +89,7 @@ func newAdminMemberCmd(deps Deps, add bool) *cobra.Command {
 		Short: short,
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			s, err := deps.open(clientTag)
+			c, err := deps.openAccount(cmd)
 			if err != nil {
 				return err
 			}
@@ -97,9 +97,9 @@ func newAdminMemberCmd(deps Deps, add bool) *cobra.Command {
 			defer cancel()
 			group, user := args[0], args[1]
 			if add {
-				err = s.c.AdminAddMember(ctx, group, user)
+				err = c.AdminAddMember(ctx, group, user)
 			} else {
-				err = s.c.AdminRemoveMember(ctx, group, user)
+				err = c.AdminRemoveMember(ctx, group, user)
 			}
 			if err != nil {
 				return err

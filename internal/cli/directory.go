@@ -16,9 +16,18 @@ func newDirectoryCmd(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			s.fillTeams(cmd)
 			ctx, cancel := call(cmd)
 			defer cancel()
-			d, err := s.c.Directory(ctx)
+			if account(cmd) == "" && !s.set.Single() {
+				dirs, failed := s.set.Directories(ctx)
+				return line(cmd, mcpserver.FormatDirectories(dirs, failed))
+			}
+			c, _, err := s.set.ForName(account(cmd))
+			if err != nil {
+				return err
+			}
+			d, err := c.Directory(ctx)
 			if err != nil {
 				return err
 			}

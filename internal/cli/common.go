@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/shidoh/tamx/internal/accounts"
 	"github.com/shidoh/tamx/internal/client"
 	"github.com/shidoh/tamx/internal/config"
 	"github.com/shidoh/tamx/internal/model"
@@ -24,13 +25,16 @@ func (d Deps) configPath() (string, error) {
 	return config.Path()
 }
 
-// session is a configured client plus the config it was built from.
+// accountFlag is the global flag choosing an account from the client config.
+const accountFlag = "account"
+
+// session is the configured accounts plus the config they were built from.
 type session struct {
-	c   *client.Client
+	set *accounts.Set
 	cfg config.Client
 }
 
-// open loads the config and builds a client speaking from the endpoint "<harness>.<machine>".
+// open loads the config and builds clients for all accounts, speaking from the endpoint "<harness>.<machine>".
 func (d Deps) open(harness string) (session, error) {
 	path, err := d.configPath()
 	if err != nil {
@@ -44,7 +48,34 @@ func (d Deps) open(harness string) (session, error) {
 	if err != nil {
 		return session{}, fmt.Errorf("endpoint of %q on machine %q (set machine in the config): %w", harness, cfg.Machine, err)
 	}
-	return session{c: client.New(cfg.ServerURL, cfg.Token, d.HTTP).WithEndpoint(endpoint), cfg: cfg}, nil
+	set, err := accounts.New(cfg, d.HTTP, endpoint)
+	if err != nil {
+		return session{}, err
+	}
+	return session{set: set, cfg: cfg}, nil
+}
+
+// openAccount opens the config and picks the account of --account (default account if unset).
+func (d Deps) openAccount(cmd *cobra.Command) (*client.Client, error) {
+	s, err := d.open(clientTag)
+	if err != nil {
+		return nil, err
+	}
+	c, _, err := s.set.ForName(account(cmd))
+	return c, err
+}
+
+// account returns the value of the global --account flag.
+func account(cmd *cobra.Command) string {
+	name, _ := cmd.Flags().GetString(accountFlag)
+	return name
+}
+
+// fillTeams learns the teams missing from an old config; a failure shows up in the call itself.
+func (s session) fillTeams(cmd *cobra.Command) {
+	ctx, cancel := call(cmd)
+	defer cancel()
+	s.set.FillTeams(ctx)
 }
 
 // call returns a context for one short API call, derived from the command's context.

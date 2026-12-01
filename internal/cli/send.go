@@ -9,6 +9,7 @@ import (
 
 	"github.com/shidoh/tamx/internal/api"
 	"github.com/shidoh/tamx/internal/client"
+	"github.com/shidoh/tamx/internal/mcpserver"
 )
 
 const (
@@ -34,19 +35,19 @@ func bodyText(body, bodyFile string) (string, error) {
 
 // upload sends the files as blobs; a person sending from the CLI is not limited by fileguard,
 // only by the server's attachment size.
-func upload(cmd *cobra.Command, s session, files []string) ([]api.AttachmentRef, error) {
+func upload(cmd *cobra.Command, c *client.Client, files []string) ([]api.AttachmentRef, error) {
 	if len(files) == 0 {
 		return nil, nil
 	}
 	ctx, cancel := transfer(cmd)
 	defer cancel()
-	v, err := s.c.Version(ctx)
+	v, err := c.Version(ctx)
 	if err != nil {
 		return nil, err
 	}
 	refs := make([]api.AttachmentRef, 0, len(files))
 	for _, f := range files {
-		ref, err := s.c.UploadFile(ctx, f, v.MaxAttachment)
+		ref, err := c.UploadFile(ctx, f, v.MaxAttachment)
 		if errors.Is(err, client.ErrFileTooLarge) {
 			return nil, fmt.Errorf("%w (server limit %d bytes)", err, v.MaxAttachment)
 		}
@@ -77,20 +78,25 @@ func newSendCmd(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			atts, err := upload(cmd, s, files)
+			s.fillTeams(cmd)
+			c, acc, err := s.set.ForRecipients(to, account(cmd))
+			if err != nil {
+				return err
+			}
+			atts, err := upload(cmd, c, files)
 			if err != nil {
 				return err
 			}
 			ctx, cancel := call(cmd)
 			defer cancel()
-			ref, err := s.c.Send(ctx, api.SendRequest{To: to, Subject: subject, Body: text, Kind: kind, Client: clientTag, Attachments: atts})
+			ref, err := c.Send(ctx, api.SendRequest{To: to, Subject: subject, Body: text, Kind: kind, Client: clientTag, Attachments: atts})
 			if err != nil {
 				return err
 			}
-			return printf(cmd, "Sent #%d (thread %d), %d file(s).\n", ref.ID, ref.ThreadID, len(atts))
+			return printf(cmd, "Sent %s (thread %d), %d file(s).\n", mcpserver.Ref(acc.Team, ref.ID), ref.ThreadID, len(atts))
 		},
 	}
-	cmd.Flags().StringSliceVar(&to, "to", nil, "recipients: users or groups, comma-separated")
+	cmd.Flags().StringSliceVar(&to, "to", nil, "recipients: users or groups, comma-separated; name@team picks the account of that team")
 	cmd.Flags().StringVar(&subject, "subject", "", "subject line")
 	cmd.Flags().StringVar(&body, "body", "", "letter text")
 	cmd.Flags().StringVar(&bodyFile, "body-file", "", "read the letter text from a file")

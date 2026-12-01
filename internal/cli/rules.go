@@ -21,13 +21,13 @@ func newRulesListCmd(deps Deps) *cobra.Command {
 		Short: "List rules",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			s, err := deps.open(clientTag)
+			c, err := deps.openAccount(cmd)
 			if err != nil {
 				return err
 			}
 			ctx, cancel := call(cmd)
 			defer cancel()
-			list, err := s.c.Rules(ctx)
+			list, err := c.Rules(ctx)
 			if err != nil {
 				return err
 			}
@@ -43,13 +43,13 @@ func newRulesAddCmd(deps Deps) *cobra.Command {
 		Short: "Add a rule filing matching letters into a folder",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			s, err := deps.open(clientTag)
+			c, err := deps.openAccount(cmd)
 			if err != nil {
 				return err
 			}
 			ctx, cancel := call(cmd)
 			defer cancel()
-			added, err := s.c.AddRule(ctx, r)
+			added, err := c.AddRule(ctx, r)
 			if err != nil {
 				return err
 			}
@@ -78,19 +78,19 @@ func newRulesDeleteCmd(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			s, err := deps.open(clientTag)
+			c, err := deps.openAccount(cmd)
 			if err != nil {
 				return err
 			}
 			ctx, cancel := call(cmd)
 			defer cancel()
-			list, err := s.c.Rules(ctx)
+			list, err := c.Rules(ctx)
 			if err != nil {
 				return err
 			}
 			for _, r := range list.Rules {
 				if int64(r.Position) == n {
-					if err := s.c.DeleteRule(ctx, r.ID); err != nil {
+					if err := c.DeleteRule(ctx, r.ID); err != nil {
 						return err
 					}
 					return line(cmd, "Deleted.")

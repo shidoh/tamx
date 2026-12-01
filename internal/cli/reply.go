@@ -7,23 +7,24 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/shidoh/tamx/internal/api"
+	"github.com/shidoh/tamx/internal/mcpserver"
 )
 
 func parseID(s string) (int64, error) { return strconv.ParseInt(s, 10, 64) }
+
+// refHelp describes a letter number argument.
+const refHelp = "letter numbers are <team>#<id> as shown by inbox; a bare id works with one account or --account"
 
 func newReplyCmd(deps Deps) *cobra.Command {
 	var body, bodyFile string
 	var onlySender bool
 	var files []string
 	cmd := &cobra.Command{
-		Use:   "reply ID",
+		Use:   "reply TEAM#ID",
 		Short: "Reply to a letter in the same thread (to everyone unless --only-sender)",
+		Long:  "Reply to a letter in the same thread (to everyone unless --only-sender); " + refHelp + ".",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			id, err := parseID(args[0])
-			if err != nil {
-				return err
-			}
 			text, err := bodyText(body, bodyFile)
 			if err != nil {
 				return err
@@ -32,13 +33,18 @@ func newReplyCmd(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			getCtx, cancelGet := call(cmd)
-			defer cancelGet()
-			orig, err := s.c.Get(getCtx, id)
+			s.fillTeams(cmd)
+			c, acc, id, err := s.set.ForRef(args[0], account(cmd))
 			if err != nil {
 				return err
 			}
-			atts, err := upload(cmd, s, files)
+			getCtx, cancelGet := call(cmd)
+			defer cancelGet()
+			orig, err := c.Get(getCtx, id)
+			if err != nil {
+				return err
+			}
+			atts, err := upload(cmd, c, files)
 			if err != nil {
 				return err
 			}
@@ -48,14 +54,14 @@ func newReplyCmd(deps Deps) *cobra.Command {
 			}
 			sendCtx, cancelSend := call(cmd)
 			defer cancelSend()
-			ref, err := s.c.Send(sendCtx, api.SendRequest{
+			ref, err := c.Send(sendCtx, api.SendRequest{
 				Subject: subject, Body: text, Kind: kindInfo, Client: clientTag,
 				Attachments: atts, InReplyTo: &id, ReplyAll: !onlySender,
 			})
 			if err != nil {
 				return err
 			}
-			return printf(cmd, "Replied #%d in thread %d.\n", ref.ID, ref.ThreadID)
+			return printf(cmd, "Replied %s in thread %d.\n", mcpserver.Ref(acc.Team, ref.ID), ref.ThreadID)
 		},
 	}
 	cmd.Flags().StringVar(&body, "body", "", "reply text")
