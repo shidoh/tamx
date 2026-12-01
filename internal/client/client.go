@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -18,6 +19,13 @@ import (
 )
 
 const apiPrefix = "/api/v1"
+
+// MaxDownload is the most the client downloads for one attachment, whatever a server
+// announces: a hostile server controls both the announced size and max_attachment.
+const MaxDownload = 1 << 30
+
+// hashRe is a well-formed blob hash: 64 lowercase hex characters.
+var hashRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // ErrFileTooLarge is returned by UploadFile when the file exceeds the server's attachment limit.
 var ErrFileTooLarge = errors.New("file too large")
@@ -114,6 +122,13 @@ func (c *Client) Directory(ctx context.Context) (api.Directory, error) {
 
 // UploadFile streams the file to the blob store. It refuses files over maxSize before any request.
 func (c *Client) UploadFile(ctx context.Context, path string, maxSize int64) (api.AttachmentRef, error) {
+	return c.UploadFileChecked(ctx, path, maxSize, nil)
+}
+
+// UploadFileChecked is UploadFile for a file a guard has checked: a non-nil checked is the
+// info the guard saw, and the opened file must be that same file, so swapping it between
+// the check and the open is refused.
+func (c *Client) UploadFileChecked(ctx context.Context, path string, maxSize int64, checked os.FileInfo) (api.AttachmentRef, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return api.AttachmentRef{}, fmt.Errorf("open %s: %w", path, err)
@@ -122,6 +137,9 @@ func (c *Client) UploadFile(ctx context.Context, path string, maxSize int64) (ap
 	st, err := f.Stat()
 	if err != nil {
 		return api.AttachmentRef{}, fmt.Errorf("stat %s: %w", path, err)
+	}
+	if checked != nil && !os.SameFile(checked, st) {
+		return api.AttachmentRef{}, fmt.Errorf("%s changed after it was checked; not sent", path)
 	}
 	if !st.Mode().IsRegular() {
 		return api.AttachmentRef{}, fmt.Errorf("%s is not a regular file", path)
@@ -151,6 +169,9 @@ func (c *Client) UploadFile(ctx context.Context, path string, maxSize int64) (ap
 // a size over the server's attachment limit is refused, and the download fails if the server
 // sends more than size bytes, so a hostile server cannot fill the disk.
 func (c *Client) Download(ctx context.Context, sha string, size int64, w io.Writer) error {
+	if !hashRe.MatchString(sha) {
+		return errors.New("download: protocol error: the server sent a malformed attachment hash")
+	}
 	if size < 0 {
 		return fmt.Errorf("download %s: negative size %d", sha, size)
 	}
@@ -160,6 +181,9 @@ func (c *Client) Download(ctx context.Context, sha string, size int64, w io.Writ
 	}
 	if limit > 0 && size > limit {
 		return fmt.Errorf("download %s: announced size %d is over the server limit %d", sha, size, limit)
+	}
+	if size > MaxDownload {
+		return fmt.Errorf("download %s: announced size %d is over the client limit %d", sha, size, MaxDownload)
 	}
 	req, err := c.newRequest(ctx, http.MethodGet, "/blobs/"+url.PathEscape(sha), nil, true)
 	if err != nil {

@@ -125,8 +125,15 @@ func escapeBody(body string) string {
 	return b.String()
 }
 
+// isBlankOrFormat reports characters that show nothing (or nothing that reads as text) at
+// the start of a line: blanks, format characters, combining marks, Hangul fillers, the
+// braille blank and the replacement character safetext.Body leaves for controls.
 func isBlankOrFormat(r rune) bool {
-	return r == ' ' || r == '\t' || unicode.Is(unicode.Cf, r) || (unicode.IsSpace(r) && !isLineBreak(r))
+	switch r {
+	case ' ', '\t', '\u3164', '\u115f', '\u1160', '\u2800', '\ufffd':
+		return true
+	}
+	return unicode.In(r, unicode.Cf, unicode.Mn, unicode.Me) || (unicode.IsSpace(r) && !isLineBreak(r))
 }
 
 func isLineBreak(r rune) bool {

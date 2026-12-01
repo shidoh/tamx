@@ -8,6 +8,8 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
+
+	"github.com/shidoh/tamx/internal/safetext"
 )
 
 // Version is set from main via -ldflags -X main.version.
@@ -68,11 +70,21 @@ func newVersionCmd() *cobra.Command {
 	}
 }
 
+// maxErrorRunes caps the error line: it may quote server text.
+const maxErrorRunes = 300
+
 // Execute runs the CLI and returns the process exit code.
 func Execute() int {
-	deps := Deps{Stdout: os.Stdout, Stderr: os.Stderr}
-	if err := NewRoot(deps).Execute(); err != nil {
-		fmt.Fprintln(deps.Stderr, "error:", err)
+	return Run(Deps{Stdout: os.Stdout, Stderr: os.Stderr}, os.Args[1:])
+}
+
+// Run runs the CLI with args and returns the exit code. An error is printed as one cleaned
+// line: it can quote text from a server (a JSON decode error quotes the offending key).
+func Run(deps Deps, args []string) int {
+	root := NewRoot(deps)
+	root.SetArgs(args)
+	if err := root.Execute(); err != nil {
+		fmt.Fprintln(deps.Stderr, "error:", safetext.Line(err.Error(), maxErrorRunes))
 		return 1
 	}
 	return 0

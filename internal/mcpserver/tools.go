@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -178,8 +179,9 @@ func (t *tools) attach(ctx context.Context, c *client.Client, acc config.Account
 	ctx, cancel := context.WithTimeout(ctx, transferTimeout)
 	defer cancel()
 	abs := make([]string, len(files))
+	infos := make([]os.FileInfo, len(files))
 	for i, f := range files {
-		p, err := t.guard.Check(f)
+		p, info, err := t.guard.CheckFile(f)
 		var denied *fileguard.DeniedError
 		if errors.As(err, &denied) {
 			return nil, fail("File %s refused: %s. Ask the user to send it with the tamx CLI.", f, denied.Reason)
@@ -187,7 +189,7 @@ func (t *tools) attach(ctx context.Context, c *client.Client, acc config.Account
 		if err != nil {
 			return nil, fail("File %s: %v", f, err)
 		}
-		abs[i] = p
+		abs[i], infos[i] = p, info
 	}
 	maxSize, err := t.maxAttachment(ctx, c, acc)
 	if err != nil {
@@ -195,7 +197,7 @@ func (t *tools) attach(ctx context.Context, c *client.Client, acc config.Account
 	}
 	refs := make([]api.AttachmentRef, 0, len(abs))
 	for i, p := range abs {
-		ref, err := c.UploadFile(ctx, p, maxSize)
+		ref, err := c.UploadFileChecked(ctx, p, maxSize, infos[i])
 		if errors.Is(err, client.ErrFileTooLarge) {
 			return nil, fail("File %s is too large (limit %d bytes). Ask the user to send it with the tamx CLI.", files[i], maxSize)
 		}
@@ -284,7 +286,7 @@ func (t *tools) read(ctx context.Context, _ *mcp.CallToolRequest, in readIn) (*m
 	defer cancelSave()
 	_, paths, err := localstore.Save(saveCtx, accounts.InboxDir(t.inboxDir, acc), m, c.Download)
 	if err != nil {
-		return fail("saving letter %s locally: %v", Ref(acc.Team, id), err), nil, nil
+		return fail("saving letter %s locally: %s", Ref(acc.Team, id), safetext.Line(err.Error(), maxErrorRunes)), nil, nil
 	}
 	markCtx, cancelMark := apiCall(ctx)
 	defer cancelMark()
