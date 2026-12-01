@@ -151,3 +151,28 @@ func TestLoginRejectsBadTeamFromServer(t *testing.T) {
 	_, statErr := os.Stat(cfgPath)
 	require.True(t, os.IsNotExist(statErr))
 }
+
+// inbox --from over several accounts: an account that does not know the sender has no
+// letters from him; only a sender unknown everywhere is an error.
+func TestInboxFromNameKnownInOneAccount(t *testing.T) {
+	work, home := newEnv(t), newEnvTeam(t, "fam")
+	cfgPath := filepath.Join(t.TempDir(), "config.toml")
+	require.NoError(t, config.Save(cfgPath, config.Client{
+		Machine: "laptop", InboxDir: t.TempDir(), DefaultAccount: "work",
+		Accounts: []config.Account{
+			{Name: "work", ServerURL: work.url, Token: work.tokens["me"], Team: "acme"},
+			{Name: "home", ServerURL: home.url, Token: home.tokens["me"], Team: "fam"},
+		},
+	}))
+	_, err := run(t, cfgPath, "--account", "home", "admin", "user", "add", "petr")
+	require.NoError(t, err)
+
+	out, err := run(t, cfgPath, "inbox", "--from", "petr")
+	require.NoError(t, err)
+	require.Equal(t, "No messages.\n", out)
+
+	_, err = run(t, cfgPath, "inbox", "--from", "nobody")
+	require.ErrorContains(t, err, "unknown_recipients")
+	_, err = run(t, cfgPath, "--account", "work", "inbox", "--from", "petr")
+	require.ErrorContains(t, err, "unknown_recipients")
+}

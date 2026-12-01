@@ -257,7 +257,10 @@ func (t *tools) inbox(ctx context.Context, _ *mcp.CallToolRequest, in inboxIn) (
 	}
 	opts := client.ListOptions{Folder: folder, Unread: in.Unread, Awaiting: in.Awaiting, From: in.From, Limit: limit, All: in.All}
 	if in.Account == "" && !t.set.Single() {
-		hs, failed := t.set.List(ctx, opts)
+		hs, failed, err := t.set.List(ctx, opts)
+		if err != nil {
+			return fail("%v", err), nil, nil
+		}
 		return text(FormatInbox(hs, failed)), nil, nil
 	}
 	c, acc, err := t.set.ForName(in.Account)

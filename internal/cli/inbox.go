@@ -36,7 +36,10 @@ func newInboxCmd(deps Deps) *cobra.Command {
 			defer cancel()
 			opts := client.ListOptions{Folder: folder, Unread: unread, Awaiting: awaiting, From: from, Limit: limit, All: all}
 			if account(cmd) == "" && !s.set.Single() {
-				hs, failed := s.set.List(ctx, opts)
+				hs, failed, err := s.set.List(ctx, opts)
+				if err != nil {
+					return err
+				}
 				return line(cmd, mcpserver.FormatInbox(hs, failed))
 			}
 			c, acc, err := s.set.ForName(account(cmd))

@@ -2,6 +2,7 @@ package accounts
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"sync"
 
@@ -23,7 +24,9 @@ type Failure struct {
 
 // List lists letters of every account at once and merges them newest first, cut to opts.Limit
 // (if positive). Accounts that fail are returned as failures, in config order; the rest still count.
-func (s *Set) List(ctx context.Context, opts client.ListOptions) ([]Header, []Failure) {
+// With opts.From, an account that does not know the sender just has no letters from him; only a
+// sender unknown to every account is an error (that of the first account).
+func (s *Set) List(ctx context.Context, opts client.ListOptions) ([]Header, []Failure, error) {
 	entries := s.All()
 	lists := make([][]Header, len(entries))
 	errs := make([]error, len(entries))
@@ -45,6 +48,11 @@ func (s *Set) List(ctx context.Context, opts client.ListOptions) ([]Header, []Fa
 		}()
 	}
 	wg.Wait()
+	if opts.From != "" {
+		if err := dropUnknownSender(errs); err != nil {
+			return nil, nil, err
+		}
+	}
 	var merged []Header
 	for _, l := range lists {
 		merged = append(merged, l...)
@@ -53,7 +61,32 @@ func (s *Set) List(ctx context.Context, opts client.ListOptions) ([]Header, []Fa
 	if opts.Limit > 0 && len(merged) > opts.Limit {
 		merged = merged[:opts.Limit]
 	}
-	return merged, failures(entries, errs)
+	return merged, failures(entries, errs), nil
+}
+
+// dropUnknownSender clears the unknown_recipients errors of a --from listing, unless every
+// account returned one: then it returns the first.
+func dropUnknownSender(errs []error) error {
+	unknown := 0
+	for _, err := range errs {
+		if isUnknownRecipients(err) {
+			unknown++
+		}
+	}
+	if unknown == len(errs) && unknown > 0 {
+		return errs[0]
+	}
+	for i, err := range errs {
+		if isUnknownRecipients(err) {
+			errs[i] = nil
+		}
+	}
+	return nil
+}
+
+func isUnknownRecipients(err error) bool {
+	var ae *client.APIError
+	return errors.As(err, &ae) && ae.Code == api.CodeUnknownRecipients
 }
 
 // Directory is the directory of one account.
