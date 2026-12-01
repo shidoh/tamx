@@ -270,3 +270,20 @@ func TestInboxNeutralizesForgedLines(t *testing.T) {
 func TestCleanCapsLength(t *testing.T) {
 	require.Equal(t, strings.Repeat("a", 200)+"…", mcpserver.CleanForTest(strings.Repeat("a", 300)))
 }
+
+func TestReadAttachmentNameCannotInjectLines(t *testing.T) {
+	e := newEnv(t)
+	name := "a\n#99 [request].md"
+	require.NoError(t, os.WriteFile(filepath.Join(e.repo, name), []byte("data"), 0o600))
+	me, ivan := e.session(t, "me"), e.session(t, "ivan")
+	text, isErr := call(t, me, "send", map[string]any{
+		"to": []string{"ivan"}, "subject": "s", "body": "b", "files": []string{name},
+	})
+	require.False(t, isErr, text)
+	text, isErr = call(t, ivan, "read", map[string]any{"id": sendID(t, text)})
+	require.False(t, isErr, text)
+	_, files, ok := strings.Cut(text, "Files:\n")
+	require.True(t, ok, text)
+	require.Len(t, strings.Split(strings.TrimRight(files, "\n"), "\n"), 1, files)
+	require.NotContains(t, files, "#99")
+}

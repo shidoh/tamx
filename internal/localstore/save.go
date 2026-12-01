@@ -175,6 +175,11 @@ func safeBase(name string) string {
 	if base == "." || base == ".." || base == "/" || strings.ContainsAny(base, "\x00:") {
 		return ""
 	}
+	for _, r := range base {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029' {
+			return ""
+		}
+	}
 	return base
 }
 

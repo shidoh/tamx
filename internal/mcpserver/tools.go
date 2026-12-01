@@ -53,6 +53,11 @@ func New(c *client.Client, g *fileguard.Guard, inboxDir, clientName string) *mcp
 	return s
 }
 
+// apiCall returns a fresh context for one short API call.
+func apiCall(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, apiTimeout)
+}
+
 func text(s string) *mcp.CallToolResult {
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: s}}}
 }
@@ -110,9 +115,9 @@ type replyIn struct {
 }
 
 func (t *tools) reply(ctx context.Context, _ *mcp.CallToolRequest, in replyIn) (*mcp.CallToolResult, any, error) {
-	apiCtx, cancel := context.WithTimeout(ctx, apiTimeout)
-	defer cancel()
-	orig, err := t.c.Get(apiCtx, in.ID)
+	getCtx, cancelGet := apiCall(ctx)
+	defer cancelGet()
+	orig, err := t.c.Get(getCtx, in.ID)
 	if err != nil {
 		return apiFail(err), nil, nil
 	}
@@ -125,7 +130,9 @@ func (t *tools) reply(ctx context.Context, _ *mcp.CallToolRequest, in replyIn) (
 		subject = "Re: " + subject
 	}
 	replyAll := in.All == nil || *in.All
-	ref, err := t.c.Send(apiCtx, api.SendRequest{
+	sendCtx, cancelSend := apiCall(ctx)
+	defer cancelSend()
+	ref, err := t.c.Send(sendCtx, api.SendRequest{
 		Subject: subject, Body: in.Body, Kind: kindInfo, Client: t.clientTag,
 		Attachments: atts, InReplyTo: &in.ID, ReplyAll: replyAll,
 	})
@@ -220,9 +227,9 @@ type readIn struct {
 }
 
 func (t *tools) read(ctx context.Context, _ *mcp.CallToolRequest, in readIn) (*mcp.CallToolResult, any, error) {
-	apiCtx, cancel := context.WithTimeout(ctx, apiTimeout)
-	defer cancel()
-	m, err := t.c.Get(apiCtx, in.ID)
+	getCtx, cancelGet := apiCall(ctx)
+	defer cancelGet()
+	m, err := t.c.Get(getCtx, in.ID)
 	if err != nil {
 		return apiFail(err), nil, nil
 	}
@@ -232,7 +239,9 @@ func (t *tools) read(ctx context.Context, _ *mcp.CallToolRequest, in readIn) (*m
 	if err != nil {
 		return fail("saving letter #%d locally: %v", in.ID, err), nil, nil
 	}
-	if err := t.c.MarkRead(apiCtx, in.ID); err != nil {
+	markCtx, cancelMark := apiCall(ctx)
+	defer cancelMark()
+	if err := t.c.MarkRead(markCtx, in.ID); err != nil {
 		return apiFail(err), nil, nil
 	}
 	return text(formatLetter(m, paths)), nil, nil
