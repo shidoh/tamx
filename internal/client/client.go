@@ -3,7 +3,6 @@ package client
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/shidoh/tamx/internal/api"
 )
@@ -37,12 +37,19 @@ type Client struct {
 	token    string
 	endpoint string
 	hc       *http.Client
+	limits   *serverLimits // shared by copies from WithEndpoint
+}
+
+type serverLimits struct {
+	mu            sync.Mutex
+	known         bool
+	maxAttachment int64
 }
 
 // New builds a client; a nil hc means http.DefaultClient. The client never follows
 // redirects (see NoRedirect), whatever hc's own CheckRedirect says.
 func New(baseURL, token string, hc *http.Client) *Client {
-	return &Client{base: strings.TrimRight(baseURL, "/") + apiPrefix, token: token, hc: NoRedirect(hc)}
+	return &Client{base: strings.TrimRight(baseURL, "/") + apiPrefix, token: token, hc: NoRedirect(hc), limits: &serverLimits{}}
 }
 
 // WithEndpoint returns a copy of the client that names endpoint ("<harness>.<machine>") on every request.
@@ -134,14 +141,26 @@ func (c *Client) UploadFile(ctx context.Context, path string, maxSize int64) (ap
 	}
 	defer resp.Body.Close()
 	var ref api.BlobRef
-	if err := json.NewDecoder(resp.Body).Decode(&ref); err != nil {
-		return api.AttachmentRef{}, fmt.Errorf("decode upload answer: %w", err)
+	if err := decodeJSON(resp.Body, &ref, "upload"); err != nil {
+		return api.AttachmentRef{}, err
 	}
 	return api.AttachmentRef{Name: filepath.Base(path), SHA256: ref.SHA256, Size: ref.Size}, nil
 }
 
-// Download writes the blob with the given sha256 to w.
-func (c *Client) Download(ctx context.Context, sha string, w io.Writer) error {
+// Download writes the blob with the given sha256 to w. size is the size the letter announced:
+// a size over the server's attachment limit is refused, and the download fails if the server
+// sends more than size bytes, so a hostile server cannot fill the disk.
+func (c *Client) Download(ctx context.Context, sha string, size int64, w io.Writer) error {
+	if size < 0 {
+		return fmt.Errorf("download %s: negative size %d", sha, size)
+	}
+	limit, err := c.maxAttachment(ctx)
+	if err != nil {
+		return fmt.Errorf("download %s: %w", sha, err)
+	}
+	if limit > 0 && size > limit {
+		return fmt.Errorf("download %s: announced size %d is over the server limit %d", sha, size, limit)
+	}
 	req, err := c.newRequest(ctx, http.MethodGet, "/blobs/"+url.PathEscape(sha), nil, true)
 	if err != nil {
 		return err
@@ -151,10 +170,32 @@ func (c *Client) Download(ctx context.Context, sha string, w io.Writer) error {
 		return err
 	}
 	defer resp.Body.Close()
-	if _, err := io.Copy(w, resp.Body); err != nil {
+	n, err := io.Copy(w, io.LimitReader(resp.Body, size))
+	if err != nil {
 		return fmt.Errorf("download %s: %w", sha, err)
 	}
+	if n < size {
+		return fmt.Errorf("download %s: got %d of %d bytes", sha, n, size)
+	}
+	if extra, _ := io.ReadFull(resp.Body, make([]byte, 1)); extra > 0 {
+		return fmt.Errorf("download %s: server sent more than the announced %d bytes", sha, size)
+	}
 	return nil
+}
+
+// maxAttachment asks the server for its attachment limit once per client (and its copies).
+func (c *Client) maxAttachment(ctx context.Context) (int64, error) {
+	c.limits.mu.Lock()
+	defer c.limits.mu.Unlock()
+	if c.limits.known {
+		return c.limits.maxAttachment, nil
+	}
+	v, err := c.Version(ctx)
+	if err != nil {
+		return 0, err
+	}
+	c.limits.maxAttachment, c.limits.known = v.MaxAttachment, true
+	return v.MaxAttachment, nil
 }
 
 // Send posts a message.
@@ -169,13 +210,22 @@ func (c *Client) Send(ctx context.Context, req api.SendRequest) (api.MessageRef,
 	return ref, nil
 }
 
-// List returns message headers matching opts.
+// List returns message headers matching opts, at most maxListItems of them.
 func (c *Client) List(ctx context.Context, opts ListOptions) (api.MessageList, error) {
 	path := "/messages"
 	if q := opts.query().Encode(); q != "" {
 		path += "?" + q
 	}
-	return get[api.MessageList](ctx, c, path)
+	list, err := get[api.MessageList](ctx, c, path)
+	list.Messages = capList(list.Messages)
+	return list, err
+}
+
+func capList[T any](items []T) []T {
+	if len(items) > maxListItems {
+		return items[:maxListItems]
+	}
+	return items
 }
 
 // Get returns a full message.
@@ -193,9 +243,11 @@ func (c *Client) Move(ctx context.Context, ids []int64, folder string) error {
 	return c.do(ctx, http.MethodPost, "/messages/move", api.MoveRequest{IDs: ids, Folder: folder}, nil)
 }
 
-// Rules lists the caller's filing rules.
+// Rules lists the caller's filing rules, at most maxListItems of them.
 func (c *Client) Rules(ctx context.Context) (api.RuleList, error) {
-	return get[api.RuleList](ctx, c, "/rules")
+	list, err := get[api.RuleList](ctx, c, "/rules")
+	list.Rules = capList(list.Rules)
+	return list, err
 }
 
 // AddRule creates a filing rule and returns it as stored.

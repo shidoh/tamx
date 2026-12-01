@@ -37,7 +37,7 @@ func newDL(contents ...[]byte) *fakeDL {
 	return d
 }
 
-func (d *fakeDL) fn(_ context.Context, sha string, w io.Writer) error {
+func (d *fakeDL) fn(_ context.Context, sha string, _ int64, w io.Writer) error {
 	d.calls++
 	b, ok := d.blobs[sha]
 	if !ok {

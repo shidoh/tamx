@@ -30,8 +30,8 @@ const (
 	reservedRename = "message-attachment.md"
 )
 
-// Downloader streams the blob with the given sha256 into w.
-type Downloader func(ctx context.Context, sha string, w io.Writer) error
+// Downloader streams the blob with the given sha256 and announced size into w.
+type Downloader func(ctx context.Context, sha string, size int64, w io.Writer) error
 
 type frontmatter struct {
 	ID          int64           `yaml:"id"`
@@ -53,7 +53,7 @@ type frontmatterAt struct {
 // Save writes the letter to <inboxDir>/<date>-<id>-<slug>/ as message.md plus its
 // attachments. It returns the absolute directory and the absolute attachment paths
 // in attachment order. Re-saving is idempotent: intact files are not downloaded again.
-func Save(ctx context.Context, inboxDir string, m api.Message, dl func(ctx context.Context, sha string, w io.Writer) error) (string, []string, error) {
+func Save(ctx context.Context, inboxDir string, m api.Message, dl Downloader) (string, []string, error) {
 	absInbox, err := filepath.Abs(inboxDir)
 	if err != nil {
 		return "", nil, fmt.Errorf("resolve inbox dir: %w", err)
@@ -68,7 +68,7 @@ func Save(ctx context.Context, inboxDir string, m api.Message, dl func(ctx conte
 	meta := make([]frontmatterAt, 0, len(names))
 	for i, a := range m.Attachments {
 		dst := filepath.Join(dir, names[i])
-		if err := ensureFile(ctx, dst, a.SHA256, dl); err != nil {
+		if err := ensureFile(ctx, dst, a.SHA256, a.Size, dl); err != nil {
 			return "", nil, fmt.Errorf("attachment %q: %w", names[i], err)
 		}
 		files = append(files, dst)
@@ -100,13 +100,13 @@ func renderLetter(m api.Message, atts []frontmatterAt) ([]byte, error) {
 }
 
 // ensureFile makes dst hold the blob with the given sha, downloading only if needed.
-func ensureFile(ctx context.Context, dst, sha string, dl Downloader) error {
+func ensureFile(ctx context.Context, dst, sha string, size int64, dl Downloader) error {
 	if got, err := fileSHA(dst); err == nil && got == sha {
 		return nil
 	}
 	return writeAtomic(dst, func(w io.Writer) error {
 		h := sha256.New()
-		if err := dl(ctx, sha, io.MultiWriter(w, h)); err != nil {
+		if err := dl(ctx, sha, size, io.MultiWriter(w, h)); err != nil {
 			return fmt.Errorf("download: %w", err)
 		}
 		if got := hex.EncodeToString(h.Sum(nil)); got != sha {

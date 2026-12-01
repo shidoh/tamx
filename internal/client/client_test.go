@@ -94,7 +94,7 @@ func TestSendFileRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, msg.Attachments, 1)
 	var got bytes.Buffer
-	require.NoError(t, ivan.Download(ctx, msg.Attachments[0].SHA256, &got))
+	require.NoError(t, ivan.Download(ctx, msg.Attachments[0].SHA256, msg.Attachments[0].Size, &got))
 	require.Equal(t, content, got.Bytes())
 
 	list, err := ivan.List(ctx, client.ListOptions{Unread: true})

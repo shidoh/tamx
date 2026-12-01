@@ -8,14 +8,21 @@ import (
 	"io"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/shidoh/tamx/internal/api"
 	"github.com/shidoh/tamx/internal/safetext"
 )
 
-// maxURLRunes caps a server-sent URL quoted in an error.
-const maxURLRunes = 300
+// Limits on what a (possibly hostile) server can make the client hold or print.
+const (
+	maxURLRunes      = 300     // a server-sent URL quoted in an error
+	maxErrorRunes    = 300     // APIError.Message
+	maxCodeRunes     = 64      // APIError.Code
+	maxErrorBody     = 1 << 20 // bytes of an error answer read
+	maxJSONAnswer    = 8 << 20 // bytes of a JSON answer decoded
+	maxListItems     = 200     // items kept from a list answer
+	discardDrainSize = 1 << 16 // bytes drained from an ignored answer
+)
 
 // NoRedirect returns a copy of hc (nil means http.DefaultClient) that never follows
 // redirects: a followed 301/302 turns POST into GET (the letter is lost while the
@@ -74,17 +81,35 @@ func (c *Client) send(req *http.Request) (*http.Response, error) {
 	return nil, decodeError(resp)
 }
 
+// decodeError turns an error answer into *APIError; code and message are server text,
+// so they are made single-line and capped before anyone prints them.
 func decodeError(resp *http.Response) error {
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
 	var eb api.ErrorBody
 	if json.Unmarshal(raw, &eb) == nil && eb.Error.Code != "" {
-		return &APIError{Status: resp.StatusCode, Code: eb.Error.Code, Message: eb.Error.Message}
+		return &APIError{Status: resp.StatusCode, Code: safetext.Line(eb.Error.Code, maxCodeRunes),
+			Message: safetext.Line(eb.Error.Message, maxErrorRunes)}
 	}
-	msg := strings.TrimSpace(string(raw))
+	msg := safetext.Line(string(raw), maxErrorRunes)
 	if msg == "" {
 		msg = http.StatusText(resp.StatusCode)
 	}
 	return &APIError{Status: resp.StatusCode, Code: "http_" + strconv.Itoa(resp.StatusCode), Message: msg}
+}
+
+// decodeJSON decodes at most maxJSONAnswer bytes of body into out.
+func decodeJSON(body io.Reader, out any, what string) error {
+	lr := &io.LimitedReader{R: body, N: maxJSONAnswer + 1}
+	if err := json.NewDecoder(lr).Decode(out); err != nil {
+		if lr.N <= 0 {
+			return fmt.Errorf("decode %s answer: answer exceeds %d bytes", what, maxJSONAnswer)
+		}
+		return fmt.Errorf("decode %s answer: %w", what, err)
+	}
+	if lr.N <= 0 {
+		return fmt.Errorf("decode %s answer: answer exceeds %d bytes", what, maxJSONAnswer)
+	}
+	return nil
 }
 
 // do sends an optional JSON body and decodes an optional JSON answer.
@@ -114,13 +139,10 @@ func (c *Client) doAuth(ctx context.Context, method, path string, in, out any, a
 	}
 	defer resp.Body.Close()
 	if out == nil {
-		_, _ = io.Copy(io.Discard, resp.Body)
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, discardDrainSize))
 		return nil
 	}
-	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
-		return fmt.Errorf("decode %s %s answer: %w", method, path, err)
-	}
-	return nil
+	return decodeJSON(resp.Body, out, method+" "+path)
 }
 
 func get[T any](ctx context.Context, c *Client, path string) (T, error) {
