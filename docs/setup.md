@@ -109,9 +109,13 @@ restore, upgrades and monitoring are covered in [deploy.md](deploy.md).
 ## 2. Client
 
 ```bash
-tamx login --server https://tamx.example.com:8443 --token <token>
+tamx login --server https://tamx.example.com:8443 --token -
+# paste the token, press Enter
 # Logged in as ivan@corp.
 ```
+
+`--token -` reads the token from stdin (or set `TAMX_TOKEN`), keeping it out of the shell history
+and the process list; `--token <token>` also works.
 
 `login` verifies the token and saves the account to the config (account `default` if `--account` is not
 given). Additional flags:

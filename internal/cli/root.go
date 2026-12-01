@@ -15,6 +15,8 @@ var Version = "dev"
 
 // Deps are the external dependencies of the commands.
 type Deps struct {
+	// Stdin is read by `login --token -`; nil means os.Stdin.
+	Stdin          io.Reader
 	Stdout, Stderr io.Writer
 	// ConfigPath overrides the client config location; empty means config.Path().
 	ConfigPath string
@@ -27,6 +29,9 @@ func NewRoot(deps Deps) *cobra.Command {
 	root := &cobra.Command{Use: "tamx", SilenceUsage: true, SilenceErrors: true}
 	root.SetOut(deps.Stdout)
 	root.SetErr(deps.Stderr)
+	if deps.Stdin != nil {
+		root.SetIn(deps.Stdin)
+	}
 	root.PersistentFlags().String(accountFlag, "", "account from the client config (default: default_account)")
 	root.AddCommand(
 		newVersionCmd(),

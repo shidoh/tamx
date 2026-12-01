@@ -1,9 +1,13 @@
 package cli
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -35,6 +39,11 @@ func newLoginCmd(deps Deps) *cobra.Command {
 			if err := config.ValidateAccountName(o.account); err != nil {
 				return err
 			}
+			token, err := loginToken(o.token, cmd.InOrStdin())
+			if err != nil {
+				return err
+			}
+			o.token = token
 			ctx, cancel := call(cmd)
 			defer cancel()
 			me, err := client.New(o.server, o.token, deps.HTTP).Me(ctx)
@@ -65,14 +74,42 @@ func newLoginCmd(deps Deps) *cobra.Command {
 	}
 	f := cmd.Flags()
 	f.StringVar(&o.server, "server", "", "server URL")
-	f.StringVar(&o.token, "token", "", "your token")
+	f.StringVar(&o.token, "token", "", "your token; - reads it from stdin (default: $"+envToken+")")
 	f.StringVar(&o.account, "account", defaultAccountName, "name of the account to add or update")
 	f.BoolVar(&o.makeDefault, "default", false, "make this account the default one")
 	f.StringVar(&o.inboxDir, "inbox-dir", "", "where letters and files are saved (default ~/tamx/inbox)")
 	f.StringArrayVar(&o.allow, "allow", nil, "extra folder the agent may attach files from (repeatable; replaces the saved list)")
 	_ = cmd.MarkFlagRequired("server")
-	_ = cmd.MarkFlagRequired("token")
 	return cmd
+}
+
+// envToken supplies the token when --token is not given, keeping it out of argv.
+const envToken = "TAMX_TOKEN"
+
+// maxTokenLine bounds the line read for `--token -`.
+const maxTokenLine = 4096
+
+// loginToken resolves --token: "-" reads one line from stdin, "" falls back to $TAMX_TOKEN.
+func loginToken(flag string, stdin io.Reader) (string, error) {
+	switch flag {
+	case "-":
+		line, err := bufio.NewReader(io.LimitReader(stdin, maxTokenLine)).ReadString('\n')
+		if err != nil && !errors.Is(err, io.EOF) {
+			return "", fmt.Errorf("read token from stdin: %w", err)
+		}
+		token := strings.TrimSpace(line)
+		if token == "" {
+			return "", errors.New("empty token on stdin")
+		}
+		return token, nil
+	case "":
+		if token := strings.TrimSpace(os.Getenv(envToken)); token != "" {
+			return token, nil
+		}
+		return "", fmt.Errorf("no token: pass --token <token>, --token - (stdin) or set %s", envToken)
+	default:
+		return flag, nil
+	}
 }
 
 // withAccount returns cfg with acc added, or replacing the account of the same name. The first

@@ -34,9 +34,13 @@ The agent handles mail only when you ask; it does not check mail on its own.
 1. Get a token from your administrator and log in. This verifies the token and saves the account:
 
    ```bash
-   tamx login --server https://tamx.example.com:8443 --token <token>
+   tamx login --server https://tamx.example.com:8443 --token -
+   # paste the token, press Enter
    # Logged in as ivan@corp.
    ```
+
+   `--token -` reads the token from stdin, so it stays out of the shell history and the process
+   list; `TAMX_TOKEN=<token> tamx login --server …` works too. `--token <token>` is still accepted.
 
    Useful flags: `--inbox-dir DIR` (where `read` saves letters, default `~/tamx/inbox`),
    `--allow DIR` (a folder outside the repository the agent may attach files from; repeatable),
