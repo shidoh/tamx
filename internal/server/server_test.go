@@ -234,7 +234,7 @@ func TestAdminOnly(t *testing.T) {
 	require.Equal(t, http.StatusOK, e.do(t, "anna", http.MethodGet, "/api/v1/me", nil).StatusCode)
 
 	requireError(t, e.postJSON(t, "me", "/api/v1/admin/users", api.CreateUserRequest{Name: "Bad Name"}), http.StatusBadRequest, "bad_request")
-	requireError(t, e.postJSON(t, "me", "/api/v1/admin/users", api.CreateUserRequest{Name: "anna"}), http.StatusBadRequest, "bad_request")
+	requireError(t, e.postJSON(t, "me", "/api/v1/admin/users", api.CreateUserRequest{Name: "anna"}), http.StatusConflict, "conflict")
 
 	rot := decode[api.TokenResponse](t, e.do(t, "me", http.MethodPost, "/api/v1/admin/users/anna/token", nil))
 	require.NotEqual(t, tok, rot.Token)

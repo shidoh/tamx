@@ -176,7 +176,9 @@ func TestMoveAndReservedFolder(t *testing.T) {
 	require.Len(t, page, 1)
 	require.Equal(t, m1.ID, page[0].ID)
 	require.Len(t, inbox(t, db, u["ivan"], store.ListQuery{Folder: model.FolderArchive, From: "me"}), 2)
-	require.Empty(t, inbox(t, db, u["ivan"], store.ListQuery{Folder: model.FolderArchive, From: "petr"}))
+	_, err = db.ListMessages(ctx, u["ivan"], store.ListQuery{Folder: model.FolderArchive, From: "petr"})
+	var unknown *store.UnknownRecipientsError
+	require.ErrorAs(t, err, &unknown, "an unknown sender is an error, not an empty list")
 }
 
 func TestGetMessageForeignUser(t *testing.T) {

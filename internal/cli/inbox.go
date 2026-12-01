@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"fmt"
+
 	"github.com/spf13/cobra"
 
 	"github.com/shidoh/tamx/internal/accounts"
@@ -8,7 +10,10 @@ import (
 	"github.com/shidoh/tamx/internal/mcpserver"
 )
 
-const defaultInboxLimit = 20
+const (
+	defaultInboxLimit = 20
+	maxInboxLimit     = 200 // the server's page size
+)
 
 func newInboxCmd(deps Deps) *cobra.Command {
 	var folder, from string
@@ -19,6 +24,9 @@ func newInboxCmd(deps Deps) *cobra.Command {
 		Short: "List letter headers (of all accounts, newest first, unless --account)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if limit < 1 || limit > maxInboxLimit {
+				return fmt.Errorf("--limit must be 1..%d", maxInboxLimit)
+			}
 			s, err := deps.open(clientTag)
 			if err != nil {
 				return err

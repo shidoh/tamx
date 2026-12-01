@@ -31,13 +31,21 @@ func hashToken(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// nameTaken reports whether name exists as a user or a group.
-func nameTaken(ctx context.Context, tx *sql.Tx, name string) (bool, error) {
-	var n int
+// nameFree fails with ErrConflict naming who holds name, a user or a group (they share one namespace).
+func nameFree(ctx context.Context, tx *sql.Tx, name string) error {
+	var users, groups int
 	err := tx.QueryRowContext(ctx,
-		`SELECT (SELECT COUNT(*) FROM users WHERE name=?) + (SELECT COUNT(*) FROM groups WHERE name=?)`,
-		name, name).Scan(&n)
-	return n > 0, err
+		`SELECT (SELECT COUNT(*) FROM users WHERE name=?), (SELECT COUNT(*) FROM groups WHERE name=?)`,
+		name, name).Scan(&users, &groups)
+	switch {
+	case err != nil:
+		return err
+	case users > 0:
+		return fmt.Errorf("%w: name %s is already taken by a user", store.ErrConflict, name)
+	case groups > 0:
+		return fmt.Errorf("%w: name %s is already taken by a group", store.ErrConflict, name)
+	}
+	return nil
 }
 
 // CreateUser adds a user and returns their plaintext token (shown once).
@@ -50,12 +58,8 @@ func (d *DB) CreateUser(ctx context.Context, actor int64, name string, admin boo
 		return "", err
 	}
 	err = d.inTx(ctx, func(tx *sql.Tx) error {
-		taken, err := nameTaken(ctx, tx, name)
-		if err != nil {
+		if err := nameFree(ctx, tx, name); err != nil {
 			return err
-		}
-		if taken {
-			return fmt.Errorf("%w: %s", store.ErrConflict, name)
 		}
 		_, err = tx.ExecContext(ctx,
 			`INSERT INTO users(name, is_admin, token_hash, created_at) VALUES (?,?,?,?)`,
@@ -82,7 +86,11 @@ func (d *DB) RotateToken(ctx context.Context, actor int64, name string) (string,
 		if err != nil {
 			return err
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n == 0 {
 			return fmt.Errorf("%w: user %s", store.ErrNotFound, name)
 		}
 		return writeAudit(ctx, tx, actor, "user.token", name, "")

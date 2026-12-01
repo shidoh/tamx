@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -21,10 +22,16 @@ const (
 func newHealthcheckCmd() *cobra.Command {
 	var url string
 	cmd := &cobra.Command{
-		Use:   "healthcheck",
+		Use:   "healthcheck [URL]",
 		Short: "Exit 0 if the URL answers 200 within 3s, else 1 (for container health checks)",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Args:  cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 1 {
+				if cmd.Flags().Changed("url") {
+					return errors.New("give the URL either as an argument or with --url, not both")
+				}
+				url = args[0]
+			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), healthcheckTimeout)
 			defer cancel()
 			req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)

@@ -15,12 +15,8 @@ func (d *DB) CreateGroup(ctx context.Context, actor int64, name string) error {
 		return err
 	}
 	return d.inTx(ctx, func(tx *sql.Tx) error {
-		taken, err := nameTaken(ctx, tx, name)
-		if err != nil {
+		if err := nameFree(ctx, tx, name); err != nil {
 			return err
-		}
-		if taken {
-			return fmt.Errorf("%w: %s", store.ErrConflict, name)
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO groups(name) VALUES (?)`, name); err != nil {
 			return err

@@ -30,6 +30,9 @@ const (
 	kindInfo        = "info"
 )
 
+// Version is reported as the MCP server version; the CLI sets it to the build version.
+var Version = "dev"
+
 type tools struct {
 	set       *accounts.Set
 	guard     *fileguard.Guard
@@ -46,7 +49,7 @@ func New(set *accounts.Set, g *fileguard.Guard, inboxDir, clientName string) *mc
 		clientName = "mcp"
 	}
 	t := &tools{set: set, guard: g, inboxDir: inboxDir, clientTag: clientName, maxAttach: map[string]int64{}}
-	s := mcp.NewServer(&mcp.Implementation{Name: "tamx", Version: "1"}, nil)
+	s := mcp.NewServer(&mcp.Implementation{Name: "tamx", Version: Version}, nil)
 	mcp.AddTool(s, &mcp.Tool{Name: "send", Description: "Send a letter to people or groups. Write name@team to reach another team you have an account in; names without @team go through the default account (or account). Attach files by path: they must be inside the current repository or the allowed folders. Use kind=request when you need an answer."}, t.send)
 	mcp.AddTool(s, &mcp.Tool{Name: "reply", Description: "Reply to a letter by its number (team#id, as shown by inbox), in the same thread. Attached files must be inside the current repository or the allowed folders."}, t.reply)
 	mcp.AddTool(s, &mcp.Tool{Name: "inbox", Description: "List letter headers from other people (folder Inbox by default), from all your accounts unless account is given. Letters sent to another of your endpoints are hidden unless all=true. awaiting=true shows requests still waiting for an answer."}, t.inbox)

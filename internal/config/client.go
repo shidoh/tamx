@@ -44,7 +44,7 @@ type Account struct {
 // shared by all accounts.
 type Client struct {
 	Machine        string    `toml:"machine,omitempty"`
-	InboxDir       string    `toml:"inbox_dir"`
+	InboxDir       string    `toml:"inbox_dir,omitempty"`
 	AllowedDirs    []string  `toml:"allowed_dirs"`
 	DefaultAccount string    `toml:"default_account,omitempty"`
 	Accounts       []Account `toml:"accounts"`

@@ -3,6 +3,7 @@ package server
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -317,12 +318,12 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, model.ErrUnknownTeam):
 		writeError(w, http.StatusBadRequest, api.CodeUnknownTeam, err.Error())
 	case errors.Is(err, store.ErrUnauthorized):
-		writeError(w, http.StatusUnauthorized, api.CodeUnauthorized, "invalid token")
+		writeError(w, http.StatusUnauthorized, api.CodeUnauthorized, "token rejected: user is disabled or token is invalid")
 	case errors.Is(err, store.ErrNotFound):
 		writeError(w, http.StatusNotFound, api.CodeNotFound, err.Error())
 	case errors.Is(err, store.ErrTooManyEndpoints):
 		writeError(w, http.StatusBadRequest, api.CodeTooManyEndpoints, err.Error())
-	case errors.Is(err, store.ErrLastAdmin):
+	case errors.Is(err, store.ErrLastAdmin), errors.Is(err, store.ErrConflict):
 		writeError(w, http.StatusConflict, api.CodeConflict, err.Error())
 	case isBadRequest(err):
 		writeError(w, http.StatusBadRequest, api.CodeBadRequest, err.Error())
@@ -334,7 +335,7 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 
 func isBadRequest(err error) bool {
 	for _, target := range []error{
-		store.ErrConflict, store.ErrBadRule, store.ErrNoRecipients, errBadParam,
+		store.ErrBadRule, store.ErrNoRecipients, errBadParam,
 		model.ErrBadName, model.ErrBadEndpoint, model.ErrBadFolder, model.ErrReservedFolder,
 	} {
 		if errors.Is(err, target) {
@@ -374,8 +375,8 @@ func Run(ctx context.Context, cfg Config) error {
 	if cfg.Listen == "" {
 		return errors.New("config: listen is required")
 	}
-	if (cfg.TLSCert == "") != (cfg.TLSKey == "") {
-		return errors.New("config: tls_cert and tls_key must be set together")
+	if err := cfg.checkTLS(); err != nil {
+		return err
 	}
 	log, err := NewLogger(cfg.LogFormat, os.Stdout)
 	if err != nil {
@@ -446,9 +447,25 @@ func newHTTPServer(cfg Config, h http.Handler) *http.Server {
 	}
 }
 
+// checkTLS checks that the TLS files are set together and form a usable pair.
+func (c Config) checkTLS() error {
+	if (c.TLSCert == "") != (c.TLSKey == "") {
+		return errors.New("config: tls_cert and tls_key must be set together")
+	}
+	if c.TLSEnabled() {
+		if _, err := tls.LoadX509KeyPair(c.TLSCert, c.TLSKey); err != nil {
+			return fmt.Errorf("config: tls_cert/tls_key: %w", err)
+		}
+	}
+	return nil
+}
+
 // Init creates the data directory, the database and the first administrator, and returns his token.
 func Init(cfg Config, adminName string) (string, error) {
 	if err := cfg.validate(); err != nil {
+		return "", err
+	}
+	if err := cfg.checkTLS(); err != nil {
 		return "", err
 	}
 	if err := os.MkdirAll(cfg.DataDir, dataDirPerm); err != nil {

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"strconv"
 
 	"github.com/spf13/cobra"
@@ -9,7 +10,14 @@ import (
 	"github.com/shidoh/tamx/internal/mcpserver"
 )
 
-func parseID(s string) (int64, error) { return strconv.ParseInt(s, 10, 64) }
+// parseID parses a positive number given on the command line.
+func parseID(s string) (int64, error) {
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || n <= 0 {
+		return 0, fmt.Errorf("invalid number %q", s)
+	}
+	return n, nil
+}
 
 // refHelp describes a letter number argument.
 const refHelp = "letter numbers are <team>#<id> as shown by inbox; a bare id works with one account or --account"

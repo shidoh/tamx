@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
@@ -50,6 +51,8 @@ func newInitCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// The label goes to stderr, so `tamx init ... > token` captures the token alone.
+			fmt.Fprintln(cmd.ErrOrStderr(), "Admin token (shown once):")
 			return line(cmd, token)
 		},
 	}

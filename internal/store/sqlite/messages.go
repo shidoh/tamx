@@ -290,6 +290,15 @@ func listSQL(userID int64, q store.ListQuery) (string, []any) {
 
 // ListMessages lists headers newest first.
 func (d *DB) ListMessages(ctx context.Context, userID int64, q store.ListQuery) ([]store.Header, error) {
+	if q.From != "" {
+		var known bool
+		if err := d.sql.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE name=?)`, q.From).Scan(&known); err != nil {
+			return nil, err
+		}
+		if !known {
+			return nil, store.NewUnknownRecipientsError([]string{q.From})
+		}
+	}
 	query, args := listSQL(userID, q)
 	rows, err := d.sql.QueryContext(ctx, query, args...)
 	if err != nil {

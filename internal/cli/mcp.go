@@ -96,6 +96,7 @@ func newMCPCmd(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			mcpserver.Version = Version
 			srv := mcpserver.New(s.set, guard, s.cfg.InboxDir, clientName)
 			return srv.Run(cmd.Context(), &mcp.StdioTransport{})
 		},

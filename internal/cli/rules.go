@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/shidoh/tamx/internal/api"
+	"github.com/shidoh/tamx/internal/client"
 	"github.com/shidoh/tamx/internal/mcpserver"
 )
 
@@ -37,18 +38,31 @@ func newRulesListCmd(deps Deps) *cobra.Command {
 }
 
 func newRulesAddCmd(deps Deps) *cobra.Command {
-	var r api.Rule
+	var (
+		r      api.Rule
+		thread string
+	)
 	cmd := &cobra.Command{
 		Use:   "add --folder FOLDER [conditions]",
 		Short: "Add a rule filing matching letters into a folder",
+		Long:  "Add a rule filing matching letters into a folder; --thread takes a letter number and matches its thread; " + refHelp + ".",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, err := deps.openAccount(cmd)
+			s, err := deps.open(clientTag)
 			if err != nil {
 				return err
 			}
+			s.fillTeams(cmd)
 			ctx, cancel := call(cmd)
 			defer cancel()
+			var c *client.Client
+			if thread != "" {
+				if c, r.ThreadID, err = s.set.ThreadOf(ctx, thread, account(cmd)); err != nil {
+					return err
+				}
+			} else if c, _, err = s.set.ForName(account(cmd)); err != nil {
+				return err
+			}
 			added, err := c.AddRule(ctx, r)
 			if err != nil {
 				return err
@@ -61,7 +75,7 @@ func newRulesAddCmd(deps Deps) *cobra.Command {
 	f.StringVar(&r.To, "to", "", "match recipient; me means you")
 	f.StringVar(&r.SubjectContains, "subject-contains", "", "match text in subject")
 	f.StringVar(&r.Kind, "kind", "", "match kind: request or info")
-	f.Int64Var(&r.ThreadID, "thread", 0, "match thread id")
+	f.StringVar(&thread, "thread", "", "match the thread of this letter (TEAM#ID)")
 	f.StringVar(&r.Folder, "folder", "", "folder to file matching letters into")
 	f.BoolVar(&r.MarkRead, "mark-read", false, "mark matching letters read")
 	_ = cmd.MarkFlagRequired("folder")

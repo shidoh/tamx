@@ -146,7 +146,7 @@ func (c *Client) UploadFile(ctx context.Context, path string, maxSize int64) (ap
 func (c *Client) UploadFileChecked(ctx context.Context, path string, maxSize int64, checked os.FileInfo) (api.AttachmentRef, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return api.AttachmentRef{}, fmt.Errorf("open %s: %w", path, err)
+		return api.AttachmentRef{}, err // *PathError already names the file
 	}
 	defer f.Close()
 	st, err := f.Stat()

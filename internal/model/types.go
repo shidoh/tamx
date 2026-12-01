@@ -48,6 +48,9 @@ func ValidateFolder(name string) error {
 		if seg == "" {
 			return fmt.Errorf("%w: empty segment", ErrBadFolder)
 		}
+		if seg == "." || seg == ".." {
+			return fmt.Errorf("%w: segment %q", ErrBadFolder, seg)
+		}
 		for _, r := range seg {
 			if !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(" ._-", r) {
 				return fmt.Errorf("%w: character %q", ErrBadFolder, r)
