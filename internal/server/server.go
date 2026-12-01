@@ -1,0 +1,330 @@
+// Package server implements the tamx REST server.
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/BurntSushi/toml"
+
+	"github.com/shidoh/tamx/internal/api"
+	"github.com/shidoh/tamx/internal/blob"
+	"github.com/shidoh/tamx/internal/model"
+	"github.com/shidoh/tamx/internal/store"
+	"github.com/shidoh/tamx/internal/store/sqlite"
+)
+
+// Version is the server build version; the CLI sets it at startup.
+var Version = "dev"
+
+const (
+	defaultMaxBody        = 64 << 10
+	defaultMaxAttachment  = 50 << 20
+	defaultMaxAttachments = 10
+	// jsonHeadroom is extra room over MaxBody for the JSON envelope around the message body.
+	jsonHeadroom      = 16 << 10
+	dataDirPerm       = 0o750
+	dbFileName        = "tamx.db"
+	blobDirName       = "blobs"
+	shutdownTimeout   = 10 * time.Second
+	readHeaderTimeout = 10 * time.Second
+)
+
+// Config is the server configuration (TOML).
+type Config struct {
+	Listen         string `toml:"listen"`
+	DataDir        string `toml:"data_dir"`
+	Team           string `toml:"team"`
+	TLSCert        string `toml:"tls_cert"`
+	TLSKey         string `toml:"tls_key"`
+	MaxBody        int64  `toml:"max_body"`
+	MaxAttachment  int64  `toml:"max_attachment"`
+	MaxAttachments int    `toml:"max_attachments"`
+}
+
+// TLSEnabled reports whether both TLS files are configured.
+func (c Config) TLSEnabled() bool { return c.TLSCert != "" && c.TLSKey != "" }
+
+// withDefaults returns a copy with zero limits replaced by the defaults.
+func (c Config) withDefaults() Config {
+	if c.MaxBody == 0 {
+		c.MaxBody = defaultMaxBody
+	}
+	if c.MaxAttachment == 0 {
+		c.MaxAttachment = defaultMaxAttachment
+	}
+	if c.MaxAttachments == 0 {
+		c.MaxAttachments = defaultMaxAttachments
+	}
+	return c
+}
+
+// LoadConfig reads a TOML config file and fills default limits.
+func LoadConfig(path string) (Config, error) {
+	var cfg Config
+	md, err := toml.DecodeFile(path, &cfg)
+	if err != nil {
+		return Config{}, fmt.Errorf("load config %s: %w", path, err)
+	}
+	if keys := md.Undecoded(); len(keys) > 0 {
+		return Config{}, fmt.Errorf("load config %s: unknown keys %v", path, keys)
+	}
+	return cfg.withDefaults(), nil
+}
+
+func (c Config) validate() error {
+	if c.DataDir == "" {
+		return errors.New("config: data_dir is required")
+	}
+	if err := model.ValidateName(c.Team); err != nil {
+		return fmt.Errorf("config: team: %w", err)
+	}
+	return nil
+}
+
+type server struct {
+	cfg   Config
+	st    store.Store
+	blobs *blob.Store
+	log   *slog.Logger
+}
+
+// New builds the HTTP handler of the API.
+func New(cfg Config, st store.Store, blobs *blob.Store) http.Handler {
+	s := &server{cfg: cfg.withDefaults(), st: st, blobs: blobs, log: slog.Default()}
+	mux := http.NewServeMux()
+	s.routes(mux)
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusNotFound, api.CodeNotFound, "no such endpoint")
+	})
+	return s.logRequests(s.checkAPIVersion(mux))
+}
+
+func (s *server) routes(mux *http.ServeMux) {
+	const p = "/api/v1"
+	mux.HandleFunc("GET "+p+"/version", s.handleVersion)
+	mux.HandleFunc("GET "+p+"/me", s.authed(s.handleMe))
+	mux.HandleFunc("GET "+p+"/directory", s.authed(s.handleDirectory))
+	mux.HandleFunc("POST "+p+"/blobs", s.authed(s.handleBlobUpload))
+	mux.HandleFunc("GET "+p+"/blobs/{sha}", s.authed(s.handleBlobDownload))
+	mux.HandleFunc("POST "+p+"/messages", s.authed(s.handleSend))
+	mux.HandleFunc("GET "+p+"/messages", s.authed(s.handleList))
+	mux.HandleFunc("POST "+p+"/messages/move", s.authed(s.handleMove))
+	mux.HandleFunc("GET "+p+"/messages/{id}", s.authed(s.handleGet))
+	mux.HandleFunc("POST "+p+"/messages/{id}/read", s.authed(s.handleRead))
+	mux.HandleFunc("GET "+p+"/rules", s.authed(s.handleRulesList))
+	mux.HandleFunc("POST "+p+"/rules", s.authed(s.handleRulesAdd))
+	mux.HandleFunc("DELETE "+p+"/rules/{id}", s.authed(s.handleRulesDelete))
+	mux.HandleFunc("POST "+p+"/admin/users", s.admin(s.handleCreateUser))
+	mux.HandleFunc("POST "+p+"/admin/users/{name}/token", s.admin(s.handleRotateToken))
+	mux.HandleFunc("POST "+p+"/admin/groups", s.admin(s.handleCreateGroup))
+	mux.HandleFunc("POST "+p+"/admin/groups/{group}/members/{user}", s.admin(s.handleAddMember))
+	mux.HandleFunc("DELETE "+p+"/admin/groups/{group}/members/{user}", s.admin(s.handleRemoveMember))
+}
+
+type userHandler func(w http.ResponseWriter, r *http.Request, u store.User)
+
+// authed resolves the Bearer token to a user before calling h.
+func (s *server) authed(h userHandler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok || token == "" {
+			writeError(w, http.StatusUnauthorized, api.CodeUnauthorized, "missing or malformed bearer token")
+			return
+		}
+		u, err := s.st.UserByToken(r.Context(), token)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		h(w, r, u)
+	}
+}
+
+// admin is authed plus an administrator check.
+func (s *server) admin(h userHandler) http.HandlerFunc {
+	return s.authed(func(w http.ResponseWriter, r *http.Request, u store.User) {
+		if !u.Admin {
+			writeError(w, http.StatusForbidden, api.CodeForbidden, "administrator rights required")
+			return
+		}
+		h(w, r, u)
+	})
+}
+
+// checkAPIVersion rejects clients announcing an unsupported API version; an absent header is allowed.
+func (s *server) checkAPIVersion(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		v := r.Header.Get(api.VersionHeader)
+		if v != "" && v != "1" && r.URL.Path != "/api/v1/version" {
+			writeError(w, http.StatusUpgradeRequired, api.CodeAPIVersion, "upgrade tamx client")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *statusRecorder) WriteHeader(code int) {
+	r.status = code
+	r.ResponseWriter.WriteHeader(code)
+}
+
+// logRequests logs method, path, status and duration; never headers, queries or bodies.
+func (s *server) logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(rec, r)
+		s.log.Info("request", "method", r.Method, "path", r.URL.Path, "status", rec.status,
+			"duration", time.Since(start).Round(time.Microsecond))
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeError(w http.ResponseWriter, status int, code, msg string) {
+	writeJSON(w, status, api.ErrorBody{Error: api.ErrorDetail{Code: code, Message: msg}})
+}
+
+func noContent(w http.ResponseWriter) { w.WriteHeader(http.StatusNoContent) }
+
+// fail maps a domain or storage error to an API error response.
+func (s *server) fail(w http.ResponseWriter, err error) {
+	var (
+		unknown *store.UnknownRecipientsError
+		tooBig  *http.MaxBytesError
+	)
+	switch {
+	case errors.As(err, &unknown):
+		writeError(w, http.StatusUnprocessableEntity, api.CodeUnknownRecipients, unknown.Error())
+	case errors.As(err, &tooBig), errors.Is(err, blob.ErrTooLarge):
+		writeError(w, http.StatusRequestEntityTooLarge, api.CodeTooLarge, "request is too large")
+	case errors.Is(err, store.ErrUnauthorized):
+		writeError(w, http.StatusUnauthorized, api.CodeUnauthorized, "invalid token")
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, api.CodeNotFound, err.Error())
+	case isBadRequest(err):
+		writeError(w, http.StatusBadRequest, api.CodeBadRequest, err.Error())
+	default:
+		s.log.Error("internal error", "err", err)
+		writeError(w, http.StatusInternalServerError, api.CodeInternal, "internal error")
+	}
+}
+
+func isBadRequest(err error) bool {
+	for _, target := range []error{
+		store.ErrConflict, store.ErrBadRule, store.ErrNoRecipients,
+		model.ErrBadName, model.ErrUnknownTeam, model.ErrBadFolder, model.ErrReservedFolder,
+	} {
+		if errors.Is(err, target) {
+			return true
+		}
+	}
+	return false
+}
+
+// badRequest writes a 400 with the given message.
+func badRequest(w http.ResponseWriter, format string, args ...any) {
+	writeError(w, http.StatusBadRequest, api.CodeBadRequest, fmt.Sprintf(format, args...))
+}
+
+// readJSON decodes a size-limited JSON request body into a value of type T.
+func readJSON[T any](s *server, w http.ResponseWriter, r *http.Request) (T, bool) {
+	var v T
+	r.Body = http.MaxBytesReader(w, r.Body, s.cfg.MaxBody+jsonHeadroom)
+	if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			s.fail(w, err)
+		} else {
+			badRequest(w, "invalid JSON body: %v", err)
+		}
+		return v, false
+	}
+	return v, true
+}
+
+// Run serves the API until ctx is cancelled.
+func Run(ctx context.Context, cfg Config) error {
+	cfg = cfg.withDefaults()
+	if err := cfg.validate(); err != nil {
+		return err
+	}
+	if cfg.Listen == "" {
+		return errors.New("config: listen is required")
+	}
+	if (cfg.TLSCert == "") != (cfg.TLSKey == "") {
+		return errors.New("config: tls_cert and tls_key must be set together")
+	}
+	db, err := sqlite.Open(filepath.Join(cfg.DataDir, dbFileName))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	blobs, err := blob.New(filepath.Join(cfg.DataDir, blobDirName), cfg.MaxAttachment)
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{Addr: cfg.Listen, Handler: New(cfg, db, blobs), ReadHeaderTimeout: readHeaderTimeout}
+
+	errc := make(chan error, 1)
+	go func() {
+		if cfg.TLSEnabled() {
+			errc <- srv.ListenAndServeTLS(cfg.TLSCert, cfg.TLSKey)
+		} else {
+			errc <- srv.ListenAndServe()
+		}
+	}()
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+	}
+	shutCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(shutCtx); err != nil {
+		return fmt.Errorf("shutdown: %w", err)
+	}
+	return nil
+}
+
+// Init creates the data directory, the database and the first administrator, and returns his token.
+func Init(cfg Config, adminName string) (string, error) {
+	if err := cfg.validate(); err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(cfg.DataDir, dataDirPerm); err != nil {
+		return "", fmt.Errorf("create data dir: %w", err)
+	}
+	db, err := sqlite.Open(filepath.Join(cfg.DataDir, dbFileName))
+	if err != nil {
+		return "", err
+	}
+	defer db.Close()
+	ctx := context.Background()
+	users, _, err := db.Directory(ctx)
+	if err != nil {
+		return "", err
+	}
+	if len(users) > 0 {
+		return "", errors.New("already initialised: users exist")
+	}
+	return db.CreateUser(ctx, adminName, true)
+}

@@ -1,0 +1,148 @@
+package server
+
+import (
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"strconv"
+
+	"github.com/shidoh/tamx/internal/api"
+	"github.com/shidoh/tamx/internal/blob"
+	"github.com/shidoh/tamx/internal/model"
+	"github.com/shidoh/tamx/internal/store"
+)
+
+func (s *server) handleVersion(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, api.VersionInfo{API: api.Version, Server: Version, MaxAttachment: s.cfg.MaxAttachment})
+}
+
+func (s *server) handleMe(w http.ResponseWriter, _ *http.Request, u store.User) {
+	writeJSON(w, http.StatusOK, api.Me{Name: u.Name, Team: s.cfg.Team, Admin: u.Admin})
+}
+
+func (s *server) handleDirectory(w http.ResponseWriter, r *http.Request, _ store.User) {
+	users, groups, err := s.st.Directory(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if users == nil {
+		users = []string{}
+	}
+	if groups == nil {
+		groups = map[string][]string{}
+	}
+	writeJSON(w, http.StatusOK, api.Directory{Users: users, Groups: groups})
+}
+
+func (s *server) handleBlobUpload(w http.ResponseWriter, r *http.Request, _ store.User) {
+	if r.ContentLength > s.cfg.MaxAttachment {
+		s.fail(w, blob.ErrTooLarge)
+		return
+	}
+	sha, size, err := s.blobs.Put(r.Body)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, api.BlobRef{SHA256: sha, Size: size})
+}
+
+// handleBlobDownload serves a blob only to users who sent or received a message carrying it.
+func (s *server) handleBlobDownload(w http.ResponseWriter, r *http.Request, u store.User) {
+	sha := r.PathValue("sha")
+	if !s.blobs.Has(sha) {
+		s.fail(w, store.ErrNotFound)
+		return
+	}
+	ok, err := s.st.HasAttachmentAccess(r.Context(), u.ID, sha)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if !ok {
+		s.fail(w, store.ErrNotFound)
+		return
+	}
+	f, size, err := s.blobs.Open(sha)
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, blob.ErrBadHash) {
+		s.fail(w, store.ErrNotFound)
+		return
+	}
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	defer f.Close()
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = io.Copy(w, f)
+}
+
+func toModelRule(r api.Rule) model.Rule {
+	return model.Rule{
+		ID: r.ID, Position: r.Position,
+		Cond: model.Condition{From: r.From, To: r.To, SubjectContains: r.SubjectContains,
+			Kind: model.Kind(r.Kind), ThreadID: r.ThreadID},
+		Act: model.Action{Folder: r.Folder, MarkRead: r.MarkRead},
+	}
+}
+
+func toAPIRule(r model.Rule) api.Rule {
+	return api.Rule{
+		ID: r.ID, Position: r.Position,
+		From: r.Cond.From, To: r.Cond.To, SubjectContains: r.Cond.SubjectContains,
+		Kind: string(r.Cond.Kind), ThreadID: r.Cond.ThreadID,
+		Folder: r.Act.Folder, MarkRead: r.Act.MarkRead,
+	}
+}
+
+func (s *server) handleRulesList(w http.ResponseWriter, r *http.Request, u store.User) {
+	rs, err := s.st.ListRules(r.Context(), u.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	out := make([]api.Rule, 0, len(rs))
+	for _, rule := range rs {
+		out = append(out, toAPIRule(rule))
+	}
+	writeJSON(w, http.StatusOK, api.RuleList{Rules: out})
+}
+
+func (s *server) handleRulesAdd(w http.ResponseWriter, r *http.Request, u store.User) {
+	in, ok := readJSON[api.Rule](s, w, r)
+	if !ok {
+		return
+	}
+	saved, err := s.st.AddRule(r.Context(), u.ID, toModelRule(in))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toAPIRule(saved))
+}
+
+func (s *server) handleRulesDelete(w http.ResponseWriter, r *http.Request, u store.User) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.st.DeleteRule(r.Context(), u.ID, id); err != nil {
+		s.fail(w, err)
+		return
+	}
+	noContent(w)
+}
+
+// pathID parses the {id} path segment.
+func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		badRequest(w, "invalid id %q", r.PathValue("id"))
+		return 0, false
+	}
+	return id, true
+}

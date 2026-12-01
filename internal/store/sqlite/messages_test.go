@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/shidoh/tamx/internal/model"
@@ -226,4 +227,26 @@ func TestNoRecipients(t *testing.T) {
 	u := seedUsers(t, db, "me")
 	_, err := db.CreateMessage(context.Background(), store.NewMessage{SenderID: u["me"], Subject: "s", Body: "b", Kind: model.KindInfo}, nil)
 	require.ErrorIs(t, err, store.ErrNoRecipients)
+}
+
+func TestHasAttachmentAccess(t *testing.T) {
+	ctx := context.Background()
+	db := openTest(t)
+	u := seedUsers(t, db, "me", "ivan", "petr")
+	sha := strings.Repeat("ab", 32)
+
+	_, err := db.CreateMessage(ctx, store.NewMessage{
+		SenderID: u["me"], To: []string{"ivan"}, Subject: "s", Body: "b", Kind: model.KindInfo,
+		Attachments: []model.Attachment{{Name: "f.txt", SHA256: sha, Size: 3}},
+	}, nil)
+	require.NoError(t, err)
+
+	for name, want := range map[string]bool{"me": true, "ivan": true, "petr": false} {
+		got, err := db.HasAttachmentAccess(ctx, u[name], sha)
+		require.NoError(t, err)
+		require.Equal(t, want, got, name)
+	}
+	got, err := db.HasAttachmentAccess(ctx, u["me"], strings.Repeat("cd", 32))
+	require.NoError(t, err)
+	require.False(t, got)
 }

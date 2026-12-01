@@ -46,5 +46,6 @@ type Store interface {
 	DeleteRule(ctx context.Context, userID, id int64) error
 	RulesFor(ctx context.Context, userID int64) ([]model.Rule, error)
 	GroupsOf(ctx context.Context, userName string) ([]string, error)
+	HasAttachmentAccess(ctx context.Context, userID int64, sha string) (bool, error)
 	Close() error
 }

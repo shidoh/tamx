@@ -347,3 +347,15 @@ func groupNamesOf(ctx context.Context, q queryer, userID int64) ([]string, error
 	}
 	return out, rows.Err()
 }
+
+// HasAttachmentAccess reports whether the user sent or received a message carrying the blob sha.
+func (d *DB) HasAttachmentAccess(ctx context.Context, userID int64, sha string) (bool, error) {
+	var ok bool
+	err := d.sql.QueryRowContext(ctx,
+		`SELECT EXISTS (
+			SELECT 1 FROM attachments a JOIN messages m ON m.id=a.message_id
+			WHERE a.sha256=? AND (m.sender_id=? OR EXISTS (
+				SELECT 1 FROM deliveries d WHERE d.message_id=m.id AND d.user_id=?)))`,
+		sha, userID, userID).Scan(&ok)
+	return ok, err
+}

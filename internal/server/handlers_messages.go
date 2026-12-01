@@ -1,0 +1,206 @@
+package server
+
+import (
+	"fmt"
+	"net/http"
+	"strconv"
+	"unicode/utf8"
+
+	"github.com/shidoh/tamx/internal/api"
+	"github.com/shidoh/tamx/internal/model"
+	"github.com/shidoh/tamx/internal/rules"
+	"github.com/shidoh/tamx/internal/store"
+)
+
+const (
+	unknownClient     = "unknown"
+	maxAttachmentName = 255
+	viewAwaiting      = "awaiting"
+)
+
+// parseNames turns addresses ("name" or "name@team") into bare names.
+func (s *server) parseNames(addrs []string) ([]string, error) {
+	names := make([]string, 0, len(addrs))
+	for _, a := range addrs {
+		addr, err := model.ParseAddress(a, s.cfg.Team)
+		if err != nil {
+			return nil, fmt.Errorf("address %q (this server's team is %q): %w", a, s.cfg.Team, err)
+		}
+		names = append(names, addr.Name)
+	}
+	return names, nil
+}
+
+// attachments checks the attachment list against the limits and the blob store.
+// Sizes come from the stored blob, never from the client.
+func (s *server) attachments(refs []api.AttachmentRef) ([]model.Attachment, error) {
+	if len(refs) > s.cfg.MaxAttachments {
+		return nil, fmt.Errorf("too many attachments: %d (max %d)", len(refs), s.cfg.MaxAttachments)
+	}
+	out := make([]model.Attachment, 0, len(refs))
+	for _, ref := range refs {
+		if ref.Name == "" || utf8.RuneCountInString(ref.Name) > maxAttachmentName {
+			return nil, fmt.Errorf("attachment name must be 1-%d characters", maxAttachmentName)
+		}
+		f, size, err := s.blobs.Open(ref.SHA256)
+		if err != nil {
+			return nil, fmt.Errorf("attachment %q: blob %s is not uploaded", ref.Name, ref.SHA256)
+		}
+		_ = f.Close()
+		out = append(out, model.Attachment{Name: ref.Name, SHA256: ref.SHA256, Size: size})
+	}
+	return out, nil
+}
+
+func (s *server) handleSend(w http.ResponseWriter, r *http.Request, u store.User) {
+	in, ok := readJSON[api.SendRequest](s, w, r)
+	if !ok {
+		return
+	}
+	if int64(len(in.Body)) > s.cfg.MaxBody {
+		s.fail(w, &http.MaxBytesError{Limit: s.cfg.MaxBody})
+		return
+	}
+	kind := model.Kind(in.Kind)
+	if !kind.Valid() {
+		badRequest(w, "kind must be %q or %q", model.KindRequest, model.KindInfo)
+		return
+	}
+	to, err := s.parseNames(in.To)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	atts, err := s.attachments(in.Attachments)
+	if err != nil {
+		badRequest(w, "%v", err)
+		return
+	}
+	client := in.Client
+	if client == "" {
+		client = unknownClient
+	}
+	msg, err := s.st.CreateMessage(r.Context(), store.NewMessage{
+		SenderID: u.ID, To: to, Subject: in.Subject, Body: in.Body, Kind: kind, Client: client,
+		Attachments: atts, InReplyTo: in.InReplyTo, ReplyAll: in.ReplyAll,
+	}, rules.Router())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, api.MessageRef{ID: msg.ID, ThreadID: msg.ThreadID})
+}
+
+// listQuery builds a store.ListQuery from URL parameters.
+func (s *server) listQuery(r *http.Request) (store.ListQuery, error) {
+	v := r.URL.Query()
+	q := store.ListQuery{Folder: v.Get("folder")}
+	if u := v.Get("unread"); u != "" {
+		b, err := strconv.ParseBool(u)
+		if err != nil {
+			return q, fmt.Errorf("invalid unread %q", u)
+		}
+		q.UnreadOnly = b
+	}
+	switch view := v.Get("view"); view {
+	case "":
+	case viewAwaiting:
+		q.Awaiting = true
+	default:
+		return q, fmt.Errorf("unknown view %q", view)
+	}
+	if from := v.Get("from"); from != "" {
+		names, err := s.parseNames([]string{from})
+		if err != nil {
+			return q, err
+		}
+		q.From = names[0]
+	}
+	var err error
+	if q.Limit, err = intParam(v.Get("limit")); err != nil {
+		return q, fmt.Errorf("invalid limit: %w", err)
+	}
+	before, err := intParam(v.Get("before"))
+	if err != nil {
+		return q, fmt.Errorf("invalid before: %w", err)
+	}
+	q.BeforeID = int64(before)
+	return q, nil
+}
+
+func intParam(s string) (int, error) {
+	if s == "" {
+		return 0, nil
+	}
+	return strconv.Atoi(s)
+}
+
+func (s *server) handleList(w http.ResponseWriter, r *http.Request, u store.User) {
+	q, err := s.listQuery(r)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	hs, err := s.st.ListMessages(r.Context(), u.ID, q)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	out := make([]api.Header, 0, len(hs))
+	for _, h := range hs {
+		out = append(out, api.Header{
+			ID: h.ID, ThreadID: h.ThreadID, From: h.From, Subject: h.Subject, Kind: string(h.Kind),
+			Read: h.Read, Folder: h.Folder, AttachmentCount: h.AttachmentCount, CreatedAt: h.CreatedAt,
+		})
+	}
+	writeJSON(w, http.StatusOK, api.MessageList{Messages: out})
+}
+
+func (s *server) handleGet(w http.ResponseWriter, r *http.Request, u store.User) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m, err := s.st.GetMessage(r.Context(), u.ID, id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	atts := make([]api.AttachmentRef, 0, len(m.Attachments))
+	for _, a := range m.Attachments {
+		atts = append(atts, api.AttachmentRef{Name: a.Name, SHA256: a.SHA256, Size: a.Size})
+	}
+	writeJSON(w, http.StatusOK, api.Message{
+		ID: m.ID, ThreadID: m.ThreadID, InReplyTo: m.InReplyTo, From: m.From, To: m.To,
+		Subject: m.Subject, Body: m.Body, Kind: string(m.Kind), Client: m.Client,
+		Attachments: atts, CreatedAt: m.CreatedAt,
+	})
+}
+
+func (s *server) handleRead(w http.ResponseWriter, r *http.Request, u store.User) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.st.MarkRead(r.Context(), u.ID, id); err != nil {
+		s.fail(w, err)
+		return
+	}
+	noContent(w)
+}
+
+func (s *server) handleMove(w http.ResponseWriter, r *http.Request, u store.User) {
+	in, ok := readJSON[api.MoveRequest](s, w, r)
+	if !ok {
+		return
+	}
+	if len(in.IDs) == 0 {
+		badRequest(w, "ids must not be empty")
+		return
+	}
+	if err := s.st.Move(r.Context(), u.ID, in.IDs, in.Folder); err != nil {
+		s.fail(w, err)
+		return
+	}
+	noContent(w)
+}

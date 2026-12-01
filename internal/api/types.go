@@ -1,0 +1,157 @@
+// Package api defines the JSON types of the tamx REST API (v1), shared by server and client.
+package api
+
+import "time"
+
+// Version is the REST API version this build speaks.
+const Version = 1
+
+// VersionHeader is the request header carrying the client's API version.
+const VersionHeader = "X-Tamx-Api"
+
+// Error codes returned in ErrorBody.Code.
+const (
+	CodeUnauthorized      = "unauthorized"
+	CodeForbidden         = "forbidden"
+	CodeNotFound          = "not_found"
+	CodeUnknownRecipients = "unknown_recipients"
+	CodeTooLarge          = "too_large"
+	CodeBadRequest        = "bad_request"
+	CodeAPIVersion        = "api_version"
+	CodeInternal          = "internal"
+)
+
+// ErrorBody is the payload of every error response: {"error":{"code","message"}}.
+type ErrorBody struct {
+	Error ErrorDetail `json:"error"`
+}
+
+// ErrorDetail is the code and human-readable text of an error.
+type ErrorDetail struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+// VersionInfo answers GET /api/v1/version.
+type VersionInfo struct {
+	API           int    `json:"api"`
+	Server        string `json:"server"`
+	MaxAttachment int64  `json:"max_attachment"`
+}
+
+// Me answers GET /api/v1/me.
+type Me struct {
+	Name  string `json:"name"`
+	Team  string `json:"team"`
+	Admin bool   `json:"admin"`
+}
+
+// Directory answers GET /api/v1/directory.
+type Directory struct {
+	Users  []string            `json:"users"`
+	Groups map[string][]string `json:"groups"`
+}
+
+// BlobRef answers POST /api/v1/blobs.
+type BlobRef struct {
+	SHA256 string `json:"sha256"`
+	Size   int64  `json:"size"`
+}
+
+// AttachmentRef is a file attached to a message. On send only Name and SHA256 are used.
+type AttachmentRef struct {
+	Name   string `json:"name"`
+	SHA256 string `json:"sha256"`
+	Size   int64  `json:"size,omitempty"`
+}
+
+// SendRequest is the body of POST /api/v1/messages.
+type SendRequest struct {
+	To          []string        `json:"to,omitempty"`
+	Subject     string          `json:"subject"`
+	Body        string          `json:"body"`
+	Kind        string          `json:"kind"`
+	Client      string          `json:"client,omitempty"`
+	Attachments []AttachmentRef `json:"attachments,omitempty"`
+	InReplyTo   *int64          `json:"in_reply_to,omitempty"`
+	ReplyAll    bool            `json:"reply_all,omitempty"`
+}
+
+// MessageRef answers a successful send.
+type MessageRef struct {
+	ID       int64 `json:"id"`
+	ThreadID int64 `json:"thread_id"`
+}
+
+// Header is the list-view summary of a message.
+type Header struct {
+	ID              int64     `json:"id"`
+	ThreadID        int64     `json:"thread_id"`
+	From            string    `json:"from"`
+	Subject         string    `json:"subject"`
+	Kind            string    `json:"kind"`
+	Read            bool      `json:"read"`
+	Folder          string    `json:"folder"`
+	AttachmentCount int       `json:"attachment_count"`
+	CreatedAt       time.Time `json:"created_at"`
+}
+
+// MessageList answers GET /api/v1/messages.
+type MessageList struct {
+	Messages []Header `json:"messages"`
+}
+
+// Message is a full letter.
+type Message struct {
+	ID          int64           `json:"id"`
+	ThreadID    int64           `json:"thread_id"`
+	InReplyTo   *int64          `json:"in_reply_to,omitempty"`
+	From        string          `json:"from"`
+	To          []string        `json:"to"`
+	Subject     string          `json:"subject"`
+	Body        string          `json:"body"`
+	Kind        string          `json:"kind"`
+	Client      string          `json:"client"`
+	Attachments []AttachmentRef `json:"attachments"`
+	CreatedAt   time.Time       `json:"created_at"`
+}
+
+// MoveRequest is the body of POST /api/v1/messages/move.
+type MoveRequest struct {
+	IDs    []int64 `json:"ids"`
+	Folder string  `json:"folder"`
+}
+
+// Rule is a filing rule. Empty condition fields are not checked; To is "me" or a group name.
+type Rule struct {
+	ID              int64  `json:"id,omitempty"`
+	Position        int    `json:"position,omitempty"`
+	From            string `json:"from,omitempty"`
+	To              string `json:"to,omitempty"`
+	SubjectContains string `json:"subject_contains,omitempty"`
+	Kind            string `json:"kind,omitempty"`
+	ThreadID        int64  `json:"thread_id,omitempty"`
+	Folder          string `json:"folder"`
+	MarkRead        bool   `json:"mark_read,omitempty"`
+}
+
+// RuleList answers GET /api/v1/rules.
+type RuleList struct {
+	Rules []Rule `json:"rules"`
+}
+
+// CreateUserRequest is the body of POST /api/v1/admin/users.
+type CreateUserRequest struct {
+	Name  string `json:"name"`
+	Admin bool   `json:"admin"`
+}
+
+// CreateGroupRequest is the body of POST /api/v1/admin/groups.
+type CreateGroupRequest struct {
+	Name string `json:"name"`
+}
+
+// TokenResponse carries a freshly issued token (shown once).
+type TokenResponse struct {
+	Token string `json:"token"`
+}
