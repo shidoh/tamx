@@ -21,10 +21,11 @@ func (d *DB) TouchEndpoint(ctx context.Context, userID int64, endpoint string) e
 	return err
 }
 
-// Endpoints lists the known endpoints of every user that has any, sorted by name.
+// Endpoints lists the known endpoints of every enabled user that has any, sorted by name.
 func (d *DB) Endpoints(ctx context.Context) (map[string][]string, error) {
 	rows, err := d.sql.QueryContext(ctx,
-		`SELECT u.name, e.name FROM endpoints e JOIN users u ON u.id=e.user_id ORDER BY u.name, e.name`)
+		`SELECT u.name, e.name FROM endpoints e JOIN users u ON u.id=e.user_id
+		 WHERE u.disabled=0 ORDER BY u.name, e.name`)
 	if err != nil {
 		return nil, err
 	}

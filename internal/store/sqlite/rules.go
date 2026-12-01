@@ -25,6 +25,44 @@ func validateRule(r model.Rule) error {
 	if r.Cond == (model.Condition{}) {
 		return fmt.Errorf("%w: empty condition", store.ErrBadRule)
 	}
+	for _, n := range ruleNames(r.Cond) {
+		if err := model.ValidateName(n); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ruleNames returns the user or group names a condition refers to; To "me" is not a name.
+func ruleNames(c model.Condition) []string {
+	var out []string
+	if c.From != "" {
+		out = append(out, c.From)
+	}
+	if c.To != "" && c.To != model.ConditionToMe {
+		out = append(out, c.To)
+	}
+	return out
+}
+
+// checkRuleNames fails with UnknownRecipientsError when a name is neither an enabled user nor a group.
+func checkRuleNames(ctx context.Context, q queryer, c model.Condition) error {
+	var unknown []string
+	for _, n := range ruleNames(c) {
+		var ok bool
+		err := q.QueryRowContext(ctx,
+			`SELECT EXISTS (SELECT 1 FROM users WHERE name=? AND disabled=0) OR EXISTS (SELECT 1 FROM groups WHERE name=?)`,
+			n, n).Scan(&ok)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			unknown = append(unknown, n)
+		}
+	}
+	if len(unknown) > 0 {
+		return store.NewUnknownRecipientsError(unknown)
+	}
 	return nil
 }
 
@@ -95,6 +133,9 @@ func (d *DB) AddRule(ctx context.Context, userID int64, r model.Rule) (model.Rul
 		return model.Rule{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := checkRuleNames(ctx, tx, r.Cond); err != nil {
+		return model.Rule{}, err
+	}
 	if r.Position == 0 {
 		if err := tx.QueryRowContext(ctx,
 			`SELECT COALESCE(MAX(position),0)+1 FROM rules WHERE user_id=?`, userID).Scan(&r.Position); err != nil {

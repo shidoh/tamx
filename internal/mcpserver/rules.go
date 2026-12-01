@@ -12,8 +12,8 @@ import (
 )
 
 type ruleIn struct {
-	From            string `json:"from,omitempty" jsonschema:"match sender"`
-	To              string `json:"to,omitempty" jsonschema:"match recipient; me means you"`
+	From            string `json:"from,omitempty" jsonschema:"match sender: a person or group name, no @team needed"`
+	To              string `json:"to,omitempty" jsonschema:"match recipient: me (you personally) or a group name"`
 	SubjectContains string `json:"subject_contains,omitempty" jsonschema:"match text in subject"`
 	Kind            string `json:"kind,omitempty" jsonschema:"match kind: request or info"`
 	ThreadID        int64  `json:"thread_id,omitempty" jsonschema:"match thread id"`

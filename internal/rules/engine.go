@@ -10,9 +10,6 @@ import (
 	"github.com/shidoh/tamx/internal/store"
 )
 
-// toMe is the Cond.To value meaning "addressed to the recipient personally".
-const toMe = "me"
-
 // Route returns the action of the first rule (by Position) matching msg,
 // or a plain Inbox delivery when none matches.
 func Route(rs []model.Rule, msg model.Message, recipient string, senderGroups []string) model.Action {
@@ -56,7 +53,7 @@ func matches(c model.Condition, msg model.Message, recipient string, senderGroup
 
 // addressedTo reports whether to contains want; "me" also matches the recipient's endpoints (name+endpoint).
 func addressedTo(to []string, want, recipient string) bool {
-	if want != toMe {
+	if want != model.ConditionToMe {
 		return slices.Contains(to, want)
 	}
 	return slices.ContainsFunc(to, func(a string) bool {

@@ -43,7 +43,7 @@ func newReadCmd(deps Deps) *cobra.Command {
 			if err := c.MarkRead(markCtx, id); err != nil {
 				return err
 			}
-			return printf(cmd, "%s", mcpserver.FormatLetter(m, paths))
+			return printf(cmd, "%s", mcpserver.FormatLetter(acc.Team, m, paths))
 		},
 	}
 }

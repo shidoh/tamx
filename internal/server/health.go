@@ -36,19 +36,20 @@ func (s *server) handleReadyz(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), readyzTimeout)
 	defer cancel()
 	if err := s.st.Ping(ctx); err != nil {
-		s.notReady(w, "database: ", err)
+		s.notReady(w, "database", err)
 		return
 	}
 	if err := s.blobs.CheckWritable(); err != nil {
-		s.notReady(w, "blobs: ", err)
+		s.notReady(w, "blobs", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, healthStatus{Status: "ok"})
 }
 
-func (s *server) notReady(w http.ResponseWriter, prefix string, err error) {
-	s.log.Warn("not ready", "err", err)
-	writeJSON(w, http.StatusServiceUnavailable, healthStatus{Status: "not_ready", Reason: prefix + err.Error()})
+// notReady logs the error and answers with only the failing component: probes are unauthenticated.
+func (s *server) notReady(w http.ResponseWriter, component string, err error) {
+	s.log.Warn("not ready", "component", component, "err", err)
+	writeJSON(w, http.StatusServiceUnavailable, healthStatus{Status: "not_ready", Reason: component})
 }
 
 func validateLogFormat(format string) error {

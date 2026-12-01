@@ -128,9 +128,40 @@ func (s *server) handleRulesList(w http.ResponseWriter, r *http.Request, u store
 	writeJSON(w, http.StatusOK, api.RuleList{Rules: out})
 }
 
+// ruleNames normalises a rule's From and To like send addresses: this server's @team and a
+// +endpoint are dropped, another team is unknown_team. To keeps the special value "me".
+// Existence of the names is checked by the store.
+func (s *server) ruleNames(in api.Rule) (api.Rule, error) {
+	name := func(a string) (string, error) {
+		if a == "" {
+			return "", nil
+		}
+		addr, err := s.parseAddress(a)
+		if err != nil {
+			return "", err
+		}
+		return addr.Name, nil
+	}
+	var err error
+	if in.From, err = name(in.From); err != nil {
+		return in, err
+	}
+	if in.To != model.ConditionToMe {
+		if in.To, err = name(in.To); err != nil {
+			return in, err
+		}
+	}
+	return in, nil
+}
+
 func (s *server) handleRulesAdd(w http.ResponseWriter, r *http.Request, u store.User) {
 	in, ok := readJSON[api.Rule](s, w, r)
 	if !ok {
+		return
+	}
+	in, err := s.ruleNames(in)
+	if err != nil {
+		s.fail(w, err)
 		return
 	}
 	saved, err := s.st.AddRule(r.Context(), u.ID, toModelRule(in))

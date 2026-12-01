@@ -78,7 +78,11 @@ type Message struct {
 	CreatedAt    time.Time
 }
 
-// Condition matches messages; an empty field is not checked. To is "me" or a group name.
+// ConditionToMe is the Condition.To value meaning "addressed to the recipient personally".
+const ConditionToMe = "me"
+
+// Condition matches messages; an empty field is not checked. From is a user or group name;
+// To is ConditionToMe, a group or a user name.
 type Condition struct {
 	From, To, SubjectContains string
 	Kind                      Kind

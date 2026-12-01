@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/shidoh/tamx/internal/api"
@@ -20,8 +21,24 @@ var errBadParam = errors.New("bad parameter")
 const (
 	unknownClient     = "unknown"
 	maxAttachmentName = 255
+	maxSubjectRunes   = 300
+	maxClientRunes    = 64
 	viewAwaiting      = "awaiting"
 )
+
+// checkLine checks a single-line text field: at most maxRunes runes, no control, format
+// (Unicode Cf) or line/paragraph separator characters.
+func checkLine(field, v string, maxRunes int) error {
+	if utf8.RuneCountInString(v) > maxRunes {
+		return fmt.Errorf("%s must be at most %d characters", field, maxRunes)
+	}
+	for _, r := range v {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029' {
+			return fmt.Errorf("%s must not contain control or format character %U", field, r)
+		}
+	}
+	return nil
+}
 
 // parseAddress parses "name[+endpoint][@team]" against this server's team.
 func (s *server) parseAddress(a string) (model.Address, error) {
@@ -73,6 +90,14 @@ func (s *server) handleSend(w http.ResponseWriter, r *http.Request, u store.User
 	}
 	if int64(len(in.Body)) > s.cfg.MaxBody {
 		s.fail(w, &http.MaxBytesError{Limit: s.cfg.MaxBody})
+		return
+	}
+	if err := checkLine("subject", in.Subject, maxSubjectRunes); err != nil {
+		badRequest(w, "%v", err)
+		return
+	}
+	if err := checkLine("client", in.Client, maxClientRunes); err != nil {
+		badRequest(w, "%v", err)
 		return
 	}
 	kind := model.Kind(in.Kind)

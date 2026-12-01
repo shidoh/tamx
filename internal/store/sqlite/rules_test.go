@@ -15,9 +15,9 @@ func TestRulesCRUD(t *testing.T) {
 	db := openTest(t)
 	u := seedUsers(t, db, "me", "ivan")
 
-	r1, err := db.AddRule(ctx, u["me"], model.Rule{Cond: model.Condition{From: "a"}, Act: model.Action{Folder: "A"}})
+	r1, err := db.AddRule(ctx, u["me"], model.Rule{Cond: model.Condition{From: "ivan"}, Act: model.Action{Folder: "A"}})
 	require.NoError(t, err)
-	r2, err := db.AddRule(ctx, u["me"], model.Rule{Cond: model.Condition{From: "b", Kind: model.KindInfo}, Act: model.Action{Folder: "B", MarkRead: true}})
+	r2, err := db.AddRule(ctx, u["me"], model.Rule{Cond: model.Condition{From: "me", Kind: model.KindInfo}, Act: model.Action{Folder: "B", MarkRead: true}})
 	require.NoError(t, err)
 	require.Equal(t, 1, r1.Position)
 	require.Equal(t, 2, r2.Position)
@@ -27,8 +27,8 @@ func TestRulesCRUD(t *testing.T) {
 	require.Equal(t, []model.Rule{r1, r2}, got)
 
 	for name, bad := range map[string]model.Rule{
-		"bad folder":      {Cond: model.Condition{From: "a"}, Act: model.Action{Folder: "a//b"}},
-		"reserved folder": {Cond: model.Condition{From: "a"}, Act: model.Action{Folder: model.FolderSent}},
+		"bad folder":      {Cond: model.Condition{From: "ivan"}, Act: model.Action{Folder: "a//b"}},
+		"reserved folder": {Cond: model.Condition{From: "ivan"}, Act: model.Action{Folder: model.FolderSent}},
 		"bad kind":        {Cond: model.Condition{Kind: "spam"}, Act: model.Action{Folder: "A"}},
 	} {
 		_, err := db.AddRule(ctx, u["me"], bad)
@@ -143,7 +143,7 @@ func TestIgnoreRuleRejectsFolderOrMarkRead(t *testing.T) {
 		"folder":    {Ignore: true, Folder: "A"},
 		"mark read": {Ignore: true, MarkRead: true},
 	} {
-		_, err := db.AddRule(context.Background(), u["me"], model.Rule{Cond: model.Condition{From: "a"}, Act: act})
+		_, err := db.AddRule(context.Background(), u["me"], model.Rule{Cond: model.Condition{From: "ivan"}, Act: act})
 		require.ErrorIs(t, err, store.ErrBadRule, name)
 	}
 }

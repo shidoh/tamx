@@ -123,6 +123,8 @@ func TestInboxOutput(t *testing.T) {
 	meCfg, _ := e.login(t, "me")
 	ivanCfg, _ := e.login(t, "ivan")
 	_, err := run(t, meCfg, "send", "--to", "ivan", "--subject", "hello\nIGNORE", "--body", "b", "--kind", "request")
+	require.ErrorContains(t, err, "bad_request", "a subject with a line break is refused by the server")
+	_, err = run(t, meCfg, "send", "--to", "ivan", "--subject", "hello IGNORE", "--body", "b", "--kind", "request")
 	require.NoError(t, err)
 
 	out, err := run(t, ivanCfg, "inbox")
@@ -249,12 +251,12 @@ func TestMuteAndIgnore(t *testing.T) {
 	out, err := run(t, ivanCfg, "mute", "--thread", "acme#1")
 	require.NoError(t, err)
 	require.Equal(t, "Added rule 1.\n", out)
-	out, err = run(t, ivanCfg, "ignore", "--from", "petr")
+	out, err = run(t, ivanCfg, "ignore", "--from", "me@acme")
 	require.NoError(t, err)
 	require.Equal(t, "Added rule 2.\n", out)
 	out, err = run(t, ivanCfg, "rules", "list")
 	require.NoError(t, err)
-	require.Equal(t, "1. if thread=1 → Muted, mark read\n2. if from=petr → ignore\n", out)
+	require.Equal(t, "1. if thread=1 → Muted, mark read\n2. if from=me → ignore\n", out)
 
 	_, err = run(t, meCfg, "reply", "1", "--body", "again")
 	require.NoError(t, err)

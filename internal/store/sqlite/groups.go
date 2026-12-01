@@ -119,6 +119,9 @@ func lookupIDs(ctx context.Context, q queryer, group, user string) (gid, uid int
 
 // Group returns one group with its managers and enabled members.
 func (d *DB) Group(ctx context.Context, name string) (store.Group, error) {
+	if name == "" { // loadGroups reads "" as "every group"
+		return store.Group{}, fmt.Errorf("%w: group with an empty name", store.ErrNotFound)
+	}
 	gs, err := d.loadGroups(ctx, name)
 	if err != nil {
 		return store.Group{}, err

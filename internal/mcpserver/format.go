@@ -1,10 +1,13 @@
 package mcpserver
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"sort"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/shidoh/tamx/internal/accounts"
 	"github.com/shidoh/tamx/internal/api"
@@ -84,17 +87,67 @@ func FormatHeaders(hs []accounts.Header) string {
 	return strings.Join(lines, "\n")
 }
 
-// FormatLetter renders a letter with the untrusted-content warning and saved file paths.
-func FormatLetter(m api.Message, paths []string) string {
+const (
+	bodyBeginMarker = "----- BEGIN LETTER BODY %s -----"
+	bodyEndPrefix   = "----- END LETTER BODY"
+	bodyEndMarker   = bodyEndPrefix + " %s -----"
+	bodyNonceBytes  = 8
+	// bodyEscape prefixes body lines that could pass for tamx output or the end of the body.
+	bodyEscape = "> "
+)
+
+// FormatLetter renders a letter of the given team: the untrusted-content warning, the header
+// lines, the saved file paths, and last the body between markers carrying a fresh random nonce,
+// so the body cannot fake lines outside itself.
+func FormatLetter(team string, m api.Message, paths []string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, untrustedWarning+"\n", clean(m.From))
-	fmt.Fprintf(&b, "From: %s\nTo: %s\nSubject: %s\nKind: %s\n\n%s\n", clean(m.From), cleanAll(m.To), clean(m.Subject), clean(m.Kind), m.Body)
+	fmt.Fprintf(&b, "From: %s\nTo: %s\nSubject: %s\nKind: %s\nRef: %s\n",
+		clean(m.From), cleanAll(m.To), clean(m.Subject), clean(m.Kind), Ref(team, m.ID))
 	if len(paths) > 0 {
-		b.WriteString("\nFiles:\n")
+		b.WriteString("Files:\n")
 		b.WriteString(strings.Join(paths, "\n"))
 		b.WriteString("\n")
 	}
+	nonce := bodyNonce()
+	fmt.Fprintf(&b, bodyBeginMarker+"\n%s\n"+bodyEndMarker+"\n", nonce, escapeBody(m.Body), nonce)
 	return b.String()
+}
+
+// bodyNonce returns bodyNonceBytes random bytes in hex.
+func bodyNonce() string {
+	buf := make([]byte, bodyNonceBytes)
+	if _, err := rand.Read(buf); err != nil {
+		panic(fmt.Sprintf("crypto/rand: %v", err)) // never fails on supported platforms
+	}
+	return hex.EncodeToString(buf)
+}
+
+// escapeBody prefixes lines that start like tamx output or like the end marker. A line starts
+// after any line break a reader may split on (\n, \r, \v, \f, U+0085, U+2028, U+2029).
+// Other bytes, invalid UTF-8 included, pass through unchanged.
+func escapeBody(body string) string {
+	var b strings.Builder
+	lineStart := true
+	for i := 0; i < len(body); {
+		rest := body[i:]
+		if lineStart && (strings.HasPrefix(rest, "[tamx]") || strings.HasPrefix(rest, bodyEndPrefix)) {
+			b.WriteString(bodyEscape)
+		}
+		r, size := utf8.DecodeRuneInString(rest)
+		b.WriteString(rest[:size])
+		lineStart = isLineBreak(r)
+		i += size
+	}
+	return b.String()
+}
+
+func isLineBreak(r rune) bool {
+	switch r {
+	case '\n', '\r', '\v', '\f', '\u0085', '\u2028', '\u2029':
+		return true
+	}
+	return false
 }
 
 // FormatRules renders the rule list.
