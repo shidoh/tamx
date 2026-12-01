@@ -34,3 +34,27 @@ func TestAttachmentNamesDefuseInstructionFiles(t *testing.T) {
 	require.Equal(t, []string{"CLAUDE.md.attachment", "agents.md.attachment", "GEMINI.md.attachment", ".cursorrules.attachment",
 		".WindsurfRules.attachment", "copilot-instructions.md.attachment", "claude.md.txt"}, names)
 }
+
+// Regression: names that a case-insensitive filesystem opens as an instruction file,
+// or as another attachment, must be caught under full case folding + NFC.
+func TestAttachmentNamesFoldAliases(t *testing.T) {
+	names := attachmentNames([]api.AttachmentRef{
+		{Name: "agentſ.md"}, {Name: "data-s.txt"}, {Name: "data-ſ.txt"},
+		{Name: "café.txt"}, {Name: "café.txt"}, {Name: "meſſage.md"},
+	})
+	require.Equal(t, []string{"agentſ.md.attachment", "data-s.txt", "data-ſ-2.txt",
+		"café.txt", "café-2.txt", "message-attachment.md"}, names)
+}
+
+func TestAttachmentNamesExtendedInstructionFiles(t *testing.T) {
+	in := []string{"CLAUDE.local.md", "AGENT.md", "AGENTS.override.md", ".clinerules", ".roorules",
+		".goosehints", "CONVENTIONS.md", ".mcp.json", ".GIT", "CLAUDE.md.", "AGENTS.md  ", "notes.md"}
+	refs := make([]api.AttachmentRef, len(in))
+	for i, n := range in {
+		refs[i] = api.AttachmentRef{Name: n}
+	}
+	want := []string{"CLAUDE.local.md.attachment", "AGENT.md.attachment", "AGENTS.override.md.attachment",
+		".clinerules.attachment", ".roorules.attachment", ".goosehints.attachment", "CONVENTIONS.md.attachment",
+		".mcp.json.attachment", ".GIT.attachment", "CLAUDE.md.attachment", "AGENTS.md.attachment", "notes.md"}
+	require.Equal(t, want, attachmentNames(refs))
+}

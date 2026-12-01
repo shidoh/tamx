@@ -18,6 +18,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/shidoh/tamx/internal/api"
+	"github.com/shidoh/tamx/internal/namefold"
 )
 
 const (
@@ -161,7 +162,7 @@ func attachmentNames(atts []api.AttachmentRef) []string {
 		if name == "" {
 			name = "attachment-" + strconv.Itoa(i+1)
 		}
-		if strings.EqualFold(name, letterFileName) {
+		if namefold.Equal(name, letterFileName) {
 			name = reservedRename
 		}
 		if isInstructionFile(name) {
@@ -175,13 +176,23 @@ func attachmentNames(atts []api.AttachmentRef) []string {
 // instructionSuffix is appended to attachments named like files that agent harnesses load as instructions.
 const instructionSuffix = ".attachment"
 
-// instructionFiles are lower-case names harnesses read as instructions when found in a directory.
-var instructionFiles = map[string]bool{
-	"claude.md": true, "agents.md": true, "gemini.md": true,
-	".cursorrules": true, ".windsurfrules": true, "copilot-instructions.md": true,
+// instructionFiles are names (namefold keys) harnesses read as instructions or
+// configuration when found in a directory.
+var instructionFiles = foldSet(
+	"claude.md", "claude.local.md", "agents.md", "agent.md", "agents.override.md", "gemini.md",
+	"conventions.md", "copilot-instructions.md", ".cursorrules", ".windsurfrules", ".clinerules",
+	".roorules", ".goosehints", ".mcp.json", ".git",
+)
+
+func foldSet(names ...string) map[string]bool {
+	m := make(map[string]bool, len(names))
+	for _, n := range names {
+		m[namefold.Key(n)] = true
+	}
+	return m
 }
 
-func isInstructionFile(name string) bool { return instructionFiles[strings.ToLower(name)] }
+func isInstructionFile(name string) bool { return instructionFiles[namefold.Key(name)] }
 
 // windowsDevice matches names Windows reserves for devices, with any extension.
 var windowsDevice = regexp.MustCompile(`(?i)^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$`)
@@ -189,8 +200,9 @@ var windowsDevice = regexp.MustCompile(`(?i)^(con|prn|aux|nul|com[1-9]|lpt[1-9])
 // safeBase returns the last path element (treating both / and \ as separators),
 // or "" if it is not acceptable as a file name on any supported system.
 func safeBase(name string) string {
-	base := path.Base(strings.ReplaceAll(name, `\`, "/"))
-	if base == "." || base == ".." || base == "/" || strings.ContainsAny(base, "\x00:<>\"|?*") || windowsDevice.MatchString(base) {
+	// Trailing dots and spaces are dropped by Windows ("CLAUDE.md." opens CLAUDE.md).
+	base := strings.TrimRight(path.Base(strings.ReplaceAll(name, `\`, "/")), ". ")
+	if base == "" || base == "." || base == ".." || base == "/" || strings.ContainsAny(base, "\x00:<>\"|?*") || windowsDevice.MatchString(base) {
 		return ""
 	}
 	for _, r := range base {
@@ -202,7 +214,7 @@ func safeBase(name string) string {
 }
 
 // uniqueName adds -2, -3 ... before the extension until the name is unused
-// (case-insensitively, so it is stable on case-insensitive filesystems too).
+// (under namefold, so it is stable on case- and normalization-insensitive filesystems too).
 func uniqueName(name string, used map[string]bool) string {
 	cand := name
 	ext := path.Ext(name)
@@ -210,10 +222,10 @@ func uniqueName(name string, used map[string]bool) string {
 	if stem == "" { // dotfile such as ".bashrc"
 		stem, ext = name, ""
 	}
-	for n := 2; used[strings.ToLower(cand)]; n++ {
+	for n := 2; used[namefold.Key(cand)]; n++ {
 		cand = stem + "-" + strconv.Itoa(n) + ext
 	}
-	used[strings.ToLower(cand)] = true
+	used[namefold.Key(cand)] = true
 	return cand
 }
 
