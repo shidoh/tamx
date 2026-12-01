@@ -17,6 +17,7 @@ const (
 	CodeUnknownRecipients = "unknown_recipients"
 	CodeTooLarge          = "too_large"
 	CodeBadRequest        = "bad_request"
+	CodeUnknownTeam       = "unknown_team"
 	CodeAPIVersion        = "api_version"
 	CodeInternal          = "internal"
 )

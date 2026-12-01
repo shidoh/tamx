@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,8 +30,11 @@ const (
 	defaultMaxBody        = 64 << 10
 	defaultMaxAttachment  = 50 << 20
 	defaultMaxAttachments = 10
-	// jsonHeadroom is extra room over MaxBody for the JSON envelope around the message body.
+	// jsonEscapeFactor is the worst-case growth of a body in JSON (a control or '<' byte becomes \u00XX).
+	jsonEscapeFactor = 6
+	// jsonHeadroom is extra room for the JSON envelope around the message body.
 	jsonHeadroom      = 16 << 10
+	idleTimeout       = 120 * time.Second
 	dataDirPerm       = 0o750
 	dbFileName        = "tamx.db"
 	blobDirName       = "blobs"
@@ -77,10 +81,28 @@ func LoadConfig(path string) (Config, error) {
 	if keys := md.Undecoded(); len(keys) > 0 {
 		return Config{}, fmt.Errorf("load config %s: unknown keys %v", path, keys)
 	}
+	if err := cfg.validateLimits(); err != nil {
+		return Config{}, fmt.Errorf("load config %s: %w", path, err)
+	}
 	return cfg.withDefaults(), nil
 }
 
+func (c Config) validateLimits() error {
+	switch {
+	case c.MaxBody < 0:
+		return errors.New("max_body must not be negative")
+	case c.MaxAttachment < 0:
+		return errors.New("max_attachment must not be negative")
+	case c.MaxAttachments < 0:
+		return errors.New("max_attachments must not be negative")
+	}
+	return nil
+}
+
 func (c Config) validate() error {
+	if err := c.validateLimits(); err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
 	if c.DataDir == "" {
 		return errors.New("config: data_dir is required")
 	}
@@ -164,7 +186,7 @@ func (s *server) admin(h userHandler) http.HandlerFunc {
 func (s *server) checkAPIVersion(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		v := r.Header.Get(api.VersionHeader)
-		if v != "" && v != "1" && r.URL.Path != "/api/v1/version" {
+		if v != "" && v != strconv.Itoa(api.Version) && r.URL.Path != "/api/v1/version" {
 			writeError(w, http.StatusUpgradeRequired, api.CodeAPIVersion, "upgrade tamx client")
 			return
 		}
@@ -216,6 +238,8 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusUnprocessableEntity, api.CodeUnknownRecipients, unknown.Error())
 	case errors.As(err, &tooBig), errors.Is(err, blob.ErrTooLarge):
 		writeError(w, http.StatusRequestEntityTooLarge, api.CodeTooLarge, "request is too large")
+	case errors.Is(err, model.ErrUnknownTeam):
+		writeError(w, http.StatusBadRequest, api.CodeUnknownTeam, err.Error())
 	case errors.Is(err, store.ErrUnauthorized):
 		writeError(w, http.StatusUnauthorized, api.CodeUnauthorized, "invalid token")
 	case errors.Is(err, store.ErrNotFound):
@@ -231,7 +255,7 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 func isBadRequest(err error) bool {
 	for _, target := range []error{
 		store.ErrConflict, store.ErrBadRule, store.ErrNoRecipients,
-		model.ErrBadName, model.ErrUnknownTeam, model.ErrBadFolder, model.ErrReservedFolder,
+		model.ErrBadName, model.ErrBadFolder, model.ErrReservedFolder,
 	} {
 		if errors.Is(err, target) {
 			return true
@@ -248,7 +272,7 @@ func badRequest(w http.ResponseWriter, format string, args ...any) {
 // readJSON decodes a size-limited JSON request body into a value of type T.
 func readJSON[T any](s *server, w http.ResponseWriter, r *http.Request) (T, bool) {
 	var v T
-	r.Body = http.MaxBytesReader(w, r.Body, s.cfg.MaxBody+jsonHeadroom)
+	r.Body = http.MaxBytesReader(w, r.Body, jsonEscapeFactor*s.cfg.MaxBody+jsonHeadroom)
 	if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
@@ -282,7 +306,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{Addr: cfg.Listen, Handler: New(cfg, db, blobs), ReadHeaderTimeout: readHeaderTimeout}
+	srv := &http.Server{Addr: cfg.Listen, Handler: New(cfg, db, blobs), ReadHeaderTimeout: readHeaderTimeout, IdleTimeout: idleTimeout}
 
 	errc := make(chan error, 1)
 	go func() {

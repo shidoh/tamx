@@ -156,7 +156,7 @@ func TestSendErrors(t *testing.T) {
 	require.Contains(t, d.Message, "ghost")
 
 	d = requireError(t, send(api.SendRequest{To: []string{"ivan@other"}, Subject: "s", Body: "b", Kind: "info"}),
-		http.StatusBadRequest, "bad_request")
+		http.StatusBadRequest, "unknown_team")
 	require.Contains(t, d.Message, "other")
 
 	requireError(t, send(api.SendRequest{To: []string{"ivan"}, Subject: "s", Body: "b", Kind: "nope"}), http.StatusBadRequest, "bad_request")
@@ -301,4 +301,27 @@ func TestHugeRequestBodyTooLarge(t *testing.T) {
 		To: []string{"ivan"}, Subject: "s", Body: strings.Repeat("x", 200*1024), Kind: "info",
 	})
 	requireError(t, resp, http.StatusRequestEntityTooLarge, "too_large")
+}
+
+func TestUnknownTeamInListFrom(t *testing.T) {
+	e := newEnv(t)
+	d := requireError(t, e.do(t, "ivan", http.MethodGet, "/api/v1/messages?from=me@other", nil), http.StatusBadRequest, "unknown_team")
+	require.Contains(t, d.Message, "acme")
+}
+
+func TestEscapedBodyAtLimitAccepted(t *testing.T) {
+	e := newEnv(t)
+	resp := e.postJSON(t, "me", "/api/v1/messages", api.SendRequest{
+		To: []string{"ivan"}, Subject: "s", Body: strings.Repeat("<", 64<<10), Kind: "info",
+	})
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+func TestLoadConfigRejectsNegativeLimits(t *testing.T) {
+	for _, key := range []string{"max_body", "max_attachment", "max_attachments"} {
+		p := filepath.Join(t.TempDir(), "server.toml")
+		require.NoError(t, writeFile(p, "team = \"acme\"\ndata_dir = \"/d\"\n"+key+" = -1\n"))
+		_, err := LoadConfig(p)
+		require.ErrorContains(t, err, key, key)
+	}
 }
