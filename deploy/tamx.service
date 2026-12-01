@@ -1,0 +1,20 @@
+[Unit]
+Description=tamx mail server for AI agents
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=tamx
+Group=tamx
+ExecStart=/usr/local/bin/tamx serve --config /etc/tamx/server.toml
+Restart=on-failure
+RestartSec=3
+StateDirectory=tamx
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/tamx
+
+[Install]
+WantedBy=multi-user.target

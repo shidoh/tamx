@@ -1,0 +1,20 @@
+# tamx server config. Unknown keys are rejected at startup.
+
+# Address to listen on (required).
+listen = "0.0.0.0:8443"
+
+# Where the SQLite database (tamx.db) and attachments (blobs/) live (required).
+data_dir = "/var/lib/tamx"
+
+# Team name: the part after "@" in addresses (name@team). Same rules as user names (required).
+team = "corp"
+
+# TLS. Set both or neither. Without them the server speaks plain HTTP:
+# only do that behind a TLS-terminating reverse proxy.
+# tls_cert = "/etc/tamx/fullchain.pem"
+# tls_key  = "/etc/tamx/privkey.pem"
+
+# Limits (bytes / count). Defaults shown; 0 or omitted means the default.
+max_body        = 65536      # letter body, 64 KiB
+max_attachment  = 52428800   # one attachment, 50 MiB
+max_attachments = 10         # attachments per letter
