@@ -163,13 +163,15 @@ func TestBackupKeep(t *testing.T) {
 	}
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "blobs", "ab"), 0o750))
 
-	removed, err := PruneBackups(dir, 0)
+	now := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	res, err := PruneBackups(dir, 0, "", now)
 	require.NoError(t, err)
-	require.Empty(t, removed)
+	require.Empty(t, res.Removed)
 
-	removed, err = PruneBackups(dir, 3)
+	res, err = PruneBackups(dir, 3, "", now)
 	require.NoError(t, err)
-	require.Len(t, removed, 7)
+	require.Len(t, res.Removed, 7)
+	require.Empty(t, res.Future)
 
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
@@ -181,6 +183,30 @@ func TestBackupKeep(t *testing.T) {
 	sort.Strings(want)
 	require.Equal(t, want, left)
 
-	_, err = PruneBackups(dir, -1)
+	_, err = PruneBackups(dir, -1, "", now)
 	require.Error(t, err)
+}
+
+func TestPruneKeepsCurrentAndReportsFuture(t *testing.T) {
+	dir := t.TempDir()
+	names := []string{"tamx-20261201T000000Z.db", "tamx-20261202T000000Z.db", "tamx-20991231T000000Z.db"}
+	for _, n := range names {
+		require.NoError(t, writeFile(filepath.Join(dir, n), "x"))
+	}
+	current := filepath.Join(dir, "tamx-20261203T000000Z.db")
+	require.NoError(t, writeFile(current, "x"))
+	now := time.Date(2026, 12, 3, 0, 0, 1, 0, time.UTC)
+
+	res, err := PruneBackups(dir, 2, current, now)
+	require.NoError(t, err)
+	require.Equal(t, []string{filepath.Join(dir, names[2])}, res.Future)
+	require.ElementsMatch(t, []string{filepath.Join(dir, names[0]), filepath.Join(dir, names[1])}, res.Removed)
+	_, err = os.Stat(current)
+	require.NoError(t, err)
+
+	res, err = PruneBackups(dir, 1, current, now)
+	require.NoError(t, err)
+	require.Equal(t, []string{filepath.Join(dir, names[2])}, res.Removed, "keep 1 keeps only the current one")
+	_, err = os.Stat(current)
+	require.NoError(t, err)
 }

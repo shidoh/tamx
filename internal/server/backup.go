@@ -153,36 +153,56 @@ func importBlob(src, dst *blob.Store, sha string) error {
 	return dst.Import(sha, rc)
 }
 
-// PruneBackups keeps the newest keep database snapshots in dir and removes older ones.
-// Only files named like tamx-YYYYMMDDTHHMMSSZ.db are considered; keep 0 removes nothing.
-func PruneBackups(dir string, keep int) ([]string, error) {
+// PruneResult is what PruneBackups did and found.
+type PruneResult struct {
+	Removed []string // paths of removed snapshots
+	Future  []string // paths of snapshots dated after now; they are counted like the others
+}
+
+// PruneBackups keeps the newest keep database snapshots in dir and removes older ones, by the
+// timestamp in the name. current, the snapshot this run just wrote, is never removed and counts
+// as one of the kept. Only files named like tamx-YYYYMMDDTHHMMSSZ.db are considered; keep 0
+// removes nothing. Snapshots dated after now are reported in Future (a wrong clock).
+func PruneBackups(dir string, keep int, current string, now time.Time) (PruneResult, error) {
+	var res PruneResult
 	if keep < 0 {
-		return nil, fmt.Errorf("prune: keep must not be negative, got %d", keep)
-	}
-	if keep == 0 {
-		return nil, nil
+		return res, fmt.Errorf("prune: keep must not be negative, got %d", keep)
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return nil, fmt.Errorf("prune: %w", err)
+		return res, fmt.Errorf("prune: %w", err)
 	}
+	cur := filepath.Base(current)
 	var snaps []string
 	for _, e := range entries {
-		if e.Type().IsRegular() && snapshotRe.MatchString(e.Name()) {
-			snaps = append(snaps, e.Name())
+		name := e.Name()
+		if !e.Type().IsRegular() || !snapshotRe.MatchString(name) {
+			continue
+		}
+		if ts, err := time.Parse(snapshotTimeFmt, name[len("tamx-"):len(name)-len(".db")]); err == nil && ts.After(now) {
+			res.Future = append(res.Future, filepath.Join(dir, name))
+		}
+		if name != cur {
+			snaps = append(snaps, name)
 		}
 	}
-	if len(snaps) <= keep {
-		return nil, nil
+	if keep == 0 {
+		return res, nil
+	}
+	others := keep
+	if current != "" {
+		others-- // the current snapshot takes one place
+	}
+	if len(snaps) <= others {
+		return res, nil
 	}
 	sort.Strings(snaps) // the timestamp format sorts chronologically
-	var removed []string
-	for _, name := range snaps[:len(snaps)-keep] {
+	for _, name := range snaps[:len(snaps)-others] {
 		p := filepath.Join(dir, name)
 		if err := os.Remove(p); err != nil {
-			return removed, fmt.Errorf("prune: %w", err)
+			return res, fmt.Errorf("prune: %w", err)
 		}
-		removed = append(removed, p)
+		res.Removed = append(res.Removed, p)
 	}
-	return removed, nil
+	return res, nil
 }

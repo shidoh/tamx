@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -31,12 +32,15 @@ func newBackupCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			removed, err := server.PruneBackups(outDir, keep)
+			pruned, err := server.PruneBackups(outDir, keep, res.DBFile, time.Now())
 			if err != nil {
 				return err
 			}
+			for _, f := range pruned.Future {
+				fmt.Fprintf(cmd.ErrOrStderr(), "warning: snapshot %s is dated in the future; check the clock\n", f)
+			}
 			return line(cmd, fmt.Sprintf("snapshot %s; attachments: %d copied, %d total; removed %d old snapshots",
-				res.DBFile, res.BlobsCopied, res.BlobsTotal, len(removed)))
+				res.DBFile, res.BlobsCopied, res.BlobsTotal, len(pruned.Removed)))
 		},
 	}
 	cmd.Flags().StringVar(&cfgPath, "config", "", "server config file")
