@@ -60,7 +60,7 @@ func newLoginCmd(deps Deps) *cobra.Command {
 			if err := config.Save(path, cfg); err != nil {
 				return err
 			}
-			return printf(cmd, "Logged in as %s@%s.\n", me.Name, me.Team)
+			return printf(cmd, "Logged in as %s@%s.\n", field(me.Name), field(me.Team))
 		},
 	}
 	f := cmd.Flags()

@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -11,6 +12,7 @@ import (
 	"github.com/shidoh/tamx/internal/client"
 	"github.com/shidoh/tamx/internal/config"
 	"github.com/shidoh/tamx/internal/model"
+	"github.com/shidoh/tamx/internal/safetext"
 )
 
 const (
@@ -97,4 +99,19 @@ func printf(cmd *cobra.Command, format string, a ...any) error {
 func line(cmd *cobra.Command, s string) error {
 	_, err := fmt.Fprintln(cmd.OutOrStdout(), s)
 	return err
+}
+
+// maxFieldRunes caps one server-sourced field printed by the CLI.
+const maxFieldRunes = 200
+
+// field makes a server-sourced string safe to print on one line.
+func field(s string) string { return safetext.Line(s, maxFieldRunes) }
+
+// fields cleans every element and joins them with ", ".
+func fields(ss []string) string {
+	out := make([]string, len(ss))
+	for i, s := range ss {
+		out[i] = field(s)
+	}
+	return strings.Join(out, ", ")
 }

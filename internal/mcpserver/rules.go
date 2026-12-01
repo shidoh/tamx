@@ -30,7 +30,7 @@ type rulesIn struct {
 }
 
 func (t *tools) rules(ctx context.Context, _ *mcp.CallToolRequest, in rulesIn) (*mcp.CallToolResult, any, error) {
-	c, _, err := t.set.ForName(in.Account)
+	c, acc, err := t.set.ForName(in.Account)
 	if err != nil {
 		return fail("%v", err), nil, nil
 	}
@@ -40,7 +40,7 @@ func (t *tools) rules(ctx context.Context, _ *mcp.CallToolRequest, in rulesIn) (
 	case "list":
 		list, err := c.Rules(ctx)
 		if err != nil {
-			return apiFail(err), nil, nil
+			return t.apiFail(acc.Name, err), nil, nil
 		}
 		return text(FormatRules(list.Rules)), nil, nil
 	case "add":
@@ -53,7 +53,7 @@ func (t *tools) rules(ctx context.Context, _ *mcp.CallToolRequest, in rulesIn) (
 			ThreadID: r.ThreadID, Folder: r.Folder, MarkRead: r.MarkRead,
 		})
 		if err != nil {
-			return apiFail(err), nil, nil
+			return t.apiFail(acc.Name, err), nil, nil
 		}
 		return text(fmt.Sprintf("Added rule %d.", added.Position)), nil, nil
 	case "mute", "ignore":
@@ -61,12 +61,12 @@ func (t *tools) rules(ctx context.Context, _ *mcp.CallToolRequest, in rulesIn) (
 	case "delete":
 		list, err := c.Rules(ctx)
 		if err != nil {
-			return apiFail(err), nil, nil
+			return t.apiFail(acc.Name, err), nil, nil
 		}
 		for _, r := range list.Rules {
 			if int64(r.Position) == in.ID {
 				if err := c.DeleteRule(ctx, r.ID); err != nil {
-					return apiFail(err), nil, nil
+					return t.apiFail(acc.Name, err), nil, nil
 				}
 				return text("Deleted."), nil, nil
 			}
@@ -103,7 +103,7 @@ func (t *tools) silence(ctx context.Context, in rulesIn) (*mcp.CallToolResult, a
 		tctx, cancel := apiCall(ctx)
 		defer cancel()
 		if c, rule.ThreadID, err = t.set.ThreadOf(tctx, r.Thread, in.Account); err != nil {
-			return apiFail(err), nil, nil
+			return t.apiFail(in.Account, err), nil, nil
 		}
 	} else {
 		var err error
@@ -115,7 +115,7 @@ func (t *tools) silence(ctx context.Context, in rulesIn) (*mcp.CallToolResult, a
 	defer cancel()
 	added, err := c.AddRule(actx, SilenceRule(rule, in.Action == "ignore"))
 	if err != nil {
-		return apiFail(err), nil, nil
+		return t.apiFail(in.Account, err), nil, nil
 	}
 	return text(fmt.Sprintf("Added rule %d.", added.Position)), nil, nil
 }
@@ -132,13 +132,13 @@ func (t *tools) directory(ctx context.Context, _ *mcp.CallToolRequest, in direct
 		dirs, failed := t.set.Directories(ctx)
 		return text(FormatDirectories(dirs, failed)), nil, nil
 	}
-	c, _, err := t.set.ForName(in.Account)
+	c, acc, err := t.set.ForName(in.Account)
 	if err != nil {
 		return fail("%v", err), nil, nil
 	}
 	d, err := c.Directory(ctx)
 	if err != nil {
-		return apiFail(err), nil, nil
+		return t.apiFail(acc.Name, err), nil, nil
 	}
 	return text(FormatDirectory(d)), nil, nil
 }

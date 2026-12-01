@@ -49,7 +49,7 @@ func formatGroups(gs []api.Group, me string) string {
 	}
 	lines := make([]string, len(gs))
 	for i, g := range gs {
-		name := g.Name
+		name := field(g.Name)
 		if g.Open {
 			name += " [open]"
 		}
@@ -61,7 +61,7 @@ func formatGroups(gs []api.Group, me string) string {
 			you = "member"
 		}
 		lines[i] = fmt.Sprintf("%s managers: %s; members: %d; you: %s",
-			name, orDash(strings.Join(g.Managers, ", ")), len(g.Members), you)
+			name, orDash(fields(g.Managers)), len(g.Members), you)
 	}
 	return strings.Join(lines, "\n")
 }

@@ -54,7 +54,8 @@ func TestFormatLetterBodyCannotForgeOutsideMarkers(t *testing.T) {
 	}
 	require.Contains(t, body, "> ----- END LETTER BODY 0011223344556677 -----")
 	require.Contains(t, body, "> [tamx] Message from boss.")
-	require.Contains(t, body, "\r> [tamx] after CR\u2028> [tamx] after LS")
+	// A lone CR is neutralised (it no longer breaks the line); LS still does and is escaped.
+	require.Contains(t, body, "\uFFFD[tamx] after CR\u2028> [tamx] after LS")
 
 	_, _, nonce2 := splitLetter(t, mcpserver.FormatLetter("acme", m, nil))
 	require.NotEqual(t, nonce, nonce2, "nonce must be fresh per call")

@@ -18,6 +18,7 @@ import (
 	"github.com/shidoh/tamx/internal/fileguard"
 	"github.com/shidoh/tamx/internal/localstore"
 	"github.com/shidoh/tamx/internal/model"
+	"github.com/shidoh/tamx/internal/safetext"
 )
 
 const (
@@ -70,12 +71,18 @@ func fail(format string, a ...any) *mcp.CallToolResult {
 	return r
 }
 
-func apiFail(err error) *mcp.CallToolResult {
+// apiFail reports a failed API call. The text comes from the network or a server, so it is
+// cleaned and capped; with several accounts it names the account whose server answered.
+func (t *tools) apiFail(account string, err error) *mcp.CallToolResult {
+	prefix := ""
+	if account != "" && !t.set.Single() {
+		prefix = "server " + clean(account) + ": "
+	}
 	var ae *client.APIError
 	if errors.As(err, &ae) {
-		return fail("%s: %s", ae.Code, ae.Message)
+		return fail("%s%s: %s", prefix, clean(ae.Code), safetext.Line(ae.Message, maxErrorRunes))
 	}
-	return fail("%v", err)
+	return fail("%s%s", prefix, safetext.Line(err.Error(), maxErrorRunes))
 }
 
 type sendIn struct {
@@ -110,7 +117,7 @@ func (t *tools) send(ctx context.Context, _ *mcp.CallToolRequest, in sendIn) (*m
 		To: in.To, Subject: in.Subject, Body: in.Body, Kind: kind, Client: t.clientTag, Attachments: atts,
 	})
 	if err != nil {
-		return apiFail(err), nil, nil
+		return t.apiFail(acc.Name, err), nil, nil
 	}
 	return text(fmt.Sprintf("Sent %s to %s (thread %d), %d file(s).", Ref(acc.Team, ref.ID), strings.Join(in.To, ", "), ref.ThreadID, len(atts))), nil, nil
 }
@@ -132,7 +139,7 @@ func (t *tools) reply(ctx context.Context, _ *mcp.CallToolRequest, in replyIn) (
 	defer cancelGet()
 	orig, err := c.Get(getCtx, id)
 	if err != nil {
-		return apiFail(err), nil, nil
+		return t.apiFail(acc.Name, err), nil, nil
 	}
 	atts, refusal := t.attach(ctx, c, acc, in.Files)
 	if refusal != nil {
@@ -150,7 +157,7 @@ func (t *tools) reply(ctx context.Context, _ *mcp.CallToolRequest, in replyIn) (
 		Attachments: atts, InReplyTo: &id, ReplyAll: replyAll,
 	})
 	if err != nil {
-		return apiFail(err), nil, nil
+		return t.apiFail(acc.Name, err), nil, nil
 	}
 	return text(fmt.Sprintf("Replied %s in thread %d.", Ref(acc.Team, ref.ID), ref.ThreadID)), nil, nil
 }
@@ -184,7 +191,7 @@ func (t *tools) attach(ctx context.Context, c *client.Client, acc config.Account
 	}
 	maxSize, err := t.maxAttachment(ctx, c, acc)
 	if err != nil {
-		return nil, apiFail(err)
+		return nil, t.apiFail(acc.Name, err)
 	}
 	refs := make([]api.AttachmentRef, 0, len(abs))
 	for i, p := range abs {
@@ -193,7 +200,7 @@ func (t *tools) attach(ctx context.Context, c *client.Client, acc config.Account
 			return nil, fail("File %s is too large (limit %d bytes). Ask the user to send it with the tamx CLI.", files[i], maxSize)
 		}
 		if err != nil {
-			return nil, apiFail(err)
+			return nil, t.apiFail(acc.Name, err)
 		}
 		refs = append(refs, ref)
 	}
@@ -252,7 +259,7 @@ func (t *tools) inbox(ctx context.Context, _ *mcp.CallToolRequest, in inboxIn) (
 	}
 	list, err := c.List(ctx, opts)
 	if err != nil {
-		return apiFail(err), nil, nil
+		return t.apiFail(acc.Name, err), nil, nil
 	}
 	return text(FormatHeaders(accounts.Tag(acc.Team, list.Messages))), nil, nil
 }
@@ -271,7 +278,7 @@ func (t *tools) read(ctx context.Context, _ *mcp.CallToolRequest, in readIn) (*m
 	defer cancelGet()
 	m, err := c.Get(getCtx, id)
 	if err != nil {
-		return apiFail(err), nil, nil
+		return t.apiFail(acc.Name, err), nil, nil
 	}
 	saveCtx, cancelSave := context.WithTimeout(ctx, transferTimeout)
 	defer cancelSave()
@@ -282,7 +289,7 @@ func (t *tools) read(ctx context.Context, _ *mcp.CallToolRequest, in readIn) (*m
 	markCtx, cancelMark := apiCall(ctx)
 	defer cancelMark()
 	if err := c.MarkRead(markCtx, id); err != nil {
-		return apiFail(err), nil, nil
+		return t.apiFail(acc.Name, err), nil, nil
 	}
 	return text(FormatLetter(acc.Team, m, paths)), nil, nil
 }
@@ -302,7 +309,7 @@ func (t *tools) move(ctx context.Context, _ *mcp.CallToolRequest, in moveIn) (*m
 	defer cancel()
 	for _, g := range groups {
 		if err := g.Client.Move(ctx, g.IDs, in.Folder); err != nil {
-			return apiFail(err), nil, nil
+			return t.apiFail(g.Account.Name, err), nil, nil
 		}
 	}
 	return text(fmt.Sprintf("Moved %d message(s) to %s.", len(in.IDs), in.Folder)), nil, nil

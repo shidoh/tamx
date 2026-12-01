@@ -57,7 +57,7 @@ func formatUsers(users []api.UserInfo) string {
 	lines := make([]string, len(users))
 	for i, u := range users {
 		var b strings.Builder
-		b.WriteString(u.Name)
+		b.WriteString(field(u.Name))
 		if u.Admin {
 			b.WriteString(" [admin]")
 		}
@@ -66,7 +66,7 @@ func formatUsers(users []api.UserInfo) string {
 		}
 		eps := make([]string, len(u.Endpoints))
 		for j, e := range u.Endpoints {
-			eps[j] = fmt.Sprintf("%s (%s)", e.Name, e.LastSeen.Local().Format(time.DateTime))
+			eps[j] = fmt.Sprintf("%s (%s)", field(e.Name), e.LastSeen.Local().Format(time.DateTime))
 		}
 		b.WriteString(" endpoints: " + orDash(strings.Join(eps, ", ")))
 		lines[i] = b.String()
@@ -81,12 +81,12 @@ func formatAudit(entries []api.AuditEntry) string {
 	}
 	lines := make([]string, len(entries))
 	for i, e := range entries {
-		actor := e.Actor
+		actor := field(e.Actor)
 		if actor == "" {
 			actor = "(system)"
 		}
 		lines[i] = strings.TrimRight(fmt.Sprintf("%s %s %s %s %s",
-			e.Time.Local().Format(time.DateTime), actor, e.Action, e.Target, e.Detail), " ")
+			e.Time.Local().Format(time.DateTime), actor, field(e.Action), field(e.Target), field(e.Detail)), " ")
 	}
 	return strings.Join(lines, "\n")
 }
