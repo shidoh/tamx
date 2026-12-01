@@ -1,0 +1,210 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+
+	"github.com/shidoh/tamx/internal/model"
+	"github.com/shidoh/tamx/internal/store"
+)
+
+// CreateGroup adds a closed group; the name must be free among users and groups.
+func (d *DB) CreateGroup(ctx context.Context, actor int64, name string) error {
+	if err := model.ValidateName(name); err != nil {
+		return err
+	}
+	return d.inTx(ctx, func(tx *sql.Tx) error {
+		taken, err := nameTaken(ctx, tx, name)
+		if err != nil {
+			return err
+		}
+		if taken {
+			return fmt.Errorf("%w: %s", store.ErrConflict, name)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO groups(name) VALUES (?)`, name); err != nil {
+			return err
+		}
+		return writeAudit(ctx, tx, actor, "group.create", name, "")
+	})
+}
+
+// DeleteGroup removes a group with its memberships and managers; sent letters keep their addresses.
+func (d *DB) DeleteGroup(ctx context.Context, actor int64, name string) error {
+	return d.changeGroup(ctx, actor, name, "group.delete", "", `DELETE FROM groups WHERE name=?`)
+}
+
+// SetGroupOpen opens a group to self-service joining or closes it.
+func (d *DB) SetGroupOpen(ctx context.Context, actor int64, name string, open bool) error {
+	return d.changeGroup(ctx, actor, name, "group.open", fmt.Sprintf("open=%t", open),
+		`UPDATE groups SET is_open=? WHERE name=?`, open)
+}
+
+// changeGroup runs stmt (its last argument is the group name) and fails with ErrNotFound when no group matched.
+func (d *DB) changeGroup(ctx context.Context, actor int64, name, action, detail, stmt string, args ...any) error {
+	return d.inTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, stmt, append(args, name)...)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return fmt.Errorf("%w: group %s", store.ErrNotFound, name)
+		}
+		return writeAudit(ctx, tx, actor, action, name, detail)
+	})
+}
+
+// link is a user-to-group relation table.
+type link struct {
+	table, role string
+}
+
+var (
+	membership = link{table: "group_members", role: "member"}
+	management = link{table: "group_managers", role: "manager"}
+)
+
+// AddMember adds a user to a group (idempotent).
+func (d *DB) AddMember(ctx context.Context, actor int64, group, user string) error {
+	return d.setLink(ctx, actor, membership, group, user, true)
+}
+
+// RemoveMember removes a user from a group.
+func (d *DB) RemoveMember(ctx context.Context, actor int64, group, user string) error {
+	return d.setLink(ctx, actor, membership, group, user, false)
+}
+
+// AddManager makes a user a manager of a group (idempotent).
+func (d *DB) AddManager(ctx context.Context, actor int64, group, user string) error {
+	return d.setLink(ctx, actor, management, group, user, true)
+}
+
+// RemoveManager takes the manager role of a group from a user.
+func (d *DB) RemoveManager(ctx context.Context, actor int64, group, user string) error {
+	return d.setLink(ctx, actor, management, group, user, false)
+}
+
+func (d *DB) setLink(ctx context.Context, actor int64, l link, group, user string, add bool) error {
+	return d.inTx(ctx, func(tx *sql.Tx) error {
+		gid, uid, err := lookupIDs(ctx, tx, group, user)
+		if err != nil {
+			return err
+		}
+		action := "group." + l.role + ".remove"
+		stmt := `DELETE FROM ` + l.table + ` WHERE group_id=? AND user_id=?`
+		if add {
+			action = "group." + l.role + ".add"
+			stmt = `INSERT OR IGNORE INTO ` + l.table + `(group_id, user_id) VALUES (?,?)`
+		}
+		res, err := tx.ExecContext(ctx, stmt, gid, uid)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 && !add {
+			return fmt.Errorf("%w: %s is not a %s of %s", store.ErrNotFound, user, l.role, group)
+		}
+		return writeAudit(ctx, tx, actor, action, group+"/"+user, "")
+	})
+}
+
+func lookupIDs(ctx context.Context, q queryer, group, user string) (gid, uid int64, err error) {
+	if err = q.QueryRowContext(ctx, `SELECT id FROM groups WHERE name=?`, group).Scan(&gid); err != nil {
+		return 0, 0, notFound(err, "group "+group)
+	}
+	if err = q.QueryRowContext(ctx, `SELECT id FROM users WHERE name=?`, user).Scan(&uid); err != nil {
+		return 0, 0, notFound(err, "user "+user)
+	}
+	return gid, uid, nil
+}
+
+// Group returns one group with its managers and enabled members.
+func (d *DB) Group(ctx context.Context, name string) (store.Group, error) {
+	gs, err := d.loadGroups(ctx, name)
+	if err != nil {
+		return store.Group{}, err
+	}
+	if len(gs) == 0 {
+		return store.Group{}, fmt.Errorf("%w: group %s", store.ErrNotFound, name)
+	}
+	return gs[0], nil
+}
+
+// Groups lists all groups sorted by name.
+func (d *DB) Groups(ctx context.Context) ([]store.Group, error) { return d.loadGroups(ctx, "") }
+
+// loadGroups loads the group named only, or every group when only is "".
+func (d *DB) loadGroups(ctx context.Context, only string) ([]store.Group, error) {
+	rows, err := d.sql.QueryContext(ctx,
+		`SELECT name, is_open FROM groups WHERE ?='' OR name=? ORDER BY name`, only, only)
+	if err != nil {
+		return nil, err
+	}
+	out := []store.Group{}
+	index := map[string]int{}
+	for rows.Next() {
+		g := store.Group{Managers: []string{}, Members: []string{}}
+		if err := rows.Scan(&g.Name, &g.Open); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		index[g.Name] = len(out)
+		out = append(out, g)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, l := range []link{management, membership} {
+		pairs, err := d.linkNames(ctx, l, only)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range pairs {
+			g := &out[index[p[0]]]
+			if l == management {
+				g.Managers = append(g.Managers, p[1])
+			} else {
+				g.Members = append(g.Members, p[1])
+			}
+		}
+	}
+	return out, nil
+}
+
+// linkNames returns (group, user) name pairs of a relation, enabled users only, sorted.
+func (d *DB) linkNames(ctx context.Context, l link, only string) ([][2]string, error) {
+	rows, err := d.sql.QueryContext(ctx,
+		`SELECT g.name, u.name FROM `+l.table+` m
+		 JOIN groups g ON g.id=m.group_id JOIN users u ON u.id=m.user_id
+		 WHERE u.disabled=0 AND (?='' OR g.name=?) ORDER BY g.name, u.name`, only, only)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out [][2]string
+	for rows.Next() {
+		var p [2]string
+		if err := rows.Scan(&p[0], &p[1]); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// Directory lists enabled user names and each group's enabled member names, sorted.
+func (d *DB) Directory(ctx context.Context) ([]string, map[string][]string, error) {
+	users, err := d.names(ctx, `SELECT name FROM users WHERE disabled=0 ORDER BY name`)
+	if err != nil {
+		return nil, nil, err
+	}
+	gs, err := d.Groups(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	groups := make(map[string][]string, len(gs))
+	for _, g := range gs {
+		groups[g.Name] = g.Members
+	}
+	return users, groups, nil
+}

@@ -7,12 +7,12 @@ import (
 	"github.com/shidoh/tamx/internal/store"
 )
 
-func (s *server) handleCreateUser(w http.ResponseWriter, r *http.Request, _ store.User) {
+func (s *server) handleCreateUser(w http.ResponseWriter, r *http.Request, u store.User) {
 	in, ok := readJSON[api.CreateUserRequest](s, w, r)
 	if !ok {
 		return
 	}
-	token, err := s.st.CreateUser(r.Context(), in.Name, in.Admin)
+	token, err := s.st.CreateUser(r.Context(), u.ID, in.Name, in.Admin)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -20,8 +20,8 @@ func (s *server) handleCreateUser(w http.ResponseWriter, r *http.Request, _ stor
 	writeJSON(w, http.StatusOK, api.TokenResponse{Token: token})
 }
 
-func (s *server) handleRotateToken(w http.ResponseWriter, r *http.Request, _ store.User) {
-	token, err := s.st.RotateToken(r.Context(), r.PathValue("name"))
+func (s *server) handleRotateToken(w http.ResponseWriter, r *http.Request, u store.User) {
+	token, err := s.st.RotateToken(r.Context(), u.ID, r.PathValue("name"))
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -29,28 +29,28 @@ func (s *server) handleRotateToken(w http.ResponseWriter, r *http.Request, _ sto
 	writeJSON(w, http.StatusOK, api.TokenResponse{Token: token})
 }
 
-func (s *server) handleCreateGroup(w http.ResponseWriter, r *http.Request, _ store.User) {
+func (s *server) handleCreateGroup(w http.ResponseWriter, r *http.Request, u store.User) {
 	in, ok := readJSON[api.CreateGroupRequest](s, w, r)
 	if !ok {
 		return
 	}
-	if err := s.st.CreateGroup(r.Context(), in.Name); err != nil {
+	if err := s.st.CreateGroup(r.Context(), u.ID, in.Name); err != nil {
 		s.fail(w, err)
 		return
 	}
 	noContent(w)
 }
 
-func (s *server) handleAddMember(w http.ResponseWriter, r *http.Request, _ store.User) {
-	if err := s.st.AddMember(r.Context(), r.PathValue("group"), r.PathValue("user")); err != nil {
+func (s *server) handleAddMember(w http.ResponseWriter, r *http.Request, u store.User) {
+	if err := s.st.AddMember(r.Context(), u.ID, r.PathValue("group"), r.PathValue("user")); err != nil {
 		s.fail(w, err)
 		return
 	}
 	noContent(w)
 }
 
-func (s *server) handleRemoveMember(w http.ResponseWriter, r *http.Request, _ store.User) {
-	if err := s.st.RemoveMember(r.Context(), r.PathValue("group"), r.PathValue("user")); err != nil {
+func (s *server) handleRemoveMember(w http.ResponseWriter, r *http.Request, u store.User) {
+	if err := s.st.RemoveMember(r.Context(), u.ID, r.PathValue("group"), r.PathValue("user")); err != nil {
 		s.fail(w, err)
 		return
 	}

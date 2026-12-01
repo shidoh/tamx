@@ -51,7 +51,7 @@ func newEnvTeam(t *testing.T, team string, maxAttachment int64) *env {
 	require.NoError(t, err)
 	tokens := map[string]string{}
 	for name, admin := range map[string]bool{"me": true, "ivan": false} {
-		tok, err := db.CreateUser(context.Background(), name, admin)
+		tok, err := db.CreateUser(context.Background(), 0, name, admin)
 		require.NoError(t, err)
 		tokens[name] = tok
 	}

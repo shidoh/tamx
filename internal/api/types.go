@@ -16,6 +16,7 @@ const EndpointHeader = "X-Tamx-Endpoint"
 const (
 	CodeUnauthorized      = "unauthorized"
 	CodeForbidden         = "forbidden"
+	CodeConflict          = "conflict"
 	CodeNotFound          = "not_found"
 	CodeUnknownRecipients = "unknown_recipients"
 	CodeTooLarge          = "too_large"
@@ -50,11 +51,19 @@ type Me struct {
 	Admin bool   `json:"admin"`
 }
 
-// Directory answers GET /api/v1/directory. Endpoints lists each user's known endpoints.
+// Directory answers GET /api/v1/directory. Endpoints lists each user's known endpoints;
+// GroupInfo carries each group's open flag and managers (absent from servers before it was added).
 type Directory struct {
-	Users     []string            `json:"users"`
-	Groups    map[string][]string `json:"groups"`
-	Endpoints map[string][]string `json:"endpoints"`
+	Users     []string             `json:"users"`
+	Groups    map[string][]string  `json:"groups"`
+	Endpoints map[string][]string  `json:"endpoints"`
+	GroupInfo map[string]GroupMeta `json:"group_info,omitempty"`
+}
+
+// GroupMeta is how a group is run: open to self-service joining, and who manages it.
+type GroupMeta struct {
+	Open     bool     `json:"open"`
+	Managers []string `json:"managers"`
 }
 
 // BlobRef answers POST /api/v1/blobs.
@@ -159,4 +168,42 @@ type CreateGroupRequest struct {
 // TokenResponse carries a freshly issued token (shown once).
 type TokenResponse struct {
 	Token string `json:"token"`
+}
+
+// Group is an element of the answer of GET /api/v1/groups.
+type Group struct {
+	Name     string   `json:"name"`
+	Open     bool     `json:"open"`
+	Managers []string `json:"managers"`
+	Members  []string `json:"members"`
+	MeMember bool     `json:"me_member"`
+}
+
+// GroupOpenRequest is the body of POST /api/v1/admin/groups/{g}/open.
+type GroupOpenRequest struct {
+	Open bool `json:"open"`
+}
+
+// UserInfo is an element of the answer of GET /api/v1/admin/users.
+type UserInfo struct {
+	Name      string         `json:"name"`
+	Admin     bool           `json:"admin"`
+	Disabled  bool           `json:"disabled"`
+	Endpoints []EndpointSeen `json:"endpoints"`
+}
+
+// EndpointSeen is an endpoint of a user and when it last called the server.
+type EndpointSeen struct {
+	Name     string    `json:"name"`
+	LastSeen time.Time `json:"last_seen"`
+}
+
+// AuditEntry is an element of the answer of GET /api/v1/admin/audit; Actor is "" for the system.
+type AuditEntry struct {
+	ID     int64     `json:"id"`
+	Time   time.Time `json:"ts"`
+	Actor  string    `json:"actor"`
+	Action string    `json:"action"`
+	Target string    `json:"target"`
+	Detail string    `json:"detail"`
 }

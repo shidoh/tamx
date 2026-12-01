@@ -4,6 +4,7 @@ package store
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/shidoh/tamx/internal/model"
 )
@@ -17,6 +18,8 @@ var (
 	ErrUnauthorized = errors.New("unauthorized")
 	// ErrBadRule means a filing rule is malformed (for example, its condition is empty).
 	ErrBadRule = errors.New("bad_rule")
+	// ErrLastAdmin means the change would leave the server without an enabled administrator.
+	ErrLastAdmin = errors.New("last_admin")
 )
 
 // User is an authenticated team member.
@@ -26,14 +29,29 @@ type User struct {
 	Admin bool
 }
 
-// Store is the storage interface; later tasks extend it.
+// Store is the storage interface.
+//
+// Methods that change users or groups take the id of the acting user (0 = the system) and
+// write an audit entry in the same transaction as the change. They do not check rights:
+// the server decides who may call them.
 type Store interface {
-	CreateUser(ctx context.Context, name string, admin bool) (token string, err error)
-	RotateToken(ctx context.Context, name string) (string, error)
+	CreateUser(ctx context.Context, actor int64, name string, admin bool) (token string, err error)
+	RotateToken(ctx context.Context, actor int64, name string) (string, error)
+	// UserByToken finds the owner of the token; a disabled user is ErrUnauthorized.
 	UserByToken(ctx context.Context, token string) (User, error)
-	CreateGroup(ctx context.Context, name string) error
-	AddMember(ctx context.Context, group, user string) error
-	RemoveMember(ctx context.Context, group, user string) error
+	ListUsers(ctx context.Context) ([]UserInfo, error)
+	SetDisabled(ctx context.Context, actor int64, name string, disabled bool) error
+	SetAdmin(ctx context.Context, actor int64, name string, admin bool) error
+	CreateGroup(ctx context.Context, actor int64, name string) error
+	DeleteGroup(ctx context.Context, actor int64, name string) error
+	SetGroupOpen(ctx context.Context, actor int64, name string, open bool) error
+	AddMember(ctx context.Context, actor int64, group, user string) error
+	RemoveMember(ctx context.Context, actor int64, group, user string) error
+	AddManager(ctx context.Context, actor int64, group, user string) error
+	RemoveManager(ctx context.Context, actor int64, group, user string) error
+	Group(ctx context.Context, name string) (Group, error)
+	Groups(ctx context.Context) ([]Group, error)
+	Audit(ctx context.Context, limit int) ([]AuditEntry, error)
 	Directory(ctx context.Context) (users []string, groups map[string][]string, err error)
 	CreateMessage(ctx context.Context, m NewMessage, route Router) (model.Message, error)
 	ListMessages(ctx context.Context, userID int64, q ListQuery) ([]Header, error)
@@ -51,4 +69,36 @@ type Store interface {
 	// Ping checks that the storage answers queries.
 	Ping(ctx context.Context) error
 	Close() error
+}
+
+// UserInfo is a user as the administrator sees him.
+type UserInfo struct {
+	Name      string
+	Admin     bool
+	Disabled  bool
+	Endpoints []EndpointSeen
+}
+
+// EndpointSeen is an endpoint of a user and when it last called the server.
+type EndpointSeen struct {
+	Name     string
+	LastSeen time.Time
+}
+
+// Group is a group with its flag, managers and enabled members, names sorted.
+type Group struct {
+	Name     string
+	Open     bool
+	Managers []string
+	Members  []string
+}
+
+// AuditEntry is one administrative action. Actor is "" for the system.
+type AuditEntry struct {
+	ID     int64
+	Time   time.Time
+	Actor  string
+	Action string
+	Target string
+	Detail string
 }

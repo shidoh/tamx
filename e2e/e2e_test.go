@@ -332,3 +332,32 @@ func TestTwoServersOneClient(t *testing.T) {
 	require.Len(t, saved, 1)
 	require.Contains(t, a.tamx(t, "inbox", "--account", "work"), "No messages.")
 }
+
+func TestManagersAndOpenGroups(t *testing.T) {
+	url, adminToken := startServer(t, "a")
+	a, b, c := newUser(t, "a"), newUser(t, "b"), newUser(t, "c")
+	a.login(t, url, adminToken)
+	b.login(t, url, a.tamx(t, "admin", "user", "add", "b"))
+	c.login(t, url, a.tamx(t, "admin", "user", "add", "c"))
+
+	a.tamx(t, "admin", "group", "add", "backend")
+	a.tamx(t, "admin", "group", "manager", "add", "backend", "b")
+	a.tamx(t, "admin", "group", "add", "lunch")
+	a.tamx(t, "admin", "group", "open", "lunch")
+
+	// the manager b adds c to his group; c joins the open group himself
+	require.Equal(t, "Added c to backend.", b.tamx(t, "group", "add", "backend", "c"))
+	require.Equal(t, "Joined lunch.", c.tamx(t, "group", "join", "lunch"))
+	require.Equal(t, "backend managers: b; members: 1; you: member\nlunch [open] managers: -; members: 1; you: member",
+		c.tamx(t, "group", "list"))
+
+	sc := c.mcpSession(t, t.TempDir())
+	require.Contains(t, sc.call("directory", map[string]any{}), "Groups: backend (managers: b; c), lunch (open; c)")
+
+	a.tamx(t, "send", "--to", "backend", "--subject", "Standup", "--body", "at 10")
+	require.Contains(t, c.tamx(t, "inbox"), "Standup")
+
+	audit := a.tamx(t, "admin", "audit", "--limit", "3")
+	require.Contains(t, audit, " c group.member.add lunch/c")
+	require.Contains(t, audit, " b group.member.add backend/c")
+}

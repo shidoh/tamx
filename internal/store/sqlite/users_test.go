@@ -21,7 +21,7 @@ func TestCreateUserAndToken(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
 
-	token, err := db.CreateUser(ctx, "ivan", true)
+	token, err := db.CreateUser(ctx, 0, "ivan", true)
 	require.NoError(t, err)
 	u, err := db.UserByToken(ctx, token)
 	require.NoError(t, err)
@@ -33,7 +33,7 @@ func TestCreateUserAndToken(t *testing.T) {
 	require.NotEqual(t, token, stored)
 	require.NotEmpty(t, stored)
 
-	fresh, err := db.RotateToken(ctx, "ivan")
+	fresh, err := db.RotateToken(ctx, 0, "ivan")
 	require.NoError(t, err)
 	require.NotEqual(t, token, fresh)
 	_, err = db.UserByToken(ctx, token)
@@ -42,50 +42,50 @@ func TestCreateUserAndToken(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "ivan", u.Name)
 
-	_, err = db.RotateToken(ctx, "ghost")
+	_, err = db.RotateToken(ctx, 0, "ghost")
 	require.ErrorIs(t, err, store.ErrNotFound)
-	_, err = db.CreateUser(ctx, "Bad Name", false)
+	_, err = db.CreateUser(ctx, 0, "Bad Name", false)
 	require.Error(t, err)
 }
 
 func TestNameSharedBetweenUsersAndGroups(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
-	_, err := db.CreateUser(ctx, "ivan", false)
+	_, err := db.CreateUser(ctx, 0, "ivan", false)
 	require.NoError(t, err)
-	require.ErrorIs(t, db.CreateGroup(ctx, "ivan"), store.ErrConflict)
+	require.ErrorIs(t, db.CreateGroup(ctx, 0, "ivan"), store.ErrConflict)
 
-	require.NoError(t, db.CreateGroup(ctx, "backend"))
-	_, err = db.CreateUser(ctx, "backend", false)
+	require.NoError(t, db.CreateGroup(ctx, 0, "backend"))
+	_, err = db.CreateUser(ctx, 0, "backend", false)
 	require.ErrorIs(t, err, store.ErrConflict)
-	_, err = db.CreateUser(ctx, "ivan", false)
+	_, err = db.CreateUser(ctx, 0, "ivan", false)
 	require.ErrorIs(t, err, store.ErrConflict)
 }
 
 func TestMembersAndDirectory(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
-	_, err := db.CreateUser(ctx, "ivan", false)
+	_, err := db.CreateUser(ctx, 0, "ivan", false)
 	require.NoError(t, err)
-	_, err = db.CreateUser(ctx, "anna", false)
+	_, err = db.CreateUser(ctx, 0, "anna", false)
 	require.NoError(t, err)
-	require.NoError(t, db.CreateGroup(ctx, "backend"))
-	require.NoError(t, db.CreateGroup(ctx, "empty"))
-	require.NoError(t, db.AddMember(ctx, "backend", "ivan"))
-	require.NoError(t, db.AddMember(ctx, "backend", "ivan")) // idempotent
-	require.ErrorIs(t, db.AddMember(ctx, "backend", "ghost"), store.ErrNotFound)
-	require.ErrorIs(t, db.AddMember(ctx, "nogroup", "ivan"), store.ErrNotFound)
+	require.NoError(t, db.CreateGroup(ctx, 0, "backend"))
+	require.NoError(t, db.CreateGroup(ctx, 0, "empty"))
+	require.NoError(t, db.AddMember(ctx, 0, "backend", "ivan"))
+	require.NoError(t, db.AddMember(ctx, 0, "backend", "ivan")) // idempotent
+	require.ErrorIs(t, db.AddMember(ctx, 0, "backend", "ghost"), store.ErrNotFound)
+	require.ErrorIs(t, db.AddMember(ctx, 0, "nogroup", "ivan"), store.ErrNotFound)
 
 	users, groups, err := db.Directory(ctx)
 	require.NoError(t, err)
 	require.Equal(t, []string{"anna", "ivan"}, users)
 	require.Equal(t, map[string][]string{"backend": {"ivan"}, "empty": {}}, groups)
 
-	require.NoError(t, db.RemoveMember(ctx, "backend", "ivan"))
+	require.NoError(t, db.RemoveMember(ctx, 0, "backend", "ivan"))
 	_, groups, err = db.Directory(ctx)
 	require.NoError(t, err)
 	require.Empty(t, groups["backend"])
-	require.ErrorIs(t, db.RemoveMember(ctx, "backend", "ivan"), store.ErrNotFound)
+	require.ErrorIs(t, db.RemoveMember(ctx, 0, "backend", "ivan"), store.ErrNotFound)
 }
 
 func TestUserByTokenUnknown(t *testing.T) {

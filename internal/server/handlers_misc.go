@@ -22,7 +22,7 @@ func (s *server) handleMe(w http.ResponseWriter, _ *http.Request, u store.User) 
 }
 
 func (s *server) handleDirectory(w http.ResponseWriter, r *http.Request, _ store.User) {
-	users, groups, err := s.st.Directory(r.Context())
+	users, _, err := s.st.Directory(r.Context())
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -30,8 +30,16 @@ func (s *server) handleDirectory(w http.ResponseWriter, r *http.Request, _ store
 	if users == nil {
 		users = []string{}
 	}
-	if groups == nil {
-		groups = map[string][]string{}
+	gs, err := s.st.Groups(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	groups := make(map[string][]string, len(gs))
+	info := make(map[string]api.GroupMeta, len(gs))
+	for _, g := range gs {
+		groups[g.Name] = g.Members
+		info[g.Name] = api.GroupMeta{Open: g.Open, Managers: g.Managers}
 	}
 	endpoints, err := s.st.Endpoints(r.Context())
 	if err != nil {
@@ -41,7 +49,7 @@ func (s *server) handleDirectory(w http.ResponseWriter, r *http.Request, _ store
 	if endpoints == nil {
 		endpoints = map[string][]string{}
 	}
-	writeJSON(w, http.StatusOK, api.Directory{Users: users, Groups: groups, Endpoints: endpoints})
+	writeJSON(w, http.StatusOK, api.Directory{Users: users, Groups: groups, Endpoints: endpoints, GroupInfo: info})
 }
 
 func (s *server) handleBlobUpload(w http.ResponseWriter, r *http.Request, _ store.User) {

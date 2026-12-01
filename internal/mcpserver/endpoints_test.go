@@ -71,3 +71,16 @@ func TestFormatDirectoriesUnknownTeam(t *testing.T) {
 	got := mcpserver.FormatDirectories([]accounts.Directory{{Account: "old", Directory: api.Directory{Users: []string{"ivan"}}}}, nil)
 	require.Equal(t, "Account old (team unknown):\nUsers: ivan\nGroups: ", got)
 }
+
+func TestFormatDirectoryGroupMarks(t *testing.T) {
+	got := mcpserver.FormatDirectory(api.Directory{
+		Users:  []string{"ivan", "petr"},
+		Groups: map[string][]string{"backend": {"ivan", "petr"}, "ops": {"petr"}, "qa": {}, "web": {}},
+		GroupInfo: map[string]api.GroupMeta{
+			"backend": {Open: true, Managers: []string{"ivan"}},
+			"ops":     {Managers: []string{"ivan", "petr"}},
+			"web":     {Open: true},
+		},
+	})
+	require.Equal(t, "Users: ivan, petr\nGroups: backend (open; managers: ivan; ivan, petr), ops (managers: ivan, petr; petr), qa (), web (open)", got)
+}

@@ -44,6 +44,7 @@ func NewRoot(deps Deps) *cobra.Command {
 		newBackupCmd(),
 		newHealthcheckCmd(),
 		newAdminCmd(deps),
+		newGroupCmd(deps),
 	)
 	return root
 }

@@ -41,7 +41,7 @@ func nameTaken(ctx context.Context, tx *sql.Tx, name string) (bool, error) {
 }
 
 // CreateUser adds a user and returns their plaintext token (shown once).
-func (d *DB) CreateUser(ctx context.Context, name string, admin bool) (string, error) {
+func (d *DB) CreateUser(ctx context.Context, actor int64, name string, admin bool) (string, error) {
 	if err := model.ValidateName(name); err != nil {
 		return "", err
 	}
@@ -49,48 +49,55 @@ func (d *DB) CreateUser(ctx context.Context, name string, admin bool) (string, e
 	if err != nil {
 		return "", err
 	}
-	tx, err := d.sql.BeginTx(ctx, nil)
+	err = d.inTx(ctx, func(tx *sql.Tx) error {
+		taken, err := nameTaken(ctx, tx, name)
+		if err != nil {
+			return err
+		}
+		if taken {
+			return fmt.Errorf("%w: %s", store.ErrConflict, name)
+		}
+		_, err = tx.ExecContext(ctx,
+			`INSERT INTO users(name, is_admin, token_hash, created_at) VALUES (?,?,?,?)`,
+			name, admin, hash, time.Now().UTC().Format(time.RFC3339))
+		if err != nil {
+			return err
+		}
+		return writeAudit(ctx, tx, actor, "user.create", name, fmt.Sprintf("admin=%t", admin))
+	})
 	if err != nil {
 		return "", err
-	}
-	defer func() { _ = tx.Rollback() }()
-	taken, err := nameTaken(ctx, tx, name)
-	if err != nil {
-		return "", err
-	}
-	if taken {
-		return "", fmt.Errorf("%w: %s", store.ErrConflict, name)
-	}
-	_, err = tx.ExecContext(ctx,
-		`INSERT INTO users(name, is_admin, token_hash, created_at) VALUES (?,?,?,?)`,
-		name, admin, hash, time.Now().UTC().Format(time.RFC3339))
-	if err != nil {
-		return "", err
-	}
-	return token, tx.Commit()
-}
-
-// RotateToken replaces the user's token; the old one stops working.
-func (d *DB) RotateToken(ctx context.Context, name string) (string, error) {
-	token, hash, err := newToken()
-	if err != nil {
-		return "", err
-	}
-	res, err := d.sql.ExecContext(ctx, `UPDATE users SET token_hash=? WHERE name=?`, hash, name)
-	if err != nil {
-		return "", err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return "", fmt.Errorf("%w: user %s", store.ErrNotFound, name)
 	}
 	return token, nil
 }
 
-// UserByToken finds the user owning the token.
+// RotateToken replaces the user's token; the old one stops working.
+func (d *DB) RotateToken(ctx context.Context, actor int64, name string) (string, error) {
+	token, hash, err := newToken()
+	if err != nil {
+		return "", err
+	}
+	err = d.inTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE users SET token_hash=? WHERE name=?`, hash, name)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return fmt.Errorf("%w: user %s", store.ErrNotFound, name)
+		}
+		return writeAudit(ctx, tx, actor, "user.token", name, "")
+	})
+	if err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
+// UserByToken finds the enabled user owning the token.
 func (d *DB) UserByToken(ctx context.Context, token string) (store.User, error) {
 	var u store.User
 	err := d.sql.QueryRowContext(ctx,
-		`SELECT id, name, is_admin FROM users WHERE token_hash=?`, hashToken(token)).
+		`SELECT id, name, is_admin FROM users WHERE token_hash=? AND disabled=0`, hashToken(token)).
 		Scan(&u.ID, &u.Name, &u.Admin)
 	if errors.Is(err, sql.ErrNoRows) {
 		return store.User{}, store.ErrUnauthorized
@@ -98,37 +105,80 @@ func (d *DB) UserByToken(ctx context.Context, token string) (store.User, error) 
 	return u, err
 }
 
-// CreateGroup adds a group; the name must be free among users and groups.
-func (d *DB) CreateGroup(ctx context.Context, name string) error {
-	if err := model.ValidateName(name); err != nil {
-		return err
-	}
-	tx, err := d.sql.BeginTx(ctx, nil)
+// ListUsers lists every user, disabled ones included, with their endpoints, sorted by name.
+func (d *DB) ListUsers(ctx context.Context) ([]store.UserInfo, error) {
+	rows, err := d.sql.QueryContext(ctx,
+		`SELECT u.name, u.is_admin, u.disabled, e.name, e.last_seen
+		 FROM users u LEFT JOIN endpoints e ON e.user_id=u.id ORDER BY u.name, e.name`)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer func() { _ = tx.Rollback() }()
-	taken, err := nameTaken(ctx, tx, name)
-	if err != nil {
-		return err
+	defer rows.Close()
+	out := []store.UserInfo{}
+	for rows.Next() {
+		var (
+			u        store.UserInfo
+			ep, seen sql.NullString
+		)
+		if err := rows.Scan(&u.Name, &u.Admin, &u.Disabled, &ep, &seen); err != nil {
+			return nil, err
+		}
+		if n := len(out); n == 0 || out[n-1].Name != u.Name {
+			out = append(out, u)
+		}
+		if ep.Valid {
+			t, err := time.Parse(time.RFC3339, seen.String)
+			if err != nil {
+				return nil, fmt.Errorf("endpoint %s of %s: %w", ep.String, u.Name, err)
+			}
+			last := &out[len(out)-1]
+			last.Endpoints = append(last.Endpoints, store.EndpointSeen{Name: ep.String, LastSeen: t})
+		}
 	}
-	if taken {
-		return fmt.Errorf("%w: %s", store.ErrConflict, name)
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO groups(name) VALUES (?)`, name); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return out, rows.Err()
 }
 
-func (d *DB) lookupIDs(ctx context.Context, group, user string) (gid, uid int64, err error) {
-	if err = d.sql.QueryRowContext(ctx, `SELECT id FROM groups WHERE name=?`, group).Scan(&gid); err != nil {
-		return 0, 0, notFound(err, "group "+group)
+// SetDisabled disables or enables a user. Disabling the last enabled administrator is ErrLastAdmin.
+func (d *DB) SetDisabled(ctx context.Context, actor int64, name string, disabled bool) error {
+	action := "user.enable"
+	if disabled {
+		action = "user.disable"
 	}
-	if err = d.sql.QueryRowContext(ctx, `SELECT id FROM users WHERE name=?`, user).Scan(&uid); err != nil {
-		return 0, 0, notFound(err, "user "+user)
+	return d.changeUser(ctx, actor, name, action, `UPDATE users SET disabled=? WHERE name=?`, disabled)
+}
+
+// SetAdmin grants or revokes administrator rights. Revoking them from the last enabled administrator is ErrLastAdmin.
+func (d *DB) SetAdmin(ctx context.Context, actor int64, name string, admin bool) error {
+	action := "user.unadmin"
+	if admin {
+		action = "user.admin"
 	}
-	return gid, uid, nil
+	return d.changeUser(ctx, actor, name, action, `UPDATE users SET is_admin=? WHERE name=?`, admin)
+}
+
+// changeUser runs update (args: value, name) and keeps at least one enabled administrator.
+func (d *DB) changeUser(ctx context.Context, actor int64, name, action, update string, value bool) error {
+	return d.inTx(ctx, func(tx *sql.Tx) error {
+		var admin, disabled bool
+		err := tx.QueryRowContext(ctx, `SELECT is_admin, disabled FROM users WHERE name=?`, name).Scan(&admin, &disabled)
+		if err != nil {
+			return notFound(err, "user "+name)
+		}
+		if _, err := tx.ExecContext(ctx, update, value, name); err != nil {
+			return err
+		}
+		if admin && !disabled {
+			var left int
+			if err := tx.QueryRowContext(ctx,
+				`SELECT COUNT(*) FROM users WHERE is_admin=1 AND disabled=0`).Scan(&left); err != nil {
+				return err
+			}
+			if left == 0 {
+				return fmt.Errorf("%w: %s is the last administrator", store.ErrLastAdmin, name)
+			}
+		}
+		return writeAudit(ctx, tx, actor, action, name, "")
+	})
 }
 
 func notFound(err error, what string) error {
@@ -136,66 +186,6 @@ func notFound(err error, what string) error {
 		return fmt.Errorf("%w: %s", store.ErrNotFound, what)
 	}
 	return err
-}
-
-// AddMember adds a user to a group (idempotent).
-func (d *DB) AddMember(ctx context.Context, group, user string) error {
-	gid, uid, err := d.lookupIDs(ctx, group, user)
-	if err != nil {
-		return err
-	}
-	_, err = d.sql.ExecContext(ctx,
-		`INSERT OR IGNORE INTO group_members(group_id, user_id) VALUES (?,?)`, gid, uid)
-	return err
-}
-
-// RemoveMember removes a user from a group.
-func (d *DB) RemoveMember(ctx context.Context, group, user string) error {
-	gid, uid, err := d.lookupIDs(ctx, group, user)
-	if err != nil {
-		return err
-	}
-	res, err := d.sql.ExecContext(ctx,
-		`DELETE FROM group_members WHERE group_id=? AND user_id=?`, gid, uid)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("%w: %s is not in %s", store.ErrNotFound, user, group)
-	}
-	return nil
-}
-
-// Directory lists all user names and each group's member names, sorted.
-func (d *DB) Directory(ctx context.Context) ([]string, map[string][]string, error) {
-	users, err := d.names(ctx, `SELECT name FROM users ORDER BY name`)
-	if err != nil {
-		return nil, nil, err
-	}
-	groupNames, err := d.names(ctx, `SELECT name FROM groups ORDER BY name`)
-	if err != nil {
-		return nil, nil, err
-	}
-	groups := make(map[string][]string, len(groupNames))
-	for _, g := range groupNames {
-		groups[g] = []string{}
-	}
-	rows, err := d.sql.QueryContext(ctx,
-		`SELECT g.name, u.name FROM group_members m
-		 JOIN groups g ON g.id=m.group_id JOIN users u ON u.id=m.user_id
-		 ORDER BY g.name, u.name`)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var g, u string
-		if err := rows.Scan(&g, &u); err != nil {
-			return nil, nil, err
-		}
-		groups[g] = append(groups[g], u)
-	}
-	return users, groups, rows.Err()
 }
 
 func (d *DB) names(ctx context.Context, query string) ([]string, error) {
@@ -221,9 +211,11 @@ type queryer interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
+// groupMemberIDs lists the enabled members of a group.
 func groupMemberIDs(ctx context.Context, q queryer, gid int64) ([]int64, error) {
 	rows, err := q.QueryContext(ctx,
-		`SELECT user_id FROM group_members WHERE group_id=? ORDER BY user_id`, gid)
+		`SELECT m.user_id FROM group_members m JOIN users u ON u.id=m.user_id
+		 WHERE m.group_id=? AND u.disabled=0 ORDER BY m.user_id`, gid)
 	if err != nil {
 		return nil, err
 	}

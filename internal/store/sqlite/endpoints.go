@@ -122,9 +122,10 @@ func resolveDeliveries(ctx context.Context, q queryer, names []string, senderID 
 	return out, unknown, nil
 }
 
+// userIDByName finds an enabled user; a disabled one counts as unknown.
 func userIDByName(ctx context.Context, q queryer, name string) (int64, bool, error) {
 	var uid int64
-	err := q.QueryRowContext(ctx, `SELECT id FROM users WHERE name=?`, name).Scan(&uid)
+	err := q.QueryRowContext(ctx, `SELECT id FROM users WHERE name=? AND disabled=0`, name).Scan(&uid)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, false, nil
 	}

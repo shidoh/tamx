@@ -42,9 +42,9 @@ func TestSelfDelivery(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
 	u := seedUsers(t, db, "me", "ivan")
-	require.NoError(t, db.CreateGroup(ctx, "backend"))
-	require.NoError(t, db.AddMember(ctx, "backend", "me"))
-	require.NoError(t, db.AddMember(ctx, "backend", "ivan"))
+	require.NoError(t, db.CreateGroup(ctx, 0, "backend"))
+	require.NoError(t, db.AddMember(ctx, 0, "backend", "me"))
+	require.NoError(t, db.AddMember(ctx, 0, "backend", "ivan"))
 
 	personal := send(t, db, u["me"], model.KindInfo, "me")
 	require.Equal(t, []int64{personal.ID}, ids(inbox(t, db, u["me"], store.ListQuery{})))
@@ -90,7 +90,7 @@ func TestUnknownEndpoint(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
 	u := seedUsers(t, db, "me", "ivan")
-	require.NoError(t, db.CreateGroup(ctx, "backend"))
+	require.NoError(t, db.CreateGroup(ctx, 0, "backend"))
 	require.NoError(t, db.TouchEndpoint(ctx, u["ivan"], "cli.pc"))
 
 	_, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"],
@@ -198,8 +198,8 @@ func TestGroupOfOnlySenderHasNoRecipients(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
 	u := seedUsers(t, db, "me")
-	require.NoError(t, db.CreateGroup(ctx, "solo"))
-	require.NoError(t, db.AddMember(ctx, "solo", "me"))
+	require.NoError(t, db.CreateGroup(ctx, 0, "solo"))
+	require.NoError(t, db.AddMember(ctx, 0, "solo", "me"))
 	_, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], To: []string{"solo"}, Subject: "s", Body: "b", Kind: model.KindInfo}, nil)
 	require.ErrorIs(t, err, store.ErrNoRecipients)
 	require.Empty(t, inbox(t, db, u["me"], store.ListQuery{Folder: model.FolderSent}), "nothing stored")

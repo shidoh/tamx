@@ -75,6 +75,35 @@ var migrations = []string{
 	);
 	ALTER TABLE deliveries ADD COLUMN target_endpoint TEXT;
 	ALTER TABLE messages ADD COLUMN sender_endpoint TEXT;`,
+	`ALTER TABLE groups ADD COLUMN is_open INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0;
+	CREATE TABLE group_managers (
+		group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+		user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		PRIMARY KEY (group_id, user_id)
+	);
+	CREATE TABLE audit (
+		id       INTEGER PRIMARY KEY AUTOINCREMENT,
+		ts       TEXT NOT NULL,
+		actor_id INTEGER REFERENCES users(id),
+		action   TEXT NOT NULL,
+		target   TEXT NOT NULL,
+		detail   TEXT NOT NULL DEFAULT ''
+	);`,
+}
+
+// inTx runs fn in a transaction and commits it when fn succeeds.
+// Inside fn use only tx: the pool has one connection, so d.sql would wait forever.
+func (d *DB) inTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
+	tx, err := d.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // DB is the SQLite-backed store.

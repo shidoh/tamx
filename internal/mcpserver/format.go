@@ -133,7 +133,7 @@ func FormatRules(rs []api.Rule) string {
 	return strings.Join(lines, "\n")
 }
 
-// FormatDirectory renders users (with their endpoints) and groups.
+// FormatDirectory renders users (with their endpoints) and groups (with open flag and managers).
 func FormatDirectory(d api.Directory) string {
 	users := make([]string, len(d.Users))
 	for i, u := range d.Users {
@@ -144,10 +144,25 @@ func FormatDirectory(d api.Directory) string {
 	}
 	groups := make([]string, 0, len(d.Groups))
 	for name, members := range d.Groups {
-		groups = append(groups, fmt.Sprintf("%s (%s)", name, strings.Join(members, ", ")))
+		groups = append(groups, formatGroup(name, members, d.GroupInfo[name]))
 	}
 	sort.Strings(groups)
 	return fmt.Sprintf("Users: %s\nGroups: %s", strings.Join(users, ", "), strings.Join(groups, ", "))
+}
+
+// formatGroup renders "name (open; managers: a, b; member, member)", leaving out what is absent.
+func formatGroup(name string, members []string, meta api.GroupMeta) string {
+	var parts []string
+	if meta.Open {
+		parts = append(parts, "open")
+	}
+	if len(meta.Managers) > 0 {
+		parts = append(parts, "managers: "+cleanAll(meta.Managers))
+	}
+	if len(members) > 0 || len(parts) == 0 {
+		parts = append(parts, cleanAll(members))
+	}
+	return fmt.Sprintf("%s (%s)", clean(name), strings.Join(parts, "; "))
 }
 
 // FormatUnavailable renders the lines of accounts that did not answer.

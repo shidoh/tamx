@@ -108,6 +108,54 @@ tamx admin group member remove backend ivan
 Отправитель видит своё письмо в папке `Sent`; копию во «Входящие» он получает, только если указал
 себя среди адресатов лично или через свою точку (раздел 7), но не через группу.
 
+### 2.1 Администрирование и группы
+
+Роли: **администратор** сервера может всё; **менеджер группы** добавляет и убирает участников своей
+группы; **обычный пользователь** вступает в открытые группы и выходит из любых. Управление — только
+из CLI человека: у агента инструментов администрирования нет. Все команды принимают `--account`.
+
+Пользователи (администратор):
+
+```bash
+tamx admin user list                     # имя, [admin], [disabled], точки и время последнего визита
+tamx admin user disable ivan             # токен перестаёт приниматься, письма ему — unknown_recipients,
+                                         # из рассылок групп выпадает; его письма и правила сохраняются
+tamx admin user enable ivan
+tamx admin user admin petya              # выдать права администратора
+tamx admin user unadmin petya            # снять; последнего администратора снять или отключить нельзя (conflict)
+```
+
+Группы (администратор). Новая группа закрыта.
+
+```bash
+tamx admin group open backend            # любой может вступить сам
+tamx admin group close backend
+tamx admin group manager add backend ivan
+tamx admin group manager remove backend ivan
+tamx admin group delete backend          # участники и менеджеры снимаются; в отправленных письмах адрес остаётся
+```
+
+Любой пользователь:
+
+```bash
+tamx group list                          # backend [open] managers: ivan; members: 3; you: member
+tamx group join backend                  # только в открытую группу, иначе forbidden
+tamx group leave backend                 # выйти можно и из закрытой
+tamx group add backend petr              # менеджер группы (или администратор)
+tamx group remove backend petr
+```
+
+`tamx directory` и инструмент агента `directory` показывают у групп пометку `open` и менеджеров:
+`backend (open; managers: ivan; ivan, petr)`.
+
+Журнал: каждое изменение пользователей и групп (кто, что, над кем, когда) пишется в журнал в той же
+транзакции, что и само изменение. Токены в журнал не попадают.
+
+```bash
+tamx admin audit                         # последние 50 записей, новые сверху
+tamx admin audit --limit 200             # не больше 500
+```
+
 ## 3. Клиент
 
 ```bash

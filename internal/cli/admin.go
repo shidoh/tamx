@@ -1,93 +1,23 @@
 package cli
 
-import "github.com/spf13/cobra"
+import (
+	"context"
+	"fmt"
 
-func newAdminCmd(deps Deps) *cobra.Command {
-	cmd := &cobra.Command{Use: "admin", Short: "Administer users and groups (administrator token required)"}
-	user := &cobra.Command{Use: "user", Short: "Manage users"}
-	user.AddCommand(newAdminUserAddCmd(deps), newAdminUserTokenCmd(deps))
-	member := &cobra.Command{Use: "member", Short: "Manage group members"}
-	member.AddCommand(newAdminMemberCmd(deps, true), newAdminMemberCmd(deps, false))
-	group := &cobra.Command{Use: "group", Short: "Manage groups"}
-	group.AddCommand(newAdminGroupAddCmd(deps), member)
-	cmd.AddCommand(user, group)
-	return cmd
-}
+	"github.com/spf13/cobra"
 
-func newAdminUserAddCmd(deps Deps) *cobra.Command {
-	var isAdmin bool
-	cmd := &cobra.Command{
-		Use:   "add NAME",
-		Short: "Create a user; prints the token once",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := deps.openAccount(cmd)
-			if err != nil {
-				return err
-			}
-			ctx, cancel := call(cmd)
-			defer cancel()
-			token, err := c.AdminCreateUser(ctx, args[0], isAdmin)
-			if err != nil {
-				return err
-			}
-			return line(cmd, token)
-		},
-	}
-	cmd.Flags().BoolVar(&isAdmin, "admin", false, "make the user an administrator")
-	return cmd
-}
+	"github.com/shidoh/tamx/internal/client"
+)
 
-func newAdminUserTokenCmd(deps Deps) *cobra.Command {
-	return &cobra.Command{
-		Use:   "token NAME",
-		Short: "Issue a new token for a user (the old one stops working); prints it once",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := deps.openAccount(cmd)
-			if err != nil {
-				return err
-			}
-			ctx, cancel := call(cmd)
-			defer cancel()
-			token, err := c.AdminRotateToken(ctx, args[0])
-			if err != nil {
-				return err
-			}
-			return line(cmd, token)
-		},
-	}
-}
+// apiAction is the body of a simple command: one or a few API calls, returning the line to print.
+type apiAction func(ctx context.Context, c *client.Client, args []string) (string, error)
 
-func newAdminGroupAddCmd(deps Deps) *cobra.Command {
-	return &cobra.Command{
-		Use:   "add NAME",
-		Short: "Create a group",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := deps.openAccount(cmd)
-			if err != nil {
-				return err
-			}
-			ctx, cancel := call(cmd)
-			defer cancel()
-			if err := c.AdminCreateGroup(ctx, args[0]); err != nil {
-				return err
-			}
-			return printf(cmd, "Group %s created.\n", args[0])
-		},
-	}
-}
-
-func newAdminMemberCmd(deps Deps, add bool) *cobra.Command {
-	use, short, done := "remove GROUP USER", "Remove a user from a group", "Removed %s from %s.\n"
-	if add {
-		use, short, done = "add GROUP USER", "Add a user to a group", "Added %s to %s.\n"
-	}
+// simpleCmd builds a command that opens the --account client, runs do and prints its line.
+func simpleCmd(deps Deps, use, short string, nargs int, do apiAction) *cobra.Command {
 	return &cobra.Command{
 		Use:   use,
 		Short: short,
-		Args:  cobra.ExactArgs(2),
+		Args:  cobra.ExactArgs(nargs),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := deps.openAccount(cmd)
 			if err != nil {
@@ -95,16 +25,68 @@ func newAdminMemberCmd(deps Deps, add bool) *cobra.Command {
 			}
 			ctx, cancel := call(cmd)
 			defer cancel()
-			group, user := args[0], args[1]
-			if add {
-				err = c.AdminAddMember(ctx, group, user)
-			} else {
-				err = c.AdminRemoveMember(ctx, group, user)
-			}
+			out, err := do(ctx, c, args)
 			if err != nil {
 				return err
 			}
-			return printf(cmd, done, user, group)
+			return line(cmd, out)
 		},
 	}
+}
+
+func newAdminCmd(deps Deps) *cobra.Command {
+	cmd := &cobra.Command{Use: "admin", Short: "Administer users and groups (administrator token required)"}
+	cmd.AddCommand(newAdminUserCmd(deps), newAdminGroupCmd(deps), newAdminAuditCmd(deps))
+	return cmd
+}
+
+func newAdminGroupCmd(deps Deps) *cobra.Command {
+	group := &cobra.Command{Use: "group", Short: "Manage groups"}
+	member := &cobra.Command{Use: "member", Short: "Manage group members"}
+	member.AddCommand(
+		simpleCmd(deps, "add GROUP USER", "Add a user to a group", 2, func(ctx context.Context, c *client.Client, a []string) (string, error) {
+			return fmt.Sprintf("Added %s to %s.", a[1], a[0]), c.AdminAddMember(ctx, a[0], a[1])
+		}),
+		simpleCmd(deps, "remove GROUP USER", "Remove a user from a group", 2, func(ctx context.Context, c *client.Client, a []string) (string, error) {
+			return fmt.Sprintf("Removed %s from %s.", a[1], a[0]), c.AdminRemoveMember(ctx, a[0], a[1])
+		}),
+	)
+	manager := &cobra.Command{Use: "manager", Short: "Manage who may change a group's members"}
+	manager.AddCommand(
+		simpleCmd(deps, "add GROUP USER", "Make a user a manager of a group", 2, func(ctx context.Context, c *client.Client, a []string) (string, error) {
+			return fmt.Sprintf("%s now manages %s.", a[1], a[0]), c.AdminAddManager(ctx, a[0], a[1])
+		}),
+		simpleCmd(deps, "remove GROUP USER", "Take the manager role from a user", 2, func(ctx context.Context, c *client.Client, a []string) (string, error) {
+			return fmt.Sprintf("%s no longer manages %s.", a[1], a[0]), c.AdminRemoveManager(ctx, a[0], a[1])
+		}),
+	)
+	group.AddCommand(
+		simpleCmd(deps, "add NAME", "Create a group (closed)", 1, func(ctx context.Context, c *client.Client, a []string) (string, error) {
+			return fmt.Sprintf("Group %s created.", a[0]), c.AdminCreateGroup(ctx, a[0])
+		}),
+		simpleCmd(deps, "delete NAME", "Delete a group; sent letters keep their addresses", 1, func(ctx context.Context, c *client.Client, a []string) (string, error) {
+			return fmt.Sprintf("Group %s deleted.", a[0]), c.AdminDeleteGroup(ctx, a[0])
+		}),
+		simpleCmd(deps, "open NAME", "Let anyone join and leave the group", 1, func(ctx context.Context, c *client.Client, a []string) (string, error) {
+			return fmt.Sprintf("Group %s is open.", a[0]), c.AdminSetGroupOpen(ctx, a[0], true)
+		}),
+		simpleCmd(deps, "close NAME", "Only managers and administrators add members", 1, func(ctx context.Context, c *client.Client, a []string) (string, error) {
+			return fmt.Sprintf("Group %s is closed.", a[0]), c.AdminSetGroupOpen(ctx, a[0], false)
+		}),
+		manager, member,
+	)
+	return group
+}
+
+func newAdminAuditCmd(deps Deps) *cobra.Command {
+	var limit int
+	cmd := simpleCmd(deps, "audit", "Show the newest administrative actions", 0, func(ctx context.Context, c *client.Client, _ []string) (string, error) {
+		entries, err := c.AdminAudit(ctx, limit)
+		if err != nil {
+			return "", err
+		}
+		return formatAudit(entries), nil
+	})
+	cmd.Flags().IntVar(&limit, "limit", 0, "number of entries (server default 50, at most 500)")
+	return cmd
 }

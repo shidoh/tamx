@@ -15,7 +15,7 @@ func seedUsers(t *testing.T, db *DB, names ...string) map[string]int64 {
 	t.Helper()
 	ids := map[string]int64{}
 	for _, n := range names {
-		tok, err := db.CreateUser(context.Background(), n, false)
+		tok, err := db.CreateUser(context.Background(), 0, n, false)
 		require.NoError(t, err)
 		u, err := db.UserByToken(context.Background(), tok)
 		require.NoError(t, err)
@@ -51,9 +51,9 @@ func TestGroupDeliveryDedupAndSenderExcluded(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
 	u := seedUsers(t, db, "me", "ivan", "petr")
-	require.NoError(t, db.CreateGroup(ctx, "backend"))
+	require.NoError(t, db.CreateGroup(ctx, 0, "backend"))
 	for _, n := range []string{"me", "ivan", "petr"} {
-		require.NoError(t, db.AddMember(ctx, "backend", n))
+		require.NoError(t, db.AddMember(ctx, 0, "backend", n))
 	}
 
 	var routed []string
@@ -133,9 +133,9 @@ func TestReplyAllKeepsGroups(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
 	u := seedUsers(t, db, "me", "ivan", "petr")
-	require.NoError(t, db.CreateGroup(ctx, "backend"))
-	require.NoError(t, db.AddMember(ctx, "backend", "ivan"))
-	require.NoError(t, db.AddMember(ctx, "backend", "petr"))
+	require.NoError(t, db.CreateGroup(ctx, 0, "backend"))
+	require.NoError(t, db.AddMember(ctx, 0, "backend", "ivan"))
+	require.NoError(t, db.AddMember(ctx, 0, "backend", "petr"))
 
 	orig, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], To: []string{"backend"}, Subject: "s", Body: "b", Kind: model.KindRequest}, nil)
 	require.NoError(t, err)

@@ -160,6 +160,8 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+p+"/admin/groups", s.admin(s.handleCreateGroup))
 	mux.HandleFunc("POST "+p+"/admin/groups/{group}/members/{user}", s.admin(s.handleAddMember))
 	mux.HandleFunc("DELETE "+p+"/admin/groups/{group}/members/{user}", s.admin(s.handleRemoveMember))
+	s.adminRoutes(mux, p)
+	s.groupRoutes(mux, p)
 }
 
 type userHandler func(w http.ResponseWriter, r *http.Request, u store.User)
@@ -203,12 +205,16 @@ func (s *server) authed(h userHandler) http.HandlerFunc {
 // admin is authed plus an administrator check.
 func (s *server) admin(h userHandler) http.HandlerFunc {
 	return s.authed(func(w http.ResponseWriter, r *http.Request, u store.User) {
-		if !u.Admin {
-			writeError(w, http.StatusForbidden, api.CodeForbidden, "administrator rights required")
+		if !isAdmin(u) {
+			forbidden(w, "administrator rights required")
 			return
 		}
 		h(w, r, u)
 	})
+}
+
+func forbidden(w http.ResponseWriter, msg string) {
+	writeError(w, http.StatusForbidden, api.CodeForbidden, msg)
 }
 
 // checkAPIVersion rejects clients announcing an unsupported API version; an absent header is allowed.
@@ -278,6 +284,8 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusUnauthorized, api.CodeUnauthorized, "invalid token")
 	case errors.Is(err, store.ErrNotFound):
 		writeError(w, http.StatusNotFound, api.CodeNotFound, err.Error())
+	case errors.Is(err, store.ErrLastAdmin):
+		writeError(w, http.StatusConflict, api.CodeConflict, err.Error())
 	case isBadRequest(err):
 		writeError(w, http.StatusBadRequest, api.CodeBadRequest, err.Error())
 	default:
@@ -388,5 +396,5 @@ func Init(cfg Config, adminName string) (string, error) {
 	if len(users) > 0 {
 		return "", errors.New("already initialised: users exist")
 	}
-	return db.CreateUser(ctx, adminName, true)
+	return db.CreateUser(ctx, 0, adminName, true)
 }
