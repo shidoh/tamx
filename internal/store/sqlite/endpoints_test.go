@@ -30,9 +30,9 @@ func TestTouchEndpointAndList(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
 	u := seedUsers(t, db, "me", "ivan")
-	require.NoError(t, db.TouchEndpoint(ctx, u["me"], "hermes.home"))
-	require.NoError(t, db.TouchEndpoint(ctx, u["me"], "cli.laptop"))
-	require.NoError(t, db.TouchEndpoint(ctx, u["me"], "cli.laptop")) // upsert
+	touch(t, db, u["me"], "hermes.home")
+	touch(t, db, u["me"], "cli.laptop")
+	touch(t, db, u["me"], "cli.laptop") // upsert
 	eps, err := db.Endpoints(ctx)
 	require.NoError(t, err)
 	require.Equal(t, map[string][]string{"me": {"cli.laptop", "hermes.home"}}, eps)
@@ -60,11 +60,10 @@ func TestSelfDelivery(t *testing.T) {
 }
 
 func TestEndpointTargeting(t *testing.T) {
-	ctx := context.Background()
 	db := openTest(t)
 	u := seedUsers(t, db, "me", "ivan")
-	require.NoError(t, db.TouchEndpoint(ctx, u["me"], "hermes.home"))
-	require.NoError(t, db.TouchEndpoint(ctx, u["me"], "cli.laptop"))
+	touch(t, db, u["me"], "hermes.home")
+	touch(t, db, u["me"], "cli.laptop")
 
 	m := send(t, db, u["me"], model.KindInfo, "me+hermes.home")
 	require.Equal(t, []string{"me+hermes.home"}, m.To)
@@ -91,7 +90,7 @@ func TestUnknownEndpoint(t *testing.T) {
 	db := openTest(t)
 	u := seedUsers(t, db, "me", "ivan")
 	require.NoError(t, db.CreateGroup(ctx, 0, "backend"))
-	require.NoError(t, db.TouchEndpoint(ctx, u["ivan"], "cli.pc"))
+	touch(t, db, u["ivan"], "cli.pc")
 
 	_, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"],
 		To:      []string{"ivan+cli.pc", "ivan+hermes.home", "backend+cli.pc", "ghost+cli.pc", "me+cli.pc"},
@@ -103,10 +102,9 @@ func TestUnknownEndpoint(t *testing.T) {
 }
 
 func TestAwaitingExcludesLettersToSelf(t *testing.T) {
-	ctx := context.Background()
 	db := openTest(t)
 	u := seedUsers(t, db, "me", "ivan")
-	require.NoError(t, db.TouchEndpoint(ctx, u["me"], "hermes.home"))
+	touch(t, db, u["me"], "hermes.home")
 
 	send(t, db, u["me"], model.KindRequest, "me")
 	send(t, db, u["me"], model.KindRequest, "me+hermes.home", "me")
@@ -146,11 +144,10 @@ func TestSenderEndpointIsPartOfFrom(t *testing.T) {
 }
 
 func TestReplyReturnsToSenderEndpoint(t *testing.T) {
-	ctx := context.Background()
 	db := openTest(t)
 	u := seedUsers(t, db, "me", "ivan")
 	for _, ep := range []string{"hermes.home", "cli.laptop"} {
-		require.NoError(t, db.TouchEndpoint(ctx, u["me"], ep))
+		touch(t, db, u["me"], ep)
 	}
 	ids := func(ep string) []int64 { return ids(inbox(t, db, u["me"], store.ListQuery{Endpoint: ep})) }
 
@@ -183,10 +180,9 @@ func TestReplyReturnsToSenderEndpoint(t *testing.T) {
 }
 
 func TestReplyAllGivesNoCopyToReplier(t *testing.T) {
-	ctx := context.Background()
 	db := openTest(t)
 	u := seedUsers(t, db, "me", "ivan", "petr")
-	require.NoError(t, db.TouchEndpoint(ctx, u["me"], "cli.laptop"))
+	touch(t, db, u["me"], "cli.laptop")
 	orig := sendFrom(t, db, u["ivan"], "", "me", "petr")
 	rep, err := replyFrom(t, db, u["me"], "cli.laptop", orig.ID, true)
 	require.NoError(t, err)
@@ -215,4 +211,11 @@ func TestMarkReadOwnSentLetter(t *testing.T) {
 	require.ErrorIs(t, db.MarkRead(ctx, u["me"], 999), store.ErrNotFound)
 	require.NoError(t, db.MarkRead(ctx, u["ivan"], m.ID))
 	require.True(t, inbox(t, db, u["ivan"], store.ListQuery{})[0].Read)
+}
+
+// touch records a visit from the endpoint and fails the test on error.
+func touch(t *testing.T, db *DB, userID int64, endpoint string) {
+	t.Helper()
+	_, err := db.TouchEndpoint(context.Background(), userID, endpoint)
+	require.NoError(t, err)
 }

@@ -58,7 +58,7 @@ func TestListUsersShowsEndpoints(t *testing.T) {
 	require.NoError(t, err)
 	ivan, err := db.UserByToken(ctx, tok)
 	require.NoError(t, err)
-	require.NoError(t, db.TouchEndpoint(ctx, ivan.ID, "claude.m1"))
+	touch(t, db, ivan.ID, "claude.m1")
 
 	users, err := db.ListUsers(ctx)
 	require.NoError(t, err)

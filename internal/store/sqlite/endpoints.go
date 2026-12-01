@@ -16,8 +16,9 @@ import (
 const endpointSep = "+"
 
 const (
-	// MaxEndpointsPerUser caps the endpoints one user can register: every harness on every
-	// machine is one, and each is a row and a line in the directory.
+	// MaxEndpointsPerUser caps the endpoints one user keeps: every harness on every machine
+	// is one, and each is a row and a line in the directory. A new one past the cap replaces
+	// the one seen least recently.
 	MaxEndpointsPerUser = 20
 	// lastSeenResolution is how stale last_seen may get before a visit rewrites it, so
 	// that not every request is a write.
@@ -25,10 +26,11 @@ const (
 )
 
 // TouchEndpoint records that the user is active at the endpoint: a known endpoint gets a fresh
-// last_seen (at most once a minute), a new one is added unless the user has MaxEndpointsPerUser.
-func (d *DB) TouchEndpoint(ctx context.Context, userID int64, endpoint string) error {
+// last_seen (at most once a minute), a new one is added. When the user already has
+// MaxEndpointsPerUser, the endpoint seen least recently makes room and is returned as evicted.
+func (d *DB) TouchEndpoint(ctx context.Context, userID int64, endpoint string) (evicted string, err error) {
 	now := time.Now().UTC()
-	return d.inTx(ctx, func(tx *sql.Tx) error {
+	err = d.inTx(ctx, func(tx *sql.Tx) error {
 		var seen string
 		err := tx.QueryRowContext(ctx, `SELECT last_seen FROM endpoints WHERE user_id=? AND name=?`, userID, endpoint).Scan(&seen)
 		switch {
@@ -47,13 +49,29 @@ func (d *DB) TouchEndpoint(ctx context.Context, userID int64, endpoint string) e
 			return err
 		}
 		if n >= MaxEndpointsPerUser {
-			return fmt.Errorf("%w: %d endpoints already registered (limit %d); ask an administrator to remove old ones (tamx admin user endpoint-remove)",
-				store.ErrTooManyEndpoints, n, MaxEndpointsPerUser)
+			if evicted, err = evictOldestEndpoint(ctx, tx, userID); err != nil {
+				return err
+			}
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO endpoints(user_id, name, last_seen) VALUES (?,?,?)`,
 			userID, endpoint, now.Format(time.RFC3339))
 		return err
 	})
+	if err != nil {
+		return "", fmt.Errorf("touch endpoint %s: %w", endpoint, err)
+	}
+	return evicted, nil
+}
+
+// evictOldestEndpoint removes the user's endpoint seen least recently and returns its name.
+func evictOldestEndpoint(ctx context.Context, tx *sql.Tx, userID int64) (string, error) {
+	var name string
+	if err := tx.QueryRowContext(ctx,
+		`SELECT name FROM endpoints WHERE user_id=? ORDER BY last_seen, name LIMIT 1`, userID).Scan(&name); err != nil {
+		return "", err
+	}
+	_, err := tx.ExecContext(ctx, `DELETE FROM endpoints WHERE user_id=? AND name=?`, userID, name)
+	return name, err
 }
 
 // RemoveEndpoint forgets an endpoint of the user; letters already targeted at it stay.

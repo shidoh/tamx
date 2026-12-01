@@ -211,9 +211,14 @@ func (s *server) authed(h userHandler) http.HandlerFunc {
 				badRequest(w, "header %s: %v", api.EndpointHeader, err)
 				return
 			}
-			if err := s.st.TouchEndpoint(r.Context(), u.ID, ep); err != nil {
+			evicted, err := s.st.TouchEndpoint(r.Context(), u.ID, ep)
+			if err != nil {
 				s.fail(w, err)
 				return
+			}
+			if evicted != "" {
+				s.log.Info("endpoint cap reached, evicted the endpoint seen least recently",
+					"user", u.Name, "endpoint", ep, "evicted", evicted)
 			}
 			r = r.WithContext(context.WithValue(r.Context(), endpointKey{}, ep))
 		}
@@ -320,8 +325,6 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusUnauthorized, api.CodeUnauthorized, "token rejected: user is disabled or token is invalid")
 	case errors.Is(err, store.ErrNotFound):
 		writeError(w, http.StatusNotFound, api.CodeNotFound, err.Error())
-	case errors.Is(err, store.ErrTooManyEndpoints):
-		writeError(w, http.StatusBadRequest, api.CodeTooManyEndpoints, err.Error())
 	case errors.Is(err, store.ErrLastAdmin), errors.Is(err, store.ErrConflict):
 		writeError(w, http.StatusConflict, api.CodeConflict, err.Error())
 	case isBadRequest(err):

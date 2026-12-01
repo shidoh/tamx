@@ -22,7 +22,7 @@ func TestEndpointsSkipDisabledUsers(t *testing.T) {
 	for _, n := range []string{"ivan", "petr"} {
 		var id int64
 		require.NoError(t, db.sql.QueryRow(`SELECT id FROM users WHERE name=?`, n).Scan(&id))
-		require.NoError(t, db.TouchEndpoint(ctx, id, "cli.box"))
+		touch(t, db, id, "cli.box")
 	}
 	require.NoError(t, db.SetDisabled(ctx, root, "petr", true))
 	eps, err := db.Endpoints(ctx)

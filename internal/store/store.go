@@ -18,8 +18,6 @@ var (
 	ErrUnauthorized = errors.New("unauthorized")
 	// ErrBadRule means a filing rule is malformed (for example, its condition is empty).
 	ErrBadRule = errors.New("bad_rule")
-	// ErrTooManyEndpoints means the user already has the maximum number of endpoints.
-	ErrTooManyEndpoints = errors.New("too_many_endpoints")
 	// ErrLastAdmin means the change would leave the server without an enabled administrator.
 	ErrLastAdmin = errors.New("last_admin")
 )
@@ -72,9 +70,9 @@ type Store interface {
 	PendingUploads(ctx context.Context, userID int64) (int, error)
 	// CanAttach reports whether the user uploaded the blob sha or has access to it through a letter.
 	CanAttach(ctx context.Context, userID int64, sha string) (bool, error)
-	// TouchEndpoint records a visit from the endpoint; a new endpoint beyond the per-user cap
-	// is ErrTooManyEndpoints.
-	TouchEndpoint(ctx context.Context, userID int64, endpoint string) error
+	// TouchEndpoint records a visit from the endpoint. A new endpoint beyond the per-user cap
+	// replaces the one seen least recently, which is returned as evicted.
+	TouchEndpoint(ctx context.Context, userID int64, endpoint string) (evicted string, err error)
 	// RemoveEndpoint forgets an endpoint of the user name.
 	RemoveEndpoint(ctx context.Context, actor int64, name, endpoint string) error
 	Endpoints(ctx context.Context) (byUser map[string][]string, err error)
