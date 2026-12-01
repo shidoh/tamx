@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"sort"
 	"strings"
 	"time"
@@ -65,5 +66,17 @@ type Header struct {
 	CreatedAt       time.Time
 }
 
+// RouteInput is everything a Router may look at; the store loads it inside the transaction.
+type RouteInput struct {
+	Recipient    string
+	Rules        []model.Rule
+	SenderGroups []string
+	Msg          model.Message
+}
+
 // Router decides the folder and read state of a delivery for one recipient.
-type Router func(recipientID int64, msg model.Message) model.Action
+// It must be pure and must not call the store: it runs inside the open transaction.
+type Router func(RouteInput) model.Action
+
+// ErrNoRecipients means the message has nobody to be addressed to.
+var ErrNoRecipients = errors.New("no_recipients")

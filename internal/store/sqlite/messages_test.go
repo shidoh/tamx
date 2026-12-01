@@ -55,20 +55,21 @@ func TestGroupDeliveryDedupAndSenderExcluded(t *testing.T) {
 		require.NoError(t, db.AddMember(ctx, "backend", n))
 	}
 
-	var routed []int64
+	var routed []string
 	msg, err := db.CreateMessage(ctx, store.NewMessage{
 		SenderID: u["me"], To: []string{"backend", "ivan"}, Subject: "s", Body: "b", Kind: model.KindInfo,
 		Attachments: []model.Attachment{{Name: "a.txt", SHA256: "abc", Size: 3}},
-	}, func(id int64, m model.Message) model.Action {
-		routed = append(routed, id)
-		require.NotZero(t, m.ID)
-		require.Equal(t, m.ID, m.ThreadID)
+	}, func(in store.RouteInput) model.Action {
+		routed = append(routed, in.Recipient)
+		require.Equal(t, []string{"backend"}, in.SenderGroups)
+		require.NotZero(t, in.Msg.ID)
+		require.Equal(t, in.Msg.ID, in.Msg.ThreadID)
 		return model.Action{}
 	})
 	require.NoError(t, err)
 	require.Equal(t, "me", msg.From)
 	require.Equal(t, []string{"backend", "ivan"}, msg.To)
-	require.ElementsMatch(t, []int64{u["ivan"], u["petr"]}, routed)
+	require.ElementsMatch(t, []string{"ivan", "petr"}, routed)
 
 	for _, n := range []string{"ivan", "petr"} {
 		hs := inbox(t, db, u[n], store.ListQuery{Folder: model.FolderInbox})
@@ -88,7 +89,7 @@ func TestRouteAppliesActionAndNilRouteIsInbox(t *testing.T) {
 	db := openTest(t)
 	u := seedUsers(t, db, "me", "ivan")
 	_, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], To: []string{"ivan"}, Subject: "s", Body: "b", Kind: model.KindInfo},
-		func(int64, model.Message) model.Action { return model.Action{Folder: "Work/Boss", MarkRead: true} })
+		func(store.RouteInput) model.Action { return model.Action{Folder: "Work/Boss", MarkRead: true} })
 	require.NoError(t, err)
 	hs := inbox(t, db, u["ivan"], store.ListQuery{Folder: "Work/Boss"})
 	require.Len(t, hs, 1)
@@ -190,4 +191,39 @@ func TestGetMessageForeignUser(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, m.Attachments, got.Attachments)
 	require.True(t, got.CreatedAt.Equal(m.CreatedAt))
+}
+
+func TestInvalidRouteFolderFallsBackToInbox(t *testing.T) {
+	ctx := context.Background()
+	db := openTest(t)
+	u := seedUsers(t, db, "me", "ivan")
+	for _, folder := range []string{model.FolderSent, "", "bad//x"} {
+		_, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], To: []string{"ivan"}, Subject: "s", Body: "b", Kind: model.KindInfo},
+			func(store.RouteInput) model.Action { return model.Action{Folder: folder, MarkRead: true} })
+		require.NoError(t, err)
+	}
+	hs := inbox(t, db, u["ivan"], store.ListQuery{Folder: model.FolderInbox})
+	require.Len(t, hs, 3)
+	for _, h := range hs {
+		require.True(t, h.Read)
+	}
+}
+
+func TestSelfReplyGoesToOriginalRecipients(t *testing.T) {
+	ctx := context.Background()
+	db := openTest(t)
+	u := seedUsers(t, db, "me", "ivan")
+	orig, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], To: []string{"ivan"}, Subject: "s", Body: "b", Kind: model.KindRequest}, nil)
+	require.NoError(t, err)
+	rep, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], Subject: "again", Body: "b", Kind: model.KindInfo, InReplyTo: &orig.ID}, nil)
+	require.NoError(t, err)
+	require.Equal(t, []string{"ivan"}, rep.To)
+	require.Len(t, inbox(t, db, u["ivan"], store.ListQuery{Folder: model.FolderInbox}), 2)
+}
+
+func TestNoRecipients(t *testing.T) {
+	db := openTest(t)
+	u := seedUsers(t, db, "me")
+	_, err := db.CreateMessage(context.Background(), store.NewMessage{SenderID: u["me"], Subject: "s", Body: "b", Kind: model.KindInfo}, nil)
+	require.ErrorIs(t, err, store.ErrNoRecipients)
 }

@@ -39,7 +39,7 @@ func (d *DB) CreateMessage(ctx context.Context, m store.NewMessage, route store.
 		return model.Message{}, err
 	}
 	if len(to) == 0 {
-		return model.Message{}, errors.New("no recipients")
+		return model.Message{}, store.ErrNoRecipients
 	}
 	ids, unknown, err := resolveRecipients(ctx, tx, to)
 	if err != nil {
@@ -56,16 +56,27 @@ func (d *DB) CreateMessage(ctx context.Context, m store.NewMessage, route store.
 	if err := insertMessage(ctx, tx, &msg, m.SenderID, threadID); err != nil {
 		return model.Message{}, err
 	}
+	var senderGroups []string
+	if route != nil {
+		if senderGroups, err = groupNamesOf(ctx, tx, m.SenderID); err != nil {
+			return model.Message{}, err
+		}
+	}
 	for _, uid := range ids {
 		if uid == m.SenderID {
 			continue
 		}
 		act := model.Action{}
 		if route != nil {
-			act = route(uid, msg)
+			var in store.RouteInput
+			in, err = routeInput(ctx, tx, uid, senderGroups, msg)
+			if err != nil {
+				return model.Message{}, err
+			}
+			act = route(in)
 		}
 		folder := act.Folder
-		if folder == "" {
+		if model.ValidateFolder(folder) != nil {
 			folder = model.FolderInbox
 		}
 		if _, err := tx.ExecContext(ctx,
@@ -305,4 +316,37 @@ func (d *DB) Move(ctx context.Context, userID int64, ids []int64, folder string)
 		}
 	}
 	return tx.Commit()
+}
+
+func routeInput(ctx context.Context, q queryer, uid int64, senderGroups []string, msg model.Message) (store.RouteInput, error) {
+	var name string
+	if err := q.QueryRowContext(ctx, `SELECT name FROM users WHERE id=?`, uid).Scan(&name); err != nil {
+		return store.RouteInput{}, err
+	}
+	rules, err := loadRules(ctx, q, uid)
+	if err != nil {
+		return store.RouteInput{}, err
+	}
+	return store.RouteInput{Recipient: name, Rules: rules, SenderGroups: senderGroups, Msg: msg}, nil
+}
+
+// loadRules returns the recipient's filing rules; the rules table arrives with Task 4.
+func loadRules(_ context.Context, _ queryer, _ int64) ([]model.Rule, error) { return nil, nil }
+
+func groupNamesOf(ctx context.Context, q queryer, userID int64) ([]string, error) {
+	rows, err := q.QueryContext(ctx,
+		`SELECT g.name FROM groups g JOIN group_members gm ON gm.group_id=g.id WHERE gm.user_id=? ORDER BY g.name`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, rows.Err()
 }
