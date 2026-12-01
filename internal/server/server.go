@@ -261,7 +261,10 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+// writeError writes an API error. Domain errors wrap sentinels named like the code ("not_found: group x"),
+// so the code is stripped from the message: clients print "<code>: <message>".
 func writeError(w http.ResponseWriter, status int, code, msg string) {
+	msg = strings.Replace(msg, code+": ", "", 1)
 	writeJSON(w, status, api.ErrorBody{Error: api.ErrorDetail{Code: code, Message: msg}})
 }
 

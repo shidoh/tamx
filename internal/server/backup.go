@@ -22,6 +22,8 @@ const (
 	backupBlobLimit   = 1 << 50
 	snapshotTimeFmt   = "20060102T150405Z"
 	snapshotTmpSuffix = ".tmp"
+	// snapshotPerm keeps the snapshot from other users, as the database itself.
+	snapshotPerm      = 0o640
 	backupBusyTimeout = "busy_timeout(10000)"
 )
 
@@ -88,6 +90,9 @@ func snapshotDB(ctx context.Context, src, dst string) (err error) {
 	}()
 	if _, err := conn.ExecContext(ctx, `VACUUM INTO ?`, tmp); err != nil {
 		return fmt.Errorf("backup: vacuum into: %w", err)
+	}
+	if err := os.Chmod(tmp, snapshotPerm); err != nil {
+		return fmt.Errorf("backup: chmod snapshot: %w", err)
 	}
 	if err := syncFile(tmp); err != nil {
 		return fmt.Errorf("backup: %w", err)

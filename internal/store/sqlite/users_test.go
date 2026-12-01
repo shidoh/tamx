@@ -79,12 +79,16 @@ func TestMembersAndDirectory(t *testing.T) {
 	users, groups, err := db.Directory(ctx)
 	require.NoError(t, err)
 	require.Equal(t, []string{"anna", "ivan"}, users)
-	require.Equal(t, map[string][]string{"backend": {"ivan"}, "empty": {}}, groups)
+	require.Equal(t, []store.Group{
+		{Name: "backend", Managers: []string{}, Members: []string{"ivan"}},
+		{Name: "empty", Managers: []string{}, Members: []string{}},
+	}, groups)
 
 	require.NoError(t, db.RemoveMember(ctx, 0, "backend", "ivan"))
 	_, groups, err = db.Directory(ctx)
 	require.NoError(t, err)
-	require.Empty(t, groups["backend"])
+	require.Equal(t, "backend", groups[0].Name)
+	require.Empty(t, groups[0].Members)
 	require.ErrorIs(t, db.RemoveMember(ctx, 0, "backend", "ivan"), store.ErrNotFound)
 }
 

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -88,5 +89,11 @@ func newAdminAuditCmd(deps Deps) *cobra.Command {
 		return formatAudit(entries), nil
 	})
 	cmd.Flags().IntVar(&limit, "limit", 0, "number of entries (server default 50, at most 500)")
+	cmd.PreRunE = func(cmd *cobra.Command, _ []string) error {
+		if cmd.Flags().Changed("limit") && limit <= 0 {
+			return errors.New("limit must be positive")
+		}
+		return nil
+	}
 	return cmd
 }

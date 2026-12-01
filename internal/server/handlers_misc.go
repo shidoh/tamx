@@ -22,18 +22,13 @@ func (s *server) handleMe(w http.ResponseWriter, _ *http.Request, u store.User) 
 }
 
 func (s *server) handleDirectory(w http.ResponseWriter, r *http.Request, _ store.User) {
-	users, _, err := s.st.Directory(r.Context())
+	users, gs, err := s.st.Directory(r.Context())
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	if users == nil {
 		users = []string{}
-	}
-	gs, err := s.st.Groups(r.Context())
-	if err != nil {
-		s.fail(w, err)
-		return
 	}
 	groups := make(map[string][]string, len(gs))
 	info := make(map[string]api.GroupMeta, len(gs))

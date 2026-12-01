@@ -166,7 +166,7 @@ func (s *server) listQuery(r *http.Request) (store.ListQuery, error) {
 		if err != nil {
 			return q, err
 		}
-		q.From = addr.Name // a letter's sender is a person; his endpoint is not recorded
+		q.From = addr.Name // filter by person: letters from any of his endpoints match
 	}
 	if q.Limit, err = intParam(v.Get("limit")); err != nil {
 		return q, fmt.Errorf("%w: invalid limit: %v", errBadParam, err)

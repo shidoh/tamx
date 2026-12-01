@@ -52,7 +52,8 @@ type Store interface {
 	Group(ctx context.Context, name string) (Group, error)
 	Groups(ctx context.Context) ([]Group, error)
 	Audit(ctx context.Context, limit int) ([]AuditEntry, error)
-	Directory(ctx context.Context) (users []string, groups map[string][]string, err error)
+	// Directory lists enabled user names and every group (as Groups does) in one call.
+	Directory(ctx context.Context) (users []string, groups []Group, err error)
 	CreateMessage(ctx context.Context, m NewMessage, route Router) (model.Message, error)
 	ListMessages(ctx context.Context, userID int64, q ListQuery) ([]Header, error)
 	GetMessage(ctx context.Context, userID, id int64) (model.Message, error)

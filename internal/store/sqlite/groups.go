@@ -195,8 +195,8 @@ func (d *DB) linkNames(ctx context.Context, l link, only string) ([][2]string, e
 	return out, rows.Err()
 }
 
-// Directory lists enabled user names and each group's enabled member names, sorted.
-func (d *DB) Directory(ctx context.Context) ([]string, map[string][]string, error) {
+// Directory lists enabled user names and all groups with their managers and enabled members, sorted.
+func (d *DB) Directory(ctx context.Context) ([]string, []store.Group, error) {
 	users, err := d.names(ctx, `SELECT name FROM users WHERE disabled=0 ORDER BY name`)
 	if err != nil {
 		return nil, nil, err
@@ -205,9 +205,5 @@ func (d *DB) Directory(ctx context.Context) ([]string, map[string][]string, erro
 	if err != nil {
 		return nil, nil, err
 	}
-	groups := make(map[string][]string, len(gs))
-	for _, g := range gs {
-		groups[g.Name] = g.Members
-	}
-	return users, groups, nil
+	return users, gs, nil
 }

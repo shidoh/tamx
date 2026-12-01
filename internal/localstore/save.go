@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -163,16 +164,33 @@ func attachmentNames(atts []api.AttachmentRef) []string {
 		if strings.EqualFold(name, letterFileName) {
 			name = reservedRename
 		}
+		if isInstructionFile(name) {
+			name += instructionSuffix
+		}
 		out[i] = uniqueName(name, used)
 	}
 	return out
 }
 
+// instructionSuffix is appended to attachments named like files that agent harnesses load as instructions.
+const instructionSuffix = ".attachment"
+
+// instructionFiles are lower-case names harnesses read as instructions when found in a directory.
+var instructionFiles = map[string]bool{
+	"claude.md": true, "agents.md": true, "gemini.md": true,
+	".cursorrules": true, ".windsurfrules": true, "copilot-instructions.md": true,
+}
+
+func isInstructionFile(name string) bool { return instructionFiles[strings.ToLower(name)] }
+
+// windowsDevice matches names Windows reserves for devices, with any extension.
+var windowsDevice = regexp.MustCompile(`(?i)^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$`)
+
 // safeBase returns the last path element (treating both / and \ as separators),
-// or "" if it is not acceptable as a file name.
+// or "" if it is not acceptable as a file name on any supported system.
 func safeBase(name string) string {
 	base := path.Base(strings.ReplaceAll(name, `\`, "/"))
-	if base == "." || base == ".." || base == "/" || strings.ContainsAny(base, "\x00:") {
+	if base == "." || base == ".." || base == "/" || strings.ContainsAny(base, "\x00:<>\"|?*") || windowsDevice.MatchString(base) {
 		return ""
 	}
 	for _, r := range base {

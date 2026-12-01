@@ -89,9 +89,11 @@ func TestBackupConsistentWhileServing(t *testing.T) {
 
 	out := filepath.Join(t.TempDir(), "backup")
 	now := time.Now()
+	ackedBefore := sent.Load() // acknowledged, so committed, before the snapshot started
 	res, err := backupAt(ctx, e.cfg, out, now)
 	stop.Store(true)
 	wg.Wait()
+	ackedTotal := sent.Load() // every letter the writer got committed, during the backup or after it
 	require.NoError(t, err)
 	require.Nil(t, werr.Load())
 	require.Equal(t, out, filepath.Dir(res.DBFile))
@@ -113,7 +115,13 @@ func TestBackupConsistentWhileServing(t *testing.T) {
 	for i := 0; i < before; i++ {
 		require.True(t, subjects[fmt.Sprintf("before-%d", i)], "letter before-%d missing in snapshot", i)
 	}
-	require.Greater(t, len(hdrs), before, "snapshot should include letters written during the backup")
+	require.GreaterOrEqual(t, int64(len(hdrs)), before+ackedBefore,
+		"snapshot must include every letter acknowledged before the backup started")
+	require.LessOrEqual(t, int64(len(hdrs)), before+ackedTotal,
+		"snapshot cannot hold more letters than the writer ever committed")
+	info, err := os.Stat(res.DBFile)
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0o640), info.Mode().Perm())
 
 	for _, r := range refs {
 		data, err := os.ReadFile(filepath.Join(out, "blobs", r.SHA256[:2], r.SHA256))
