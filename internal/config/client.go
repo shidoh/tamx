@@ -84,6 +84,20 @@ func (c *Client) Account(name string) (Account, error) {
 	return Account{}, fmt.Errorf("no account %q (configured: %s)", name, strings.Join(names, ", "))
 }
 
+// TeamOwner returns the name of an account other than except that uses team, or "" if none does.
+// Letter numbers carry only the team, so two accounts of one team cannot be told apart.
+func (c *Client) TeamOwner(team, except string) string {
+	if team == "" {
+		return ""
+	}
+	for _, a := range c.Accounts {
+		if a.Name != except && a.Team == team {
+			return a.Name
+		}
+	}
+	return ""
+}
+
 // file is the on-disk layout, including the legacy top-level server_url and token.
 type file struct {
 	Client
@@ -138,6 +152,7 @@ func Read(path string) (Client, error) {
 
 func (c *Client) validate() error {
 	seen := make(map[string]bool, len(c.Accounts))
+	teamOf := make(map[string]string, len(c.Accounts))
 	for _, a := range c.Accounts {
 		if err := ValidateAccountName(a.Name); err != nil {
 			return err
@@ -146,6 +161,10 @@ func (c *Client) validate() error {
 			if err := model.ValidateName(a.Team); err != nil {
 				return fmt.Errorf("account %q team: %w", a.Name, err)
 			}
+			if other, ok := teamOf[a.Team]; ok {
+				return fmt.Errorf("accounts %s and %s both use team %s; tamx can't tell their letters apart", other, a.Name, a.Team)
+			}
+			teamOf[a.Team] = a.Name
 		}
 		if seen[a.Name] {
 			return fmt.Errorf("duplicate account %q", a.Name)
@@ -211,8 +230,11 @@ func shortHost(host string) string {
 
 // Save writes c to path atomically: it creates the parent directory (0700),
 // writes a temp file (0600) in the same directory, and renames it over path.
-// Paths are stored as given, without ~ expansion.
+// Paths are stored as given, without ~ expansion. An invalid config is not saved.
 func Save(path string, c Client) error {
+	if err := c.validate(); err != nil {
+		return fmt.Errorf("refusing to save config: %w", err)
+	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, configDirPerm); err != nil {
 		return fmt.Errorf("create config dir: %w", err)

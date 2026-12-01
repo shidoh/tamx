@@ -32,6 +32,10 @@ func (s *Set) List(ctx context.Context, opts client.ListOptions) ([]Header, []Fa
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			if err := s.refusal(e.Account.Name); err != nil {
+				errs[i] = err
+				return
+			}
 			list, err := e.Client.List(ctx, opts)
 			if err != nil {
 				errs[i] = err
@@ -68,6 +72,10 @@ func (s *Set) Directories(ctx context.Context) ([]Directory, []Failure) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			if err := s.refusal(e.Account.Name); err != nil {
+				errs[i] = err
+				return
+			}
 			d, err := e.Client.Directory(ctx)
 			if err != nil {
 				errs[i] = err

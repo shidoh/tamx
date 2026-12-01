@@ -160,19 +160,27 @@ func FormatUnavailable(failed []accounts.Failure) string {
 }
 
 // FormatInbox renders letters merged from several accounts, then the accounts that did not answer.
+// Error texts come from other servers too, so with any failure the warning line comes first.
 func FormatInbox(hs []accounts.Header, failed []accounts.Failure) string {
 	out := FormatHeaders(hs)
-	if len(failed) > 0 {
-		out += "\n" + FormatUnavailable(failed)
+	if len(failed) == 0 {
+		return out
 	}
-	return out
+	if len(hs) == 0 {
+		out = inboxWarning + "\n" + out
+	}
+	return out + "\n" + FormatUnavailable(failed)
 }
 
 // FormatDirectories renders one section per account, then the accounts that did not answer.
 func FormatDirectories(dirs []accounts.Directory, failed []accounts.Failure) string {
 	sections := make([]string, 0, len(dirs)+1)
 	for _, d := range dirs {
-		sections = append(sections, fmt.Sprintf("Account %s (%s):\n%s", d.Account, d.Team, FormatDirectory(d.Directory)))
+		team := d.Team
+		if team == "" {
+			team = "team unknown"
+		}
+		sections = append(sections, fmt.Sprintf("Account %s (%s):\n%s", d.Account, team, FormatDirectory(d.Directory)))
 	}
 	if len(failed) > 0 {
 		sections = append(sections, FormatUnavailable(failed))

@@ -1,15 +1,23 @@
 package cli
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/shidoh/tamx/internal/client"
 	"github.com/shidoh/tamx/internal/config"
+	"github.com/shidoh/tamx/internal/model"
 )
 
-const defaultAccountName = "default"
+const (
+	defaultAccountName = "default"
+	// teamLookupTimeout bounds asking the other servers for their teams during login.
+	teamLookupTimeout = 5 * time.Second
+)
 
 type loginOpts struct {
 	server, token, inboxDir, account string
@@ -33,6 +41,9 @@ func newLoginCmd(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if err := model.ValidateName(me.Team); err != nil {
+				return fmt.Errorf("server team: %w", err)
+			}
 			path, err := deps.configPath()
 			if err != nil {
 				return err
@@ -40,6 +51,10 @@ func newLoginCmd(deps Deps) *cobra.Command {
 			cfg, err := config.Read(path)
 			if err != nil && !errors.Is(err, config.ErrNotConfigured) {
 				return err
+			}
+			cfg = fillMissingTeams(cmd, deps, cfg, o.account)
+			if other := cfg.TeamOwner(me.Team, o.account); other != "" {
+				return fmt.Errorf("account %s already uses team %s", other, me.Team)
 			}
 			cfg = withAccount(cfg, o, config.Account{Name: o.account, ServerURL: o.server, Token: o.token, Team: me.Team})
 			if err := config.Save(path, cfg); err != nil {
@@ -87,6 +102,28 @@ func withAccount(cfg config.Client, o loginOpts, acc config.Account) config.Clie
 	}
 	if o.allow != nil {
 		out.AllowedDirs = o.allow
+	}
+	return out
+}
+
+// fillMissingTeams returns cfg with the teams of accounts saved without one (an old single-account
+// file) asked from their servers, so that login can check teams and save them. It is best effort:
+// an account whose server does not answer, or whose team another account already uses, keeps an
+// empty team. The account being logged in is skipped.
+func fillMissingTeams(cmd *cobra.Command, deps Deps, cfg config.Client, skip string) config.Client {
+	out := cfg
+	out.Accounts = append([]config.Account(nil), cfg.Accounts...)
+	for i, a := range out.Accounts {
+		if a.Team != "" || a.Name == skip {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(cmd.Context(), teamLookupTimeout)
+		me, err := client.New(a.ServerURL, a.Token, deps.HTTP).Me(ctx)
+		cancel()
+		if err != nil || model.ValidateName(me.Team) != nil || out.TeamOwner(me.Team, a.Name) != "" {
+			continue
+		}
+		out.Accounts[i].Team = me.Team
 	}
 	return out
 }

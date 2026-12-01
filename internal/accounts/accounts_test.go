@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/shidoh/tamx/internal/accounts"
+	"github.com/shidoh/tamx/internal/client"
 	"github.com/shidoh/tamx/internal/config"
 )
 
@@ -103,4 +104,53 @@ func TestFillTeamsRejectsBadTeam(t *testing.T) {
 	errs := s.FillTeams(context.Background())
 	require.ErrorContains(t, errs["default"], "bad_name")
 	require.Empty(t, s.All()[0].Account.Team, "a team unsafe as a directory name is not taken")
+}
+
+func meServer(t *testing.T, team string) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/messages" {
+			_, _ = w.Write([]byte(`{"messages":[]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"name":"me","team":"` + team + `"}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+func TestFillTeamsRefusesDuplicateTeam(t *testing.T) {
+	s := set(t,
+		config.Account{Name: "work", ServerURL: meServer(t, "corp"), Team: "corp"},
+		config.Account{Name: "old", ServerURL: meServer(t, "corp")},
+	)
+	errs := s.FillTeams(context.Background())
+	require.EqualError(t, errs["old"], "account work already uses team corp")
+	require.Empty(t, s.All()[1].Account.Team)
+
+	_, _, err := s.ForName("old")
+	require.EqualError(t, err, "account work already uses team corp", "the account is refused for this run")
+	_, acc, _, err := s.ForRef("corp#1", "")
+	require.NoError(t, err)
+	require.Equal(t, "work", acc.Name)
+	_, failed := s.List(context.Background(), client.ListOptions{})
+	require.Len(t, failed, 1)
+	require.Equal(t, "old", failed[0].Account)
+}
+
+func TestFillTeamsRefusesTwoLearnedSameTeam(t *testing.T) {
+	s := set(t,
+		config.Account{Name: "one", ServerURL: meServer(t, "corp")},
+		config.Account{Name: "two", ServerURL: meServer(t, "corp")},
+	)
+	errs := s.FillTeams(context.Background())
+	require.Len(t, errs, 2, "neither is guessed to be the right one")
+	require.ErrorContains(t, errs["one"], "already uses team corp")
+	require.ErrorContains(t, errs["two"], "already uses team corp")
+}
+
+func TestForRecipientsEmptyTeam(t *testing.T) {
+	s := set(t, config.Account{Name: "work", ServerURL: "http://w", Team: "corp"})
+	_, _, err := s.ForRecipients([]string{"ivan@"}, "")
+	require.EqualError(t, err, `address "ivan@" has an empty team`)
 }

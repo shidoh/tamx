@@ -29,6 +29,7 @@ type Set struct {
 
 	mu      sync.Mutex
 	entries []Entry
+	refused map[string]error // accounts refused for this run, by name
 }
 
 // New builds a client for every account of cfg; every client names endpoint on its requests
@@ -48,7 +49,7 @@ func New(cfg config.Client, hc *http.Client, endpoint string) (*Set, error) {
 		}
 		entries[i] = Entry{Account: a, Client: c}
 	}
-	return &Set{cfg: cfg, entries: entries}, nil
+	return &Set{cfg: cfg, entries: entries, refused: map[string]error{}}, nil
 }
 
 // All returns every account in config order.
@@ -67,8 +68,18 @@ func (s *Set) ForName(name string) (*client.Client, config.Account, error) {
 	if err != nil {
 		return nil, config.Account{}, err
 	}
+	if err := s.refusal(acc.Name); err != nil {
+		return nil, config.Account{}, err
+	}
 	e, _ := s.find(func(e Entry) bool { return e.Account.Name == acc.Name })
 	return e.Client, e.Account, nil
+}
+
+// refusal is the reason the account is refused for this run, nil if it is usable.
+func (s *Set) refusal(name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.refused[name]
 }
 
 // ForRecipients picks the account a letter to `to` goes through. With explicit set, that account
@@ -76,7 +87,10 @@ func (s *Set) ForName(name string) (*client.Client, config.Account, error) {
 // addresses decides; addresses without "@team" go through the same account, and with no team
 // named at all the default account is used. Addresses of different teams are an error.
 func (s *Set) ForRecipients(to []string, explicit string) (*client.Client, config.Account, error) {
-	teams := recipientTeams(to)
+	teams, err := recipientTeams(to)
+	if err != nil {
+		return nil, config.Account{}, err
+	}
 	if explicit != "" {
 		c, acc, err := s.ForName(explicit)
 		if err != nil {
@@ -122,6 +136,9 @@ func (s *Set) ForRef(ref, explicit string) (*client.Client, config.Account, int6
 		}
 		only = &Entry{Account: acc, Client: c}
 	} else if all := s.All(); len(all) == 1 {
+		if err := s.refusal(all[0].Account.Name); err != nil {
+			return nil, config.Account{}, 0, err
+		}
 		only = &all[0]
 	}
 	onlyTeam := ""
@@ -159,9 +176,10 @@ func (s *Set) FillTeams(ctx context.Context) map[string]error { return s.me(ctx,
 
 func (s *Set) me(ctx context.Context, onlyMissing bool) map[string]error {
 	var (
-		wg   sync.WaitGroup
-		mu   sync.Mutex
-		errs = map[string]error{}
+		wg      sync.WaitGroup
+		mu      sync.Mutex
+		errs    = map[string]error{}
+		learned = map[int]string{} // entry index -> team
 	)
 	for i, e := range s.All() {
 		if onlyMissing && e.Account.Team != "" {
@@ -174,19 +192,54 @@ func (s *Set) me(ctx context.Context, onlyMissing bool) map[string]error {
 			if err == nil {
 				err = model.ValidateName(me.Team)
 			}
+			mu.Lock()
+			defer mu.Unlock()
 			if err != nil {
-				mu.Lock()
 				errs[e.Account.Name] = err
-				mu.Unlock()
 				return
 			}
-			s.mu.Lock()
-			s.entries[i].Account.Team = me.Team
-			s.mu.Unlock()
+			learned[i] = me.Team
 		}()
 	}
 	wg.Wait()
+	s.takeTeams(learned, errs)
 	return errs
+}
+
+// takeTeams stores the learned teams. Letter numbers carry only the team, so an account whose
+// learned team another account already uses is refused for this run instead of guessing which
+// of them a letter belongs to; its error goes into errs.
+func (s *Set) takeTeams(learned map[int]string, errs map[string]error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	users := map[string][]string{} // team -> account names, in config order
+	for i, e := range s.entries {
+		team, ok := learned[i]
+		if !ok {
+			team = e.Account.Team
+		}
+		if team != "" {
+			users[team] = append(users[team], e.Account.Name)
+		}
+	}
+	for i, team := range learned {
+		name := s.entries[i].Account.Name
+		if other := otherThan(users[team], name); other != "" {
+			err := fmt.Errorf("account %s already uses team %s", other, team)
+			s.refused[name], errs[name] = err, err
+			continue
+		}
+		s.entries[i].Account.Team = team
+	}
+}
+
+func otherThan(names []string, name string) string {
+	for _, n := range names {
+		if n != name {
+			return n
+		}
+	}
+	return ""
 }
 
 // Joined returns the errors of FillTeams or Announce as one error, nil if there are none.
@@ -213,7 +266,7 @@ func (s *Set) find(match func(Entry) bool) (Entry, bool) {
 }
 
 // recipientTeams returns the distinct teams named after "@" in the addresses, sorted.
-func recipientTeams(to []string) []string {
+func recipientTeams(to []string) ([]string, error) {
 	seen := map[string]bool{}
 	var teams []string
 	for _, a := range to {
@@ -222,13 +275,16 @@ func recipientTeams(to []string) []string {
 			continue
 		}
 		t := a[i+1:]
+		if t == "" {
+			return nil, fmt.Errorf("address %q has an empty team", a)
+		}
 		if !seen[t] {
 			seen[t] = true
 			teams = append(teams, t)
 		}
 	}
 	sort.Strings(teams)
-	return teams
+	return teams, nil
 }
 
 // Group is letters of one account, for calls that take several ids.

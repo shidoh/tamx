@@ -84,6 +84,7 @@ func TestLoadRejectsBadConfigs(t *testing.T) {
 		"duplicate":        {"[[accounts]]\nname = \"a\"\nserver_url = \"u\"\ntoken = \"t\"\n[[accounts]]\nname = \"a\"\nserver_url = \"u\"\ntoken = \"t\"\n", `duplicate account "a"`},
 		"missing default":  {"default_account = \"zz\"\n[[accounts]]\nname = \"a\"\nserver_url = \"u\"\ntoken = \"t\"\n", `default_account "zz"`},
 		"bad team":         {"[[accounts]]\nname = \"a\"\nserver_url = \"u\"\ntoken = \"t\"\nteam = \"../x\"\n", `account "a" team`},
+		"same team":        {"[[accounts]]\nname = \"a\"\nserver_url = \"u\"\ntoken = \"t\"\nteam = \"corp\"\n[[accounts]]\nname = \"b\"\nserver_url = \"u2\"\ntoken = \"t2\"\nteam = \"corp\"\n", "accounts a and b both use team corp; tamx can't tell their letters apart"},
 		"legacy and multi": {"server_url = \"u\"\ntoken = \"t\"\n[[accounts]]\nname = \"a\"\nserver_url = \"u\"\ntoken = \"t\"\n", "both"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -119,5 +120,29 @@ func TestReadKeepsFileValues(t *testing.T) {
 	}
 	if got.InboxDir != "~/in" || got.Machine != "" || len(got.Accounts) != 1 {
 		t.Fatalf("Read must not expand or default: %+v", got)
+	}
+}
+
+func TestTeamOwner(t *testing.T) {
+	c := Client{Accounts: []Account{{Name: "a", Team: "corp"}, {Name: "b"}}}
+	if got := c.TeamOwner("corp", "b"); got != "a" {
+		t.Fatalf("TeamOwner: got %q, want a", got)
+	}
+	if got := c.TeamOwner("corp", "a"); got != "" {
+		t.Fatalf("TeamOwner of its own account: got %q", got)
+	}
+	if got := c.TeamOwner("", "x"); got != "" {
+		t.Fatalf("empty team: got %q", got)
+	}
+}
+
+func TestSaveRefusesTwoAccountsOfOneTeam(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	err := Save(path, Client{Accounts: []Account{{Name: "a", Team: "corp"}, {Name: "b", Team: "corp"}}})
+	if err == nil || !strings.Contains(err.Error(), "both use team corp") {
+		t.Fatalf("Save: got %v", err)
+	}
+	if _, statErr := os.Stat(path); !os.IsNotExist(statErr) {
+		t.Fatalf("an invalid config must not be written")
 	}
 }

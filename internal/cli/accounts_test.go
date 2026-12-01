@@ -1,6 +1,8 @@
 package cli_test
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -106,4 +108,46 @@ func TestLegacyConfigStillWorks(t *testing.T) {
 	raw, err := os.ReadFile(cfgPath)
 	require.NoError(t, err)
 	require.Equal(t, body, string(raw), "the legacy file is not rewritten")
+}
+
+func TestLoginRefusesSecondAccountOfSameTeam(t *testing.T) {
+	e := newEnv(t)
+	cfgPath := filepath.Join(t.TempDir(), "config.toml")
+	_, err := run(t, cfgPath, "login", "--server", e.url, "--token", e.tokens["me"], "--account", "work")
+	require.NoError(t, err)
+	before, err := os.ReadFile(cfgPath)
+	require.NoError(t, err)
+	_, err = run(t, cfgPath, "login", "--server", e.url, "--token", e.tokens["ivan"], "--account", "other")
+	require.EqualError(t, err, "account work already uses team acme")
+	after, err := os.ReadFile(cfgPath)
+	require.NoError(t, err)
+	require.Equal(t, string(before), string(after))
+}
+
+func TestLoginOnLegacyFileFillsTeams(t *testing.T) {
+	work, home := newEnv(t), newEnvTeam(t, "fam")
+	cfgPath := filepath.Join(t.TempDir(), "config.toml")
+	legacy := "server_url = \"" + work.url + "\"\ntoken = \"" + work.tokens["me"] + "\"\n"
+	require.NoError(t, os.WriteFile(cfgPath, []byte(legacy), 0o600))
+	_, err := run(t, cfgPath, "login", "--server", home.url, "--token", home.tokens["me"], "--account", "home")
+	require.NoError(t, err)
+	got, err := config.Read(cfgPath)
+	require.NoError(t, err)
+	require.Equal(t, []config.Account{
+		{Name: "default", ServerURL: work.url, Token: work.tokens["me"], Team: "acme"},
+		{Name: "home", ServerURL: home.url, Token: home.tokens["me"], Team: "fam"},
+	}, got.Accounts)
+	require.Equal(t, "default", got.DefaultAccount)
+}
+
+func TestLoginRejectsBadTeamFromServer(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"name":"me","team":"../etc"}`))
+	}))
+	t.Cleanup(srv.Close)
+	cfgPath := filepath.Join(t.TempDir(), "config.toml")
+	_, err := run(t, cfgPath, "login", "--server", srv.URL, "--token", "x")
+	require.ErrorContains(t, err, "bad_name")
+	_, statErr := os.Stat(cfgPath)
+	require.True(t, os.IsNotExist(statErr))
 }

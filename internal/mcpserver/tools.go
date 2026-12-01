@@ -200,18 +200,23 @@ func (t *tools) attach(ctx context.Context, c *client.Client, acc config.Account
 	return refs, nil
 }
 
+// maxAttachment returns the attachment limit of the account's server, asked once per account.
+// The lock is not held over the network call, so a slow server does not block other accounts.
 func (t *tools) maxAttachment(ctx context.Context, c *client.Client, acc config.Account) (int64, error) {
 	t.mu.Lock()
-	defer t.mu.Unlock()
-	if v, ok := t.maxAttach[acc.Name]; ok {
+	v, ok := t.maxAttach[acc.Name]
+	t.mu.Unlock()
+	if ok {
 		return v, nil
 	}
-	v, err := c.Version(ctx)
+	info, err := c.Version(ctx)
 	if err != nil {
 		return 0, err
 	}
-	t.maxAttach[acc.Name] = v.MaxAttachment
-	return v.MaxAttachment, nil
+	t.mu.Lock()
+	t.maxAttach[acc.Name] = info.MaxAttachment
+	t.mu.Unlock()
+	return info.MaxAttachment, nil
 }
 
 type inboxIn struct {
