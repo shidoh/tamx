@@ -4,7 +4,8 @@
 # so exactly one pod may run. The StatefulSet is hardcoded to 1 replica.
 
 image:
-  # No public image is published yet: build the repository Dockerfile and push it to your registry.
+  # Published by the release workflow on every v* tag (ghcr.io/shidoh/tamx:<tag> and :latest).
+  # While the repository is private, pulling needs imagePullSecrets with a GitHub token (read:packages).
   repository: ghcr.io/shidoh/tamx
   # Empty: the chart's appVersion.
   tag: ""
@@ -82,6 +83,9 @@ podSecurityContext:
   runAsUser: 65532
   runAsGroup: 65532
   fsGroup: 65532
+  # Re-own the volume only when its root does not match fsGroup: a large attachment store is
+  # not walked recursively on every pod start.
+  fsGroupChangePolicy: OnRootMismatch
   seccompProfile:
     type: RuntimeDefault
 

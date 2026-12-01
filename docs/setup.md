@@ -7,10 +7,16 @@
 
 ### 1.1 Бинарник
 
-Скачайте архив для своей платформы из GitHub Releases (darwin/linux/windows × amd64/arm64) и проверьте
-сумму по `checksums.txt` (SHA-256). Либо соберите сами: `go build -o tamx ./cmd/tamx`.
+Релизы собирает workflow `.github/workflows/release.yml` (GoReleaser) на каждый тег `v*`: архивы
+`tamx_<версия>_<os>_<arch>.tar.gz` (для Windows — `.zip`) для darwin/linux/windows × amd64/arm64 и файл
+`SHA256SUMS` лежат в GitHub Releases. Пока репозиторий закрытый, скачивание требует доступа к нему
+(например, `gh release download`). Либо соберите сами: `go build -o tamx ./cmd/tamx`.
 
 ```bash
+V=0.1.0; OS=linux; ARCH=amd64     # darwin | linux | windows; amd64 | arm64
+gh release download "v$V" -R shidoh/tamx -p "tamx_${V}_${OS}_${ARCH}.tar.gz" -p SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS   # macOS: shasum -a 256 --ignore-missing -c SHA256SUMS
+tar xzf "tamx_${V}_${OS}_${ARCH}.tar.gz" tamx
 sudo install -m 0755 tamx /usr/local/bin/tamx
 tamx version
 ```
@@ -70,7 +76,10 @@ journalctl -u tamx -f
 
 ### 1.5 Docker
 
-Образ: `docker build -t tamx .` (в образе `/data` — том, порт 8443, процесс не от root). Конфиг лежит в
+Образ: `ghcr.io/shidoh/tamx:<тег>` (и `:latest`) — публикуется тем же release-workflow на каждый тег
+`v*`; пока репозиторий закрытый, нужен `docker login ghcr.io` с токеном `read:packages`. Либо соберите
+сами: `docker build -t tamx .` (в образе `/data` — том, порт 8443, процесс не от root). Ниже образ
+называется `tamx` — подставьте `ghcr.io/shidoh/tamx:<тег>`, если берёте готовый. Конфиг лежит в
 `/data/server.toml`, внутри образа `data_dir = "/data"`, `listen = "0.0.0.0:8443"`.
 
 ```bash
@@ -276,7 +285,9 @@ tamx rules delete 2
 ```
 
 Флаги `rules add`: `--folder` (обязателен), `--from`, `--to` (`me` — лично вам), `--subject-contains`,
-`--kind` (`request`/`info`), `--thread`, `--mark-read`.
+`--kind` (`request`/`info`), `--thread`, `--mark-read`. В `--from`/`--to` — имя человека или группы:
+`ivan@corp` сервер сохранит как `ivan`, точку (`+cli.laptop`) отбросит, чужая команда — ошибка
+`unknown_team`, несуществующее имя — `unknown_recipients`.
 
 ### Mute и ignore
 
@@ -391,6 +402,17 @@ tamx login --server https://tamx.home.example --token <токен> --account hom
   инструкции. Это снижает риск, но не отменяет его: читайте, что агент собирается сделать по письму.
 - Агент прикладывает файлы только из репозитория и из `allowed_dirs`; встроенные запреты и `.tamxignore`
   сильнее разрешения. Держите `allowed_dirs` короткими и не добавляйте домашний каталог целиком.
+- Эта проверка ограничивает только вложения через MCP. Агент с правом запускать команды в шелле может
+  скопировать любой доступный ему файл (например, в репозиторий) и приложить копию или вставить текст в
+  тело письма. Настоящая граница — настройки разрешений харнесса (какие команды и пути агенту
+  доступны). Не держите секреты в репозитории; если они там всё же есть, перечислите их в `.tamxignore`.
+- Вложения сохраняются под безопасными именами: имена устройств Windows (`CON`, `NUL`, `COM1`…) и имена
+  с `<>:"|?*` заменяются на `attachment-N`, а `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.cursorrules`,
+  `.windsurfrules`, `copilot-instructions.md` получают суффикс `.attachment`, чтобы харнесс не принял
+  их за инструкции.
+- Текст письма агент получает между строками `----- BEGIN LETTER BODY <nonce> -----` и
+  `----- END LETTER BODY <nonce> -----` (nonce случайный на каждое чтение); заголовки и пути файлов —
+  до тела, поэтому тело не может подделать их.
 - Токен — пароль к вашему ящику: лежит в клиентском конфиге с правами 0600, не коммитьте его. Утёк —
   попросите администратора выдать новый (`tamx admin user token`).
 - Без TLS токен передаётся открытым текстом: используйте `tls_cert`/`tls_key` или прокси с HTTPS.

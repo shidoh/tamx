@@ -9,6 +9,8 @@ spec:
   # Always 1: SQLite and attachments on a ReadWriteOnce volume serve one process only.
   # With one replica a rolling update stops the old pod before starting the new one.
   replicas: 1
+  # The regular (non-headless) Service on purpose: with a single replica no per-pod DNS names
+  # are needed, and one Service serves both clients and the StatefulSet's required serviceName.
   serviceName: {{ include "tamx.fullname" . }}
   podManagementPolicy: OrderedReady
   updateStrategy:

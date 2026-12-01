@@ -34,6 +34,10 @@ services:
     image: caddy:2.11.1-alpine
     profiles: [tls]
     restart: unless-stopped
+    # Not read_only: Caddy writes certificates to its volumes and may use /tmp.
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
     environment:
       DOMAIN: ${DOMAIN:-} # from .env; Caddy refuses to start without it
     ports:
@@ -65,7 +69,10 @@ services:
         condition: service_healthy
 
 volumes:
+  # Fixed names (no project prefix) so restore commands in docs/deploy.md can name them directly.
   tamx-data:
+    name: tamx-data
   tamx-backup:
+    name: tamx-backup
   caddy-data:
   caddy-config:
