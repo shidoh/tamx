@@ -61,3 +61,10 @@ func TestRouteToMeMatchesEndpoints(t *testing.T) {
 	require.Equal(t, "Личное", Route(personal, model.Message{To: []string{"bob+hermes.home"}}, "bob", nil).Folder)
 	require.Equal(t, model.FolderInbox, Route(personal, model.Message{To: []string{"bobby+cli.pc"}}, "bob", nil).Folder)
 }
+
+func TestRouteFromMatchesPersonAtAnyEndpoint(t *testing.T) {
+	rs := []model.Rule{{Position: 1, Cond: model.Condition{From: "sam"}, Act: model.Action{Folder: "R"}}}
+	require.Equal(t, "R", Route(rs, model.Message{From: "sam+cli.laptop"}, "me", nil).Folder)
+	require.Equal(t, "R", Route(rs, model.Message{From: "sam"}, "me", nil).Folder)
+	require.Equal(t, model.FolderInbox, Route(rs, model.Message{From: "sam2+cli.laptop"}, "me", nil).Folder)
+}

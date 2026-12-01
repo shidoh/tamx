@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -63,4 +64,19 @@ func TestBadListParamsAreBadRequest(t *testing.T) {
 	for _, q := range []string{"unread=x", "view=x", "limit=x", "before=x"} {
 		requireError(t, e.do(t, "me", http.MethodGet, "/api/v1/messages?"+q, nil), http.StatusBadRequest, "bad_request")
 	}
+}
+
+func TestSenderEndpointShownAndAnsweredTo(t *testing.T) {
+	e := newEnv(t)
+	resp := e.do(t, "me", http.MethodPost, "/api/v1/messages",
+		strings.NewReader(`{"to":["ivan"],"subject":"q","body":"b","kind":"request"}`), endpointHeader, "cli.laptop")
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	ref := decode[api.MessageRef](t, resp)
+	hs := decode[api.MessageList](t, e.do(t, "ivan", http.MethodGet, "/api/v1/messages?from=me", nil)).Messages
+	require.Len(t, hs, 1)
+	require.Equal(t, "me+cli.laptop", hs[0].From)
+
+	rep := decode[api.MessageRef](t, e.postJSON(t, "ivan", "/api/v1/messages", api.SendRequest{Subject: "re", Body: "ok", Kind: "info", InReplyTo: &ref.ID}))
+	m := decode[api.Message](t, e.do(t, "ivan", http.MethodGet, "/api/v1/messages/"+itoa(rep.ID), nil))
+	require.Equal(t, []string{"me+cli.laptop"}, m.To)
 }

@@ -72,7 +72,8 @@ var migrations = []string{
 		last_seen TEXT NOT NULL,
 		PRIMARY KEY (user_id, name)
 	);
-	ALTER TABLE deliveries ADD COLUMN target_endpoint TEXT;`,
+	ALTER TABLE deliveries ADD COLUMN target_endpoint TEXT;
+	ALTER TABLE messages ADD COLUMN sender_endpoint TEXT;`,
 }
 
 // DB is the SQLite-backed store.

@@ -48,11 +48,20 @@ func ValidateEndpoint(s string) error {
 	return nil
 }
 
-// EndpointName builds the endpoint of a harness on a machine: both parts are lowercased
-// and every character outside [a-z0-9-] becomes "-".
+// SplitLocal splits a stored address "name" or "name+endpoint" into its parts.
+func SplitLocal(s string) (name, endpoint string) {
+	name, endpoint, _ = strings.Cut(s, endpointSep)
+	return name, endpoint
+}
+
+// EndpointPart normalises one endpoint segment: lowercase, every character outside [a-z0-9-] becomes "-".
+func EndpointPart(s string) string {
+	return endpointBadRune.ReplaceAllString(strings.ToLower(s), "-")
+}
+
+// EndpointName builds the endpoint of a harness on a machine from two EndpointPart segments.
 func EndpointName(client, machine string) (string, error) {
-	norm := func(s string) string { return endpointBadRune.ReplaceAllString(strings.ToLower(s), "-") }
-	name := norm(client) + "." + norm(machine)
+	name := EndpointPart(client) + "." + EndpointPart(machine)
 	if err := ValidateEndpoint(name); err != nil {
 		return "", err
 	}

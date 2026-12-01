@@ -34,7 +34,8 @@ func Router() store.Router {
 }
 
 func matches(c model.Condition, msg model.Message, recipient string, senderGroups []string) bool {
-	if c.From != "" && c.From != msg.From && !slices.Contains(senderGroups, c.From) {
+	sender, _ := model.SplitLocal(msg.From) // From carries the sender's endpoint; rules match the person
+	if c.From != "" && c.From != sender && !slices.Contains(senderGroups, c.From) {
 		return false
 	}
 	if c.To != "" && !addressedTo(msg.To, c.To, recipient) {
@@ -59,6 +60,7 @@ func addressedTo(to []string, want, recipient string) bool {
 		return slices.Contains(to, want)
 	}
 	return slices.ContainsFunc(to, func(a string) bool {
-		return a == recipient || strings.HasPrefix(a, recipient+"+")
+		name, _ := model.SplitLocal(a)
+		return name == recipient
 	})
 }

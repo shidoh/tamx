@@ -114,23 +114,84 @@ func TestAwaitingExcludesLettersToSelf(t *testing.T) {
 	require.Equal(t, []int64{mixed.ID}, ids(inbox(t, db, u["me"], store.ListQuery{Awaiting: true})))
 }
 
-func TestReplyToLetterToSelf(t *testing.T) {
+// sendFrom sends a letter from the sender's endpoint ("" = none).
+func sendFrom(t *testing.T, db *DB, from int64, endpoint string, to ...string) model.Message {
+	t.Helper()
+	m, err := db.CreateMessage(context.Background(), store.NewMessage{
+		SenderID: from, SenderEndpoint: endpoint, To: to, Subject: "s", Body: "b", Kind: model.KindInfo}, nil)
+	require.NoError(t, err)
+	return m
+}
+
+// replyFrom replies to id from the sender's endpoint.
+func replyFrom(t *testing.T, db *DB, from int64, endpoint string, id int64, all bool) (model.Message, error) {
+	t.Helper()
+	return db.CreateMessage(context.Background(), store.NewMessage{
+		SenderID: from, SenderEndpoint: endpoint, Subject: "re", Body: "b", Kind: model.KindInfo, InReplyTo: &id, ReplyAll: all}, nil)
+}
+
+func TestSenderEndpointIsPartOfFrom(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
-	u := seedUsers(t, db, "me")
-	require.NoError(t, db.TouchEndpoint(ctx, u["me"], "hermes.home"))
-
-	// a reply to one's own letter goes to the original recipients minus oneself personally
-	orig := send(t, db, u["me"], model.KindInfo, "me+hermes.home")
-	rep, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], Subject: "re", Body: "b", Kind: model.KindInfo, InReplyTo: &orig.ID}, nil)
+	u := seedUsers(t, db, "me", "ivan")
+	m := sendFrom(t, db, u["me"], "cli.laptop", "ivan")
+	require.Equal(t, "me+cli.laptop", m.From)
+	got, err := db.GetMessage(ctx, u["ivan"], m.ID)
 	require.NoError(t, err)
-	require.Equal(t, []string{"me+hermes.home"}, rep.To)
-	require.Len(t, inbox(t, db, u["me"], store.ListQuery{Endpoint: "hermes.home"}), 2)
+	require.Equal(t, "me+cli.laptop", got.From)
+	hs := inbox(t, db, u["ivan"], store.ListQuery{From: "me"})
+	require.Len(t, hs, 1, "from= filters by the person")
+	require.Equal(t, "me+cli.laptop", hs[0].From)
+	require.Equal(t, "me", sendFrom(t, db, u["me"], "", "ivan").From)
+}
 
-	// a letter to oneself personally leaves nobody to answer
-	note := send(t, db, u["me"], model.KindInfo, "me")
-	_, err = db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], Subject: "re", Body: "b", Kind: model.KindInfo, InReplyTo: &note.ID}, nil)
-	require.ErrorIs(t, err, store.ErrNoRecipients)
+func TestReplyReturnsToSenderEndpoint(t *testing.T) {
+	ctx := context.Background()
+	db := openTest(t)
+	u := seedUsers(t, db, "me", "ivan")
+	for _, ep := range []string{"hermes.home", "cli.laptop"} {
+		require.NoError(t, db.TouchEndpoint(ctx, u["me"], ep))
+	}
+	ids := func(ep string) []int64 { return ids(inbox(t, db, u["me"], store.ListQuery{Endpoint: ep})) }
+
+	// laptop writes to Hermes; Hermes' reply comes back to the laptop only
+	orig := sendFrom(t, db, u["me"], "cli.laptop", "me+hermes.home")
+	rep, err := replyFrom(t, db, u["me"], "hermes.home", orig.ID, true)
+	require.NoError(t, err)
+	require.Equal(t, []string{"me+cli.laptop"}, rep.To)
+	require.Contains(t, ids("cli.laptop"), rep.ID)
+	require.NotContains(t, ids("hermes.home"), rep.ID)
+
+	// a letter to me personally, answered from another endpoint, goes back to the writing endpoint
+	note := sendFrom(t, db, u["me"], "cli.laptop", "me")
+	rep, err = replyFrom(t, db, u["me"], "hermes.home", note.ID, true)
+	require.NoError(t, err)
+	require.Equal(t, []string{"me+cli.laptop"}, rep.To)
+
+	// answering a note to self from the same endpoint falls back to me personally
+	rep, err = replyFrom(t, db, u["me"], "cli.laptop", note.ID, true)
+	require.NoError(t, err)
+	require.Equal(t, []string{"me"}, rep.To)
+
+	// another person's reply is targeted at my writing endpoint
+	toIvan := sendFrom(t, db, u["me"], "cli.laptop", "ivan")
+	rep, err = replyFrom(t, db, u["ivan"], "", toIvan.ID, false)
+	require.NoError(t, err)
+	require.Equal(t, []string{"me+cli.laptop"}, rep.To)
+	require.Contains(t, ids("cli.laptop"), rep.ID)
+	require.NotContains(t, ids("hermes.home"), rep.ID)
+}
+
+func TestReplyAllGivesNoCopyToReplier(t *testing.T) {
+	ctx := context.Background()
+	db := openTest(t)
+	u := seedUsers(t, db, "me", "ivan", "petr")
+	require.NoError(t, db.TouchEndpoint(ctx, u["me"], "cli.laptop"))
+	orig := sendFrom(t, db, u["ivan"], "", "me", "petr")
+	rep, err := replyFrom(t, db, u["me"], "cli.laptop", orig.ID, true)
+	require.NoError(t, err)
+	require.Equal(t, []string{"ivan", "petr"}, rep.To)
+	require.NotContains(t, ids(inbox(t, db, u["me"], store.ListQuery{})), rep.ID)
 }
 
 func TestGroupOfOnlySenderHasNoRecipients(t *testing.T) {

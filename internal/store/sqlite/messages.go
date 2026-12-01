@@ -53,11 +53,12 @@ func (d *DB) CreateMessage(ctx context.Context, m store.NewMessage, route store.
 		return model.Message{}, store.ErrNoRecipients
 	}
 
+	from := model.Address{Name: sender, Endpoint: m.SenderEndpoint}.Local()
 	msg := model.Message{
-		InReplyTo: m.InReplyTo, From: sender, To: to, Subject: m.Subject, Body: m.Body,
+		InReplyTo: m.InReplyTo, From: from, To: to, Subject: m.Subject, Body: m.Body,
 		Kind: m.Kind, Client: m.Client, Attachments: m.Attachments, CreatedAt: time.Now().UTC(),
 	}
-	if err := insertMessage(ctx, tx, &msg, m.SenderID, threadID); err != nil {
+	if err := insertMessage(ctx, tx, &msg, m.SenderID, m.SenderEndpoint, threadID); err != nil {
 		return model.Message{}, err
 	}
 	var senderGroups []string
@@ -83,47 +84,22 @@ func (d *DB) CreateMessage(ctx context.Context, m store.NewMessage, route store.
 		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO deliveries(message_id, user_id, folder, is_read, target_endpoint) VALUES (?,?,?,?,?)`,
-			msg.ID, uid, folder, act.MarkRead, sql.NullString{String: dl.target, Valid: dl.target != ""}); err != nil {
+			msg.ID, uid, folder, act.MarkRead, nullString(dl.target)); err != nil {
 			return model.Message{}, err
 		}
 	}
 	return msg, tx.Commit()
 }
 
-// replyContext returns the thread (0 for a new root) and the recipient names of the message.
-func replyContext(ctx context.Context, tx *sql.Tx, m store.NewMessage, sender string) (int64, []string, error) {
-	if m.InReplyTo == nil {
-		return 0, m.To, nil
-	}
-	orig, err := loadMessage(ctx, tx, m.SenderID, *m.InReplyTo)
-	if err != nil {
-		return 0, nil, err
-	}
-	candidates := []string{orig.From}
-	if m.ReplyAll || orig.From == sender {
-		// Replying to one's own message has no one else to answer, so it goes to the original recipients.
-		candidates = append(candidates, orig.To...)
-	}
-	seen := map[string]bool{sender: true}
-	var to []string
-	for _, n := range candidates {
-		if !seen[n] {
-			seen[n] = true
-			to = append(to, n)
-		}
-	}
-	return orig.ThreadID, to, nil
-}
-
-func insertMessage(ctx context.Context, tx *sql.Tx, msg *model.Message, senderID, threadID int64) error {
+func insertMessage(ctx context.Context, tx *sql.Tx, msg *model.Message, senderID int64, senderEndpoint string, threadID int64) error {
 	rj, err := json.Marshal(msg.To)
 	if err != nil {
 		return err
 	}
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO messages(thread_id, in_reply_to, sender_id, subject, body, kind, client, recipients_json, created_at)
-		 VALUES (?,?,?,?,?,?,?,?,?)`,
-		threadID, msg.InReplyTo, senderID, msg.Subject, msg.Body, string(msg.Kind), msg.Client, string(rj),
+		`INSERT INTO messages(thread_id, in_reply_to, sender_id, sender_endpoint, subject, body, kind, client, recipients_json, created_at)
+		 VALUES (?,?,?,?,?,?,?,?,?,?)`,
+		threadID, msg.InReplyTo, senderID, nullString(senderEndpoint), msg.Subject, msg.Body, string(msg.Kind), msg.Client, string(rj),
 		msg.CreatedAt.Format(timeLayout))
 	if err != nil {
 		return err
@@ -158,7 +134,7 @@ func loadMessage(ctx context.Context, q queryer, userID, id int64) (model.Messag
 		created   string
 	)
 	err := q.QueryRowContext(ctx,
-		`SELECT m.id, m.thread_id, m.in_reply_to, u.name, m.subject, m.body, m.kind, m.client, m.recipients_json, m.created_at
+		`SELECT m.id, m.thread_id, m.in_reply_to, `+fromExpr("u")+`, m.subject, m.body, m.kind, m.client, m.recipients_json, m.created_at
 		 FROM messages m JOIN users u ON u.id = m.sender_id
 		 WHERE m.id=? AND (m.sender_id=? OR EXISTS (SELECT 1 FROM deliveries d WHERE d.message_id=m.id AND d.user_id=?))`,
 		id, userID, userID).Scan(&msg.ID, &msg.ThreadID, &inReplyTo, &msg.From, &msg.Subject, &msg.Body,
@@ -218,7 +194,7 @@ func (d *DB) ListMessages(ctx context.Context, userID int64, q store.ListQuery) 
 		folder = model.FolderInbox
 	}
 
-	const cols = `SELECT m.id, m.thread_id, su.name, m.subject, m.kind, %s, %s,
+	cols := `SELECT m.id, m.thread_id, ` + fromExpr("su") + `, m.subject, m.kind, %s, %s,
 		(SELECT COUNT(*) FROM attachments a WHERE a.message_id=m.id), m.created_at
 		FROM messages m JOIN users su ON su.id=m.sender_id `
 	var (
@@ -377,3 +353,12 @@ func (d *DB) HasAttachmentAccess(ctx context.Context, userID int64, sha string) 
 		sha, userID, userID).Scan(&ok)
 	return ok, err
 }
+
+// fromExpr is the SQL of a message's From: the sender's name, plus "+endpoint" when he wrote from one.
+// users is the alias of the sender's users row; messages are always aliased m.
+func fromExpr(users string) string {
+	return users + `.name || COALESCE('` + endpointSep + `' || m.sender_endpoint, '')`
+}
+
+// nullString stores "" as NULL.
+func nullString(s string) sql.NullString { return sql.NullString{String: s, Valid: s != ""} }

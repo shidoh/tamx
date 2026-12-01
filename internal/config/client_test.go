@@ -331,7 +331,10 @@ func TestLoadDefaultsMachineToShortHostname(t *testing.T) {
 }
 
 func TestDefaultMachine(t *testing.T) {
-	for host, want := range map[string]string{"MacBook-Pro.local": "macbook-pro", "srv": "srv", "": ""} {
+	for host, want := range map[string]string{
+		"MacBook-Pro.local": "macbook-pro", "srv": "srv", "": "", "my_box": "my-box",
+		"runner-" + strings.Repeat("x", 40) + ".cluster.local": "runner-" + strings.Repeat("x", 25),
+	} {
 		if got := shortHost(host); got != want {
 			t.Fatalf("shortHost(%q) = %q, want %q", host, got, want)
 		}

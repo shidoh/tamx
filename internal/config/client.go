@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/shidoh/tamx/internal/model"
 )
 
 const (
@@ -88,9 +90,16 @@ func Load(path string) (Client, error) {
 	return c, nil
 }
 
-// shortHost returns the host name up to its first dot, lowercased.
+// maxMachineLen is the longest machine segment an endpoint allows.
+const maxMachineLen = 32
+
+// shortHost returns the host name up to its first dot as an endpoint segment, capped at maxMachineLen.
 func shortHost(host string) string {
-	short, _, _ := strings.Cut(strings.ToLower(host), ".")
+	short, _, _ := strings.Cut(host, ".")
+	short = model.EndpointPart(short)
+	if len(short) > maxMachineLen {
+		short = short[:maxMachineLen]
+	}
 	return short
 }
 

@@ -62,23 +62,6 @@ func TestNameSharedBetweenUsersAndGroups(t *testing.T) {
 	require.ErrorIs(t, err, store.ErrConflict)
 }
 
-func TestResolveRecipients(t *testing.T) {
-	ctx := context.Background()
-	db := openTest(t)
-	for _, n := range []string{"ivan", "petr", "anna"} {
-		_, err := db.CreateUser(ctx, n, false)
-		require.NoError(t, err)
-	}
-	require.NoError(t, db.CreateGroup(ctx, "backend"))
-	require.NoError(t, db.AddMember(ctx, "backend", "ivan"))
-	require.NoError(t, db.AddMember(ctx, "backend", "petr"))
-
-	ids, unknown, err := db.ResolveRecipients(ctx, []string{"ivan", "backend", "ghost", "petr"})
-	require.NoError(t, err)
-	require.Len(t, ids, 2)
-	require.Equal(t, []string{"ghost"}, unknown)
-}
-
 func TestMembersAndDirectory(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)

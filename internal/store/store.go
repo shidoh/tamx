@@ -35,7 +35,6 @@ type Store interface {
 	AddMember(ctx context.Context, group, user string) error
 	RemoveMember(ctx context.Context, group, user string) error
 	Directory(ctx context.Context) (users []string, groups map[string][]string, err error)
-	ResolveRecipients(ctx context.Context, names []string) (userIDs []int64, unknown []string, err error)
 	CreateMessage(ctx context.Context, m NewMessage, route Router) (model.Message, error)
 	ListMessages(ctx context.Context, userID int64, q ListQuery) ([]Header, error)
 	GetMessage(ctx context.Context, userID, id int64) (model.Message, error)

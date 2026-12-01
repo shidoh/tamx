@@ -95,7 +95,7 @@ func (s *server) handleSend(w http.ResponseWriter, r *http.Request, u store.User
 		client = unknownClient
 	}
 	msg, err := s.st.CreateMessage(r.Context(), store.NewMessage{
-		SenderID: u.ID, To: to, Subject: in.Subject, Body: in.Body, Kind: kind, Client: client,
+		SenderID: u.ID, SenderEndpoint: endpointOf(r), To: to, Subject: in.Subject, Body: in.Body, Kind: kind, Client: client,
 		Attachments: atts, InReplyTo: in.InReplyTo, ReplyAll: in.ReplyAll,
 	}, rules.Router())
 	if err != nil {

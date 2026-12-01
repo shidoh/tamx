@@ -288,4 +288,10 @@ func TestEndpointsAndLettersToSelf(t *testing.T) {
 	require.Contains(t, m2.call("inbox", map[string]any{}), "Note to m2")
 	require.Equal(t, "No messages.", m1.call("inbox", map[string]any{}))
 	require.Contains(t, m1.call("inbox", map[string]any{"all": true}), "Note to m2")
+
+	// m2 answers: the reply comes back to m1 only
+	note := firstID(t, m2.call("inbox", map[string]any{}))
+	m2.call("reply", map[string]any{"id": note, "body": "done"})
+	require.Contains(t, m1.call("inbox", map[string]any{}), "Re: Note to m2")
+	require.NotContains(t, m2.call("inbox", map[string]any{}), "Re: Note to m2")
 }

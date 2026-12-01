@@ -33,16 +33,18 @@ func (e *UnknownRecipientsError) Error() string {
 }
 
 // NewMessage is a letter to be sent. With InReplyTo set, To is derived from the original.
+// SenderEndpoint is the endpoint the sender wrote from ("" = none); replies return to it.
 type NewMessage struct {
-	SenderID    int64
-	To          []string
-	Subject     string
-	Body        string
-	Kind        model.Kind
-	Client      string
-	Attachments []model.Attachment
-	InReplyTo   *int64
-	ReplyAll    bool
+	SenderID       int64
+	SenderEndpoint string
+	To             []string
+	Subject        string
+	Body           string
+	Kind           model.Kind
+	Client         string
+	Attachments    []model.Attachment
+	InReplyTo      *int64
+	ReplyAll       bool
 }
 
 // ListQuery filters ListMessages. An empty Folder means Inbox; Awaiting ignores Folder.

@@ -215,56 +215,10 @@ func (d *DB) names(ctx context.Context, query string) ([]string, error) {
 	return out, rows.Err()
 }
 
-// ResolveRecipients expands users and groups into distinct user IDs (in first-seen order)
-// and returns the names that match neither.
-func (d *DB) ResolveRecipients(ctx context.Context, names []string) ([]int64, []string, error) {
-	return resolveRecipients(ctx, d.sql, names)
-}
-
 // queryer is satisfied by *sql.DB and *sql.Tx, so resolution can run inside a transaction.
 type queryer interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
-
-func resolveRecipients(ctx context.Context, q queryer, names []string) ([]int64, []string, error) {
-	var ids []int64
-	var unknown []string
-	seen := map[int64]bool{}
-	add := func(id int64) {
-		if !seen[id] {
-			seen[id] = true
-			ids = append(ids, id)
-		}
-	}
-	for _, name := range names {
-		var uid int64
-		err := q.QueryRowContext(ctx, `SELECT id FROM users WHERE name=?`, name).Scan(&uid)
-		if err == nil {
-			add(uid)
-			continue
-		}
-		if !errors.Is(err, sql.ErrNoRows) {
-			return nil, nil, err
-		}
-		var gid int64
-		err = q.QueryRowContext(ctx, `SELECT id FROM groups WHERE name=?`, name).Scan(&gid)
-		if errors.Is(err, sql.ErrNoRows) {
-			unknown = append(unknown, name)
-			continue
-		}
-		if err != nil {
-			return nil, nil, err
-		}
-		members, err := groupMemberIDs(ctx, q, gid)
-		if err != nil {
-			return nil, nil, err
-		}
-		for _, id := range members {
-			add(id)
-		}
-	}
-	return ids, unknown, nil
 }
 
 func groupMemberIDs(ctx context.Context, q queryer, gid int64) ([]int64, error) {
