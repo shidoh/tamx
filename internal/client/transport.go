@@ -117,7 +117,16 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 	return c.doAuth(ctx, method, path, in, out, true)
 }
 
+// doHeaders is do with extra request headers.
+func (c *Client) doHeaders(ctx context.Context, method, path string, in, out any, hdr map[string]string) error {
+	return c.doFull(ctx, method, path, in, out, true, hdr)
+}
+
 func (c *Client) doAuth(ctx context.Context, method, path string, in, out any, auth bool) error {
+	return c.doFull(ctx, method, path, in, out, auth, nil)
+}
+
+func (c *Client) doFull(ctx context.Context, method, path string, in, out any, auth bool, hdr map[string]string) error {
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
@@ -132,6 +141,9 @@ func (c *Client) doAuth(ctx context.Context, method, path string, in, out any, a
 	}
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	for k, v := range hdr {
+		req.Header.Set(k, v)
 	}
 	resp, err := c.send(req)
 	if err != nil {

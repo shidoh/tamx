@@ -45,7 +45,13 @@ type NewMessage struct {
 	Attachments    []model.Attachment
 	InReplyTo      *int64
 	ReplyAll       bool
+	// IdempotencyKey, when set, makes a repeat of the send within IdempotencyWindow return
+	// the letter stored the first time instead of a new one.
+	IdempotencyKey string
 }
+
+// IdempotencyWindow is how long a send key is remembered.
+const IdempotencyWindow = 24 * time.Hour
 
 // ListQuery filters ListMessages. An empty Folder means Inbox; Awaiting ignores Folder.
 // With Endpoint set and All false, letters targeted at another endpoint of the user are hidden.

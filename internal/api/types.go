@@ -9,6 +9,10 @@ const Version = 1
 // VersionHeader is the request header carrying the client's API version.
 const VersionHeader = "X-Tamx-Api"
 
+// IdempotencyHeader carries a client-chosen key of a send: a repeat of the same send with
+// the same key (after a timeout) returns the original letter instead of a second one.
+const IdempotencyHeader = "Idempotency-Key"
+
 // EndpointHeader is the request header naming the client's endpoint, "<harness>.<machine>".
 const EndpointHeader = "X-Tamx-Endpoint"
 

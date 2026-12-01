@@ -104,9 +104,7 @@ func newSendCmd(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ctx, cancel := call(cmd)
-			defer cancel()
-			ref, err := c.Send(ctx, api.SendRequest{To: to, Subject: subject, Body: text, Kind: kind, Client: clientTag, Attachments: atts})
+			ref, err := c.SendRetry(cmd.Context(), apiTimeout, api.SendRequest{To: to, Subject: subject, Body: text, Kind: kind, Client: clientTag, Attachments: atts})
 			if err != nil {
 				return err
 			}

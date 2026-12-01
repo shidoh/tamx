@@ -34,6 +34,12 @@ func (d *DB) CreateMessage(ctx context.Context, m store.NewMessage, route store.
 	if err := tx.QueryRowContext(ctx, `SELECT name FROM users WHERE id=?`, m.SenderID).Scan(&sender); err != nil {
 		return model.Message{}, notFoundOr(err, "sender")
 	}
+	if m.IdempotencyKey != "" {
+		prev, found, err := sentWithKey(ctx, tx, m.SenderID, m.IdempotencyKey)
+		if err != nil || found {
+			return prev, err
+		}
+	}
 	threadID, to, err := replyContext(ctx, tx, m, sender)
 	if err != nil {
 		return model.Message{}, err
@@ -60,6 +66,11 @@ func (d *DB) CreateMessage(ctx context.Context, m store.NewMessage, route store.
 	}
 	if err := insertMessage(ctx, tx, &msg, m.SenderID, m.SenderEndpoint, threadID); err != nil {
 		return model.Message{}, err
+	}
+	if m.IdempotencyKey != "" {
+		if err := rememberKey(ctx, tx, m.SenderID, m.IdempotencyKey, msg.ID); err != nil {
+			return model.Message{}, err
+		}
 	}
 	var senderGroups []string
 	if route != nil {
@@ -92,6 +103,37 @@ func (d *DB) CreateMessage(ctx context.Context, m store.NewMessage, route store.
 		}
 	}
 	return msg, tx.Commit()
+}
+
+// sentWithKey finds the letter the user sent with key within store.IdempotencyWindow.
+func sentWithKey(ctx context.Context, tx *sql.Tx, userID int64, key string) (model.Message, bool, error) {
+	cutoff := time.Now().UTC().Add(-store.IdempotencyWindow).Format(timeLayout)
+	var m model.Message
+	err := tx.QueryRowContext(ctx,
+		`SELECT m.id, m.thread_id FROM send_keys k JOIN messages m ON m.id=k.message_id
+		 WHERE k.user_id=? AND k.key=? AND k.created_at>?`, userID, key, cutoff).Scan(&m.ID, &m.ThreadID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return model.Message{}, false, nil
+	}
+	if err != nil {
+		return model.Message{}, false, fmt.Errorf("look up send key: %w", err)
+	}
+	return m, true, nil
+}
+
+// rememberKey stores the key of a send and forgets keys older than the window.
+func rememberKey(ctx context.Context, tx *sql.Tx, userID int64, key string, messageID int64) error {
+	now := time.Now().UTC()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM send_keys WHERE created_at<=?`,
+		now.Add(-store.IdempotencyWindow).Format(timeLayout)); err != nil {
+		return fmt.Errorf("expire send keys: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT OR REPLACE INTO send_keys(user_id, key, message_id, created_at) VALUES (?,?,?,?)`,
+		userID, key, messageID, now.Format(timeLayout)); err != nil {
+		return fmt.Errorf("remember send key: %w", err)
+	}
+	return nil
 }
 
 func insertMessage(ctx context.Context, tx *sql.Tx, msg *model.Message, senderID int64, senderEndpoint string, threadID int64) error {

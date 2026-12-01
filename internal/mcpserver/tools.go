@@ -118,9 +118,7 @@ func (t *tools) send(ctx context.Context, _ *mcp.CallToolRequest, in sendIn) (*m
 	if refusal != nil {
 		return refusal, nil, nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, apiTimeout)
-	defer cancel()
-	ref, err := c.Send(ctx, api.SendRequest{
+	ref, err := c.SendRetry(ctx, apiTimeout, api.SendRequest{
 		To: in.To, Subject: in.Subject, Body: in.Body, Kind: kind, Client: t.clientTag, Attachments: atts,
 	})
 	if err != nil {
@@ -157,9 +155,7 @@ func (t *tools) reply(ctx context.Context, _ *mcp.CallToolRequest, in replyIn) (
 	}
 	subject := ReplySubject(orig.Subject)
 	replyAll := in.All == nil || *in.All
-	sendCtx, cancelSend := apiCall(ctx)
-	defer cancelSend()
-	ref, err := c.Send(sendCtx, api.SendRequest{
+	ref, err := c.SendRetry(ctx, apiTimeout, api.SendRequest{
 		Subject: subject, Body: in.Body, Kind: kindInfo, Client: t.clientTag,
 		Attachments: atts, InReplyTo: &id, ReplyAll: replyAll,
 	})

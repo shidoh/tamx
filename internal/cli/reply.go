@@ -51,9 +51,7 @@ func newReplyCmd(deps Deps) *cobra.Command {
 				return err
 			}
 			subject := mcpserver.ReplySubject(orig.Subject)
-			sendCtx, cancelSend := call(cmd)
-			defer cancelSend()
-			ref, err := c.Send(sendCtx, api.SendRequest{
+			ref, err := c.SendRetry(cmd.Context(), apiTimeout, api.SendRequest{
 				Subject: subject, Body: text, Kind: kindInfo, Client: clientTag,
 				Attachments: atts, InReplyTo: &id, ReplyAll: !onlySender,
 			})

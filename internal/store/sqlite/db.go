@@ -100,6 +100,14 @@ var migrations = []string{
 		PRIMARY KEY (user_id, sha256)
 	);
 	CREATE INDEX attachments_sha ON attachments(sha256);`,
+	`CREATE TABLE send_keys (
+		user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		key        TEXT NOT NULL,
+		message_id INTEGER NOT NULL REFERENCES messages(id),
+		created_at TEXT NOT NULL,
+		PRIMARY KEY (user_id, key)
+	);
+	CREATE INDEX send_keys_created ON send_keys(created_at);`,
 }
 
 // inTx runs fn in a transaction and commits it when fn succeeds.

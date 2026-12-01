@@ -3,6 +3,8 @@ package client
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/shidoh/tamx/internal/api"
 )
@@ -234,10 +237,65 @@ func (c *Client) maxAttachment(ctx context.Context) (int64, error) {
 	return v.MaxAttachment, nil
 }
 
-// Send posts a message.
+// Send posts a message once, with a fresh idempotency key.
 func (c *Client) Send(ctx context.Context, req api.SendRequest) (api.MessageRef, error) {
+	key, err := newIdempotencyKey()
+	if err != nil {
+		return api.MessageRef{}, err
+	}
+	return c.sendKeyed(ctx, req, key)
+}
+
+// SendRetry posts a message with a fresh idempotency key, each attempt limited to timeout.
+// If the first attempt ends without an answer (timeout, broken connection), it is retried
+// once with the same key: the server returns the letter it may already have stored instead
+// of storing a second one. A cancelled ctx is not retried.
+func (c *Client) SendRetry(ctx context.Context, timeout time.Duration, req api.SendRequest) (api.MessageRef, error) {
+	key, err := newIdempotencyKey()
+	if err != nil {
+		return api.MessageRef{}, err
+	}
+	attempt := func() (api.MessageRef, error) {
+		actx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		return c.sendKeyed(actx, req, key)
+	}
+	ref, err := attempt()
+	if err == nil || !deliveryUnknown(err) || ctx.Err() != nil {
+		return ref, unknownNote(err)
+	}
+	ref, err = attempt()
+	return ref, unknownNote(err)
+}
+
+// deliveryUnknown reports whether the request may have reached the server without an answer.
+func deliveryUnknown(err error) bool {
+	var ue *url.Error
+	return errors.As(err, &ue)
+}
+
+// unknownNote adds what the user needs to know when nobody knows whether a letter went out.
+func unknownNote(err error) error {
+	if err == nil || !deliveryUnknown(err) {
+		return err
+	}
+	return fmt.Errorf("%w: delivery status unknown; retrying with the same key is safe", err)
+}
+
+// idempotencyKeyBytes is the size of a random send key (32 hex characters).
+const idempotencyKeyBytes = 16
+
+func newIdempotencyKey() (string, error) {
+	b := make([]byte, idempotencyKeyBytes)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("idempotency key: %w", err)
+	}
+	return hex.EncodeToString(b), nil
+}
+
+func (c *Client) sendKeyed(ctx context.Context, req api.SendRequest, key string) (api.MessageRef, error) {
 	var ref api.MessageRef
-	if err := c.do(ctx, http.MethodPost, "/messages", req, &ref); err != nil {
+	if err := c.doHeaders(ctx, http.MethodPost, "/messages", req, &ref, map[string]string{api.IdempotencyHeader: key}); err != nil {
 		return ref, err
 	}
 	if ref.ID == 0 || ref.ThreadID == 0 {

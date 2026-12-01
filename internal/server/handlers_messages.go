@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -103,7 +104,15 @@ func unavailableAttachment(name string) error {
 	return &badAttachment{msg: fmt.Sprintf("attachment %q is not available", name)}
 }
 
+// idempotencyKeyRe is a well-formed Idempotency-Key: the client sends 32 hex characters.
+var idempotencyKeyRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+
 func (s *server) handleSend(w http.ResponseWriter, r *http.Request, u store.User) {
+	key := r.Header.Get(api.IdempotencyHeader)
+	if key != "" && !idempotencyKeyRe.MatchString(key) {
+		badRequest(w, "header %s must be 1-128 letters, digits, '-' or '_'", api.IdempotencyHeader)
+		return
+	}
 	in, ok := readJSON[api.SendRequest](s, w, r)
 	if !ok {
 		return
@@ -155,7 +164,7 @@ func (s *server) handleSend(w http.ResponseWriter, r *http.Request, u store.User
 	}
 	msg, err := s.st.CreateMessage(r.Context(), store.NewMessage{
 		SenderID: u.ID, SenderEndpoint: endpointOf(r), To: to, Subject: in.Subject, Body: in.Body, Kind: kind, Client: client,
-		Attachments: atts, InReplyTo: in.InReplyTo, ReplyAll: in.ReplyAll,
+		Attachments: atts, InReplyTo: in.InReplyTo, ReplyAll: in.ReplyAll, IdempotencyKey: key,
 	}, rules.Router())
 	if err != nil {
 		s.fail(w, err)
