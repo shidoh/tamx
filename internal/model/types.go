@@ -1,0 +1,98 @@
+package model
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+// Kind is the message kind.
+type Kind string
+
+const (
+	KindRequest Kind = "request"
+	KindInfo    Kind = "info"
+)
+
+// Valid reports whether k is a known kind.
+func (k Kind) Valid() bool { return k == KindRequest || k == KindInfo }
+
+const (
+	FolderInbox   = "Inbox"
+	FolderArchive = "Archive"
+	FolderSent    = "Sent"
+)
+
+const maxFolderLen = 100
+
+// ErrReservedFolder means the folder is virtual and cannot be a move target.
+var ErrReservedFolder = errors.New("reserved_folder")
+
+// ErrBadFolder means the folder name is malformed.
+var ErrBadFolder = errors.New("bad_folder")
+
+// ValidateFolder checks a folder name for use as a move target or rule action.
+func ValidateFolder(name string) error {
+	if name == FolderSent {
+		return ErrReservedFolder
+	}
+	if name == "" || utf8.RuneCountInString(name) > maxFolderLen {
+		return fmt.Errorf("%w: length", ErrBadFolder)
+	}
+	for _, seg := range strings.Split(name, "/") {
+		if seg == "" {
+			return fmt.Errorf("%w: empty segment", ErrBadFolder)
+		}
+		for _, r := range seg {
+			if !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(" ._-", r) {
+				return fmt.Errorf("%w: character %q", ErrBadFolder, r)
+			}
+		}
+	}
+	return nil
+}
+
+// Attachment describes a file attached to a message.
+type Attachment struct {
+	Name   string
+	SHA256 string
+	Size   int64
+}
+
+// Message is a single letter.
+type Message struct {
+	ID, ThreadID int64
+	InReplyTo    *int64
+	From         string
+	To           []string
+	Subject      string
+	Body         string
+	Kind         Kind
+	Client       string
+	Attachments  []Attachment
+	CreatedAt    time.Time
+}
+
+// Condition matches messages; an empty field is not checked. To is "me" or a group name.
+type Condition struct {
+	From, To, SubjectContains string
+	Kind                      Kind
+	ThreadID                  int64
+}
+
+// Action says what a rule does with a matching message.
+type Action struct {
+	Folder   string
+	MarkRead bool
+}
+
+// Rule is a filing rule of one user.
+type Rule struct {
+	ID       int64
+	Position int
+	Cond     Condition
+	Act      Action
+}

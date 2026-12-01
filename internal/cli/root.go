@@ -1,0 +1,43 @@
+// Package cli implements the tamx command line.
+package cli
+
+import (
+	"fmt"
+	"io"
+	"os"
+
+	"github.com/spf13/cobra"
+)
+
+// Version is set from main via -ldflags -X main.version.
+var Version = "dev"
+
+// Deps are the external dependencies of the commands.
+type Deps struct{ Stdout, Stderr io.Writer }
+
+// NewRoot builds the root command.
+func NewRoot(deps Deps) *cobra.Command {
+	root := &cobra.Command{Use: "tamx", SilenceUsage: true, SilenceErrors: true}
+	root.SetOut(deps.Stdout)
+	root.SetErr(deps.Stderr)
+	root.AddCommand(&cobra.Command{
+		Use:   "version",
+		Short: "Print the tamx version",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			_, err := fmt.Fprintln(cmd.OutOrStdout(), Version)
+			return err
+		},
+	})
+	return root
+}
+
+// Execute runs the CLI and returns the process exit code.
+func Execute() int {
+	deps := Deps{Stdout: os.Stdout, Stderr: os.Stderr}
+	if err := NewRoot(deps).Execute(); err != nil {
+		fmt.Fprintln(deps.Stderr, "tamx:", err)
+		return 1
+	}
+	return 0
+}
