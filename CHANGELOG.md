@@ -7,6 +7,88 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-01
+
+Security and robustness release. Upgrading is recommended for every install; read
+"Upgrade notes" first.
+
+### Security
+
+- File guard: on case-insensitive file systems (macOS APFS, Windows) Unicode look-alike
+  spellings such as `ſecrets/`, `conﬁg/` or decomposed `café.txt` no longer slip past
+  denies. Paths are checked under their on-disk names, compared after full case folding
+  and NFC normalisation.
+- File guard: `$HOME` and `/` are never taken as the repository root unless given with
+  `--repo`; the tamx client config is always denied; more credential stores are denied
+  by default (`.aws`, `.kube`, `.docker`, `.gnupg`, `.netrc`, `.git-credentials`,
+  `.npmrc`, `.pypirc`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.tfstate`, shell
+  histories); files with more than one hard link are denied (Unix).
+- The client never follows HTTP redirects. A redirect used to turn a send into a GET
+  reported as "sent" and could hand the token to another port; it is now an error naming
+  the target address.
+- A letter can attach only a blob its sender uploaded or has received, not any blob whose
+  sha256 the sender happens to know.
+- Terminal control sequences (ESC, OSC 52, C1 controls) in letters and in any text that
+  comes from the server, and bidi overrides in letter bodies, are replaced before they reach a terminal
+  or the model. Server answers, error texts and downloads are size-capped on the client.
+- Received attachment names are compared after case folding, and more agent instruction
+  files are defused (`CLAUDE.local.md`, `AGENT.md`, `AGENTS.override.md`, `.clinerules`,
+  `.roorules`, `.goosehints`, `CONVENTIONS.md`, `.mcp.json`, `.git`).
+- Data directory, database, attachments and backups are owner-only (0700/0600).
+- CI: actions pinned by SHA, read-only CI token, releases only from tags on `main`,
+  image provenance and SBOM, Dependabot. Third-party licences ship in archives and the
+  image. Hardened systemd unit.
+
+### Added
+
+- `tamx login --token -` reads the token from stdin; `TAMX_TOKEN` is used when `--token`
+  is omitted.
+- Sends carry an idempotency key: a send repeated after a timeout does not deliver the
+  letter twice.
+- `tamx admin blobs gc [--older-than 24h]` removes attachments uploaded but never sent.
+  Run it daily next to the backup (see `docs/deploy.md`).
+- `tamx admin user endpoints NAME` and `tamx admin user endpoint-remove NAME ENDPOINT`.
+- `serve` logs its listen address, team, TLS state, data directory and version at
+  start, and warns when it serves plain HTTP on a non-loopback address.
+- SECURITY.md, CONTRIBUTING.md, issue and pull request templates, a quick start in the
+  README.
+
+### Changed
+
+- New error codes: `empty_letter` (no body and no attachments) and `too_many_uploads`
+  (a user has `max_pending_uploads`, default 20, uploads not yet sent; cleared by
+  `tamx admin blobs gc`). A name already taken by a user or group is now HTTP 409
+  `conflict`.
+- A user keeps at most 20 endpoints; registering a new one past that drops the one seen
+  least recently. In containers or CI with random host names, set `machine` in the
+  client config.
+- `rules add --thread` takes a letter number, like `mute`, and uses that letter's thread.
+- `inbox --from NAME` with a name nobody knows is an `unknown_recipients` error instead
+  of an empty list.
+- `inbox --limit` must be 1–200; `--to "a, b"` is trimmed; folder names with `.` or `..`
+  segments are refused; error texts no longer repeat codes.
+- `tamx init` prints the admin token alone on stdout (label on stderr) and validates the
+  TLS pair. Example configs listen on `127.0.0.1:8443`.
+- `backup --keep` never removes the snapshot it just made and warns about snapshots
+  dated in the future.
+- HTTP server read and write timeouts are 15 minutes; request logs include the user name
+  and remote address (never the token).
+
+### Fixed
+
+- Replying to a letter with a 297–300 character subject no longer fails.
+- Concurrent server starts on a fresh database no longer fail the migration.
+- Inbox listing uses an index instead of a temporary sort.
+
+### Upgrade notes
+
+- File modes: new files and directories in the data directory are owner-only. Backup
+  tools that read it through the group must run as the `tamx` user or root. Directories
+  created by 0.1.0 keep their modes; `chmod -R go-rwx` on the data directory aligns them.
+- Schedule `tamx admin blobs gc` daily; without it, users who abandon uploads reach
+  `too_many_uploads`.
+- Scripts that pass a thread id to `rules add --thread` should pass a letter number.
+
 ## [0.1.0] - 2026-12-01
 
 First release: team mail between people and groups, used by their AI agents
@@ -72,5 +154,6 @@ First release: team mail between people and groups, used by their AI agents
 - The Helm chart has been checked with `helm lint` and `helm template`, not on a live
   cluster.
 
-[Unreleased]: https://github.com/shidoh/tamx/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/shidoh/tamx/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/shidoh/tamx/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/shidoh/tamx/releases/tag/v0.1.0
