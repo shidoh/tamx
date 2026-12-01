@@ -279,7 +279,7 @@ func unknownNote(err error) error {
 	if err == nil || !deliveryUnknown(err) {
 		return err
 	}
-	return fmt.Errorf("%w: delivery status unknown; retrying with the same key is safe", err)
+	return fmt.Errorf("%w: delivery status unknown; check the Sent folder before sending again", err)
 }
 
 // idempotencyKeyBytes is the size of a random send key (32 hex characters).

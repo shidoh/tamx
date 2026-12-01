@@ -44,5 +44,5 @@ func TestSendTimeoutSaysStatusUnknown(t *testing.T) {
 		fmt.Fprint(w, `{"id":7,"thread_id":7}`)
 	})
 	_, err := c.SendRetry(context.Background(), 50*time.Millisecond, api.SendRequest{To: []string{"ivan"}, Subject: "s", Body: "b"})
-	require.ErrorContains(t, err, "delivery status unknown; retrying with the same key is safe")
+	require.ErrorContains(t, err, "delivery status unknown; check the Sent folder before sending again")
 }
