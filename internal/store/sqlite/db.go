@@ -4,10 +4,13 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/url"
+	"time"
 
-	_ "modernc.org/sqlite" // registers the "sqlite" driver
+	sqlite "modernc.org/sqlite" // also registers the "sqlite" driver
+	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/shidoh/tamx/internal/store"
 )
@@ -123,9 +126,10 @@ var _ store.Store = (*DB)(nil)
 // Open opens (creating if needed) the database at path and applies migrations.
 func Open(path string) (*DB, error) {
 	q := url.Values{}
+	// busy_timeout goes first: switching to WAL takes a lock another process may hold.
+	q.Add("_pragma", "busy_timeout(5000)")
 	q.Add("_pragma", "journal_mode(WAL)")
 	q.Add("_pragma", "foreign_keys(ON)")
-	q.Add("_pragma", "busy_timeout(5000)")
 	conn, err := sql.Open("sqlite", "file:"+path+"?"+q.Encode())
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)
@@ -152,27 +156,74 @@ func (d *DB) Ping(ctx context.Context) error {
 // Close releases the database.
 func (d *DB) Close() error { return d.sql.Close() }
 
+// migrate applies the missing migrations. Each one runs under BEGIN IMMEDIATE and re-reads
+// user_version inside the transaction, so servers, init and backup opening the same file at
+// once apply every migration exactly once.
 func (d *DB) migrate() error {
-	var version int
-	if err := d.sql.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
-		return fmt.Errorf("read user_version: %w", err)
+	deadline := time.Now().Add(migrateBusyWait)
+	for {
+		err := d.migrateOnce()
+		if err == nil || !isBusy(err) || time.Now().After(deadline) {
+			return err
+		}
+		// Switching a new file to WAL can fail with SQLITE_BUSY without waiting on
+		// busy_timeout while another process does the same; try again shortly.
+		time.Sleep(migrateBusyPause)
 	}
-	for v := version; v < len(migrations); v++ {
-		tx, err := d.sql.Begin()
+}
+
+const (
+	migrateBusyWait  = 10 * time.Second
+	migrateBusyPause = 20 * time.Millisecond
+)
+
+func (d *DB) migrateOnce() error {
+	ctx := context.Background()
+	conn, err := d.sql.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
+	defer conn.Close()
+	for {
+		done, err := migrateStep(ctx, conn)
+		if err != nil || done {
+			return err
+		}
+	}
+}
+
+// isBusy reports whether err is SQLITE_BUSY (or one of its extended codes).
+func isBusy(err error) bool {
+	var se *sqlite.Error
+	return errors.As(err, &se) && se.Code()&0xff == sqlite3.SQLITE_BUSY
+}
+
+// migrateStep applies the next migration, if any, in one immediate transaction.
+func migrateStep(ctx context.Context, conn *sql.Conn) (done bool, err error) {
+	if _, err := conn.ExecContext(ctx, `BEGIN IMMEDIATE`); err != nil {
+		return false, fmt.Errorf("migrate: begin: %w", err)
+	}
+	defer func() {
 		if err != nil {
-			return err
+			_, _ = conn.ExecContext(ctx, `ROLLBACK`)
 		}
-		if _, err := tx.Exec(migrations[v]); err != nil {
-			_ = tx.Rollback()
-			return fmt.Errorf("migration %d: %w", v+1, err)
-		}
-		if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", v+1)); err != nil {
-			_ = tx.Rollback()
-			return fmt.Errorf("set user_version %d: %w", v+1, err)
-		}
-		if err := tx.Commit(); err != nil {
-			return err
-		}
+	}()
+	var v int
+	if err := conn.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&v); err != nil {
+		return false, fmt.Errorf("read user_version: %w", err)
 	}
-	return nil
+	if v >= len(migrations) {
+		_, err = conn.ExecContext(ctx, `COMMIT`)
+		return true, err
+	}
+	if _, err := conn.ExecContext(ctx, migrations[v]); err != nil {
+		return false, fmt.Errorf("migration %d: %w", v+1, err)
+	}
+	if _, err := conn.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", v+1)); err != nil {
+		return false, fmt.Errorf("set user_version %d: %w", v+1, err)
+	}
+	if _, err := conn.ExecContext(ctx, `COMMIT`); err != nil {
+		return false, fmt.Errorf("migration %d: commit: %w", v+1, err)
+	}
+	return false, nil
 }

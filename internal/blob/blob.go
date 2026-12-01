@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -109,7 +110,27 @@ func (s *Store) put(r io.Reader, want string) (sha string, size int64, err error
 		return "", 0, fmt.Errorf("blob: rename: %w", err)
 	}
 	done = true
+	if err := syncDir(filepath.Dir(dst)); err != nil {
+		return "", 0, err
+	}
 	return sha, size, nil
+}
+
+// syncDir makes a rename into dir durable: without it a crash can lose the new directory
+// entry although the file data was synced. Windows cannot open a directory for syncing.
+func syncDir(dir string) error {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	d, err := os.Open(dir)
+	if err != nil {
+		return fmt.Errorf("blob: open shard dir: %w", err)
+	}
+	if err := d.Sync(); err != nil {
+		_ = d.Close()
+		return fmt.Errorf("blob: fsync shard dir: %w", err)
+	}
+	return d.Close()
 }
 
 // Open returns the blob content and its size.
