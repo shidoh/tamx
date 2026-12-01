@@ -52,6 +52,7 @@ type Config struct {
 	MaxBody        int64  `toml:"max_body"`
 	MaxAttachment  int64  `toml:"max_attachment"`
 	MaxAttachments int    `toml:"max_attachments"`
+	LogFormat      string `toml:"log_format"`
 }
 
 // TLSEnabled reports whether both TLS files are configured.
@@ -68,6 +69,9 @@ func (c Config) withDefaults() Config {
 	if c.MaxAttachments == 0 {
 		c.MaxAttachments = defaultMaxAttachments
 	}
+	if c.LogFormat == "" {
+		c.LogFormat = logFormatText
+	}
 	return c
 }
 
@@ -81,13 +85,13 @@ func LoadConfig(path string) (Config, error) {
 	if keys := md.Undecoded(); len(keys) > 0 {
 		return Config{}, fmt.Errorf("load config %s: unknown keys %v", path, keys)
 	}
-	if err := cfg.validateLimits(); err != nil {
+	if err := cfg.validateValues(); err != nil {
 		return Config{}, fmt.Errorf("load config %s: %w", path, err)
 	}
 	return cfg.withDefaults(), nil
 }
 
-func (c Config) validateLimits() error {
+func (c Config) validateValues() error {
 	switch {
 	case c.MaxBody < 0:
 		return errors.New("max_body must not be negative")
@@ -96,11 +100,11 @@ func (c Config) validateLimits() error {
 	case c.MaxAttachments < 0:
 		return errors.New("max_attachments must not be negative")
 	}
-	return nil
+	return validateLogFormat(c.LogFormat)
 }
 
 func (c Config) validate() error {
-	if err := c.validateLimits(); err != nil {
+	if err := c.validateValues(); err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
 	if c.DataDir == "" {
@@ -119,9 +123,13 @@ type server struct {
 	log   *slog.Logger
 }
 
-// New builds the HTTP handler of the API.
+// New builds the HTTP handler of the API that logs through slog.Default().
 func New(cfg Config, st store.Store, blobs *blob.Store) http.Handler {
-	s := &server{cfg: cfg.withDefaults(), st: st, blobs: blobs, log: slog.Default()}
+	return newHandler(cfg, st, blobs, slog.Default())
+}
+
+func newHandler(cfg Config, st store.Store, blobs *blob.Store, log *slog.Logger) http.Handler {
+	s := &server{cfg: cfg.withDefaults(), st: st, blobs: blobs, log: log}
 	mux := http.NewServeMux()
 	s.routes(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
@@ -131,6 +139,8 @@ func New(cfg Config, st store.Store, blobs *blob.Store) http.Handler {
 }
 
 func (s *server) routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET "+healthzPath, s.handleHealthz)
+	mux.HandleFunc("GET "+readyzPath, s.handleReadyz)
 	const p = "/api/v1"
 	mux.HandleFunc("GET "+p+"/version", s.handleVersion)
 	mux.HandleFunc("GET "+p+"/me", s.authed(s.handleMe))
@@ -202,10 +212,11 @@ func (s *server) admin(h userHandler) http.HandlerFunc {
 }
 
 // checkAPIVersion rejects clients announcing an unsupported API version; an absent header is allowed.
+// Probes and /api/v1/version are exempt.
 func (s *server) checkAPIVersion(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		v := r.Header.Get(api.VersionHeader)
-		if v != "" && v != strconv.Itoa(api.Version) && r.URL.Path != "/api/v1/version" {
+		if v != "" && v != strconv.Itoa(api.Version) && r.URL.Path != "/api/v1/version" && !isProbe(r.URL.Path) {
 			writeError(w, http.StatusUpgradeRequired, api.CodeAPIVersion, "upgrade tamx client")
 			return
 		}
@@ -224,11 +235,15 @@ func (r *statusRecorder) WriteHeader(code int) {
 }
 
 // logRequests logs method, path, status and duration; never headers, queries or bodies.
+// Successful probes are not logged: orchestrators call them every few seconds.
 func (s *server) logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(rec, r)
+		if rec.status == http.StatusOK && isProbe(r.URL.Path) {
+			return
+		}
 		s.log.Info("request", "method", r.Method, "path", r.URL.Path, "status", rec.status,
 			"duration", time.Since(start).Round(time.Microsecond))
 	})
@@ -316,6 +331,10 @@ func Run(ctx context.Context, cfg Config) error {
 	if (cfg.TLSCert == "") != (cfg.TLSKey == "") {
 		return errors.New("config: tls_cert and tls_key must be set together")
 	}
+	log, err := NewLogger(cfg.LogFormat, os.Stdout)
+	if err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
 	db, err := sqlite.Open(filepath.Join(cfg.DataDir, dbFileName))
 	if err != nil {
 		return err
@@ -325,7 +344,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{Addr: cfg.Listen, Handler: New(cfg, db, blobs), ReadHeaderTimeout: readHeaderTimeout, IdleTimeout: idleTimeout}
+	srv := &http.Server{Addr: cfg.Listen, Handler: newHandler(cfg, db, blobs, log), ReadHeaderTimeout: readHeaderTimeout, IdleTimeout: idleTimeout}
 
 	errc := make(chan error, 1)
 	go func() {

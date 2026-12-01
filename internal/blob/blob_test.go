@@ -108,3 +108,40 @@ func TestOpenMissing(t *testing.T) {
 		t.Fatalf("err = %v, want ErrNotExist", err)
 	}
 }
+
+func TestListImportCheckWritable(t *testing.T) {
+	src, _ := New(t.TempDir(), 1<<20)
+	a, _, err := src.Put(bytes.NewReader([]byte("alpha")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _, _ := src.Put(bytes.NewReader([]byte("beta")))
+	got, err := src.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || !(got[0] == a || got[1] == a) || !(got[0] == b || got[1] == b) {
+		t.Fatalf("List = %v", got)
+	}
+	if err := src.CheckWritable(); err != nil {
+		t.Fatalf("CheckWritable: %v", err)
+	}
+	if again, _ := src.List(); len(again) != 2 {
+		t.Fatalf("CheckWritable left files: %v", again)
+	}
+
+	dstDir := t.TempDir()
+	dst, _ := New(dstDir, 1<<20)
+	if err := dst.Import(a, bytes.NewReader([]byte("alpha"))); err != nil {
+		t.Fatal(err)
+	}
+	if !dst.Has(a) {
+		t.Fatal("imported blob missing")
+	}
+	if err := dst.Import(b, bytes.NewReader([]byte("corrupt"))); err == nil {
+		t.Fatal("Import accepted content with a wrong hash")
+	}
+	if dst.Has(b) || countFiles(t, dstDir) != 1 {
+		t.Fatal("failed Import left files behind")
+	}
+}

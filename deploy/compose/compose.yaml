@@ -1,0 +1,71 @@
+# tamx with docker compose. See docs/deploy.md.
+#   docker compose up -d                              # server on 127.0.0.1:8443 (plain HTTP)
+#   docker compose --profile tls up -d                # plus Caddy with automatic HTTPS for $DOMAIN
+#   docker compose --profile backup run --rm backup   # one-off backup into the tamx-backup volume
+# No secrets in this file or in .env: user tokens live in the server database.
+
+x-tamx-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: [/tmp]
+
+services:
+  tamx:
+    image: ${TAMX_IMAGE:-tamx:local}
+    build: ../..
+    <<: *hardening
+    entrypoint: ["/tamx", "serve", "--config", "/etc/tamx/server.toml"]
+    restart: unless-stopped
+    volumes:
+      - tamx-data:/data
+      - ./server.toml:/etc/tamx/server.toml:ro
+    ports:
+      # Loopback only: clients come through Caddy (profile tls) or an SSH tunnel.
+      - "127.0.0.1:8443:8443"
+    healthcheck:
+      test: ["CMD", "/tamx", "healthcheck", "--url", "http://127.0.0.1:8443/readyz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  caddy:
+    image: caddy:2.11.1-alpine
+    profiles: [tls]
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:-} # from .env; Caddy refuses to start without it
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      tamx:
+        condition: service_healthy
+
+  # One-off backup while the server runs. Schedule it from the host, for example cron:
+  #   15 3 * * * cd /opt/tamx/deploy/compose && docker compose --profile backup run --rm backup
+  backup:
+    image: ${TAMX_IMAGE:-tamx:local}
+    profiles: [backup]
+    <<: *hardening
+    entrypoint: ["/tamx", "backup", "--config", "/etc/tamx/server.toml", "--out", "/backup", "--keep", "7"]
+    restart: "no"
+    volumes:
+      - tamx-data:/data
+      - tamx-backup:/backup
+      - ./server.toml:/etc/tamx/server.toml:ro
+    depends_on:
+      tamx:
+        condition: service_healthy
+
+volumes:
+  tamx-data:
+  tamx-backup:
+  caddy-data:
+  caddy-config:

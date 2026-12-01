@@ -1,0 +1,11 @@
+# tamx server config for docker compose. Unknown keys are rejected at startup.
+# Plain HTTP inside the compose network: TLS is terminated by Caddy (profile "tls").
+listen     = "0.0.0.0:8443"
+data_dir   = "/data"
+team       = "corp"         # change: the part after "@" in addresses
+log_format = "json"
+
+# Limits; keep max_attachment in line with the proxy body limit.
+# max_body        = 65536
+# max_attachment  = 52428800
+# max_attachments = 10

@@ -1,0 +1,27 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "tamx.fullname" . }}
+  labels:
+    {{- include "tamx.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "tamx.serverSelectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    {{- if .Values.networkPolicy.denyEgress }}
+    - Egress
+    {{- end }}
+  ingress:
+    - from:
+        {{- toYaml (required "networkPolicy.ingressFrom must not be empty" .Values.networkPolicy.ingressFrom) | nindent 8 }}
+      ports:
+        - port: http
+          protocol: TCP
+  {{- if .Values.networkPolicy.denyEgress }}
+  # No egress rules: the server makes no outbound connections.
+  egress: []
+  {{- end }}
+{{- end }}

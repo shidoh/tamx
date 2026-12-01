@@ -1,0 +1,100 @@
+# tamx Helm chart values. See docs/deploy.md.
+#
+# There is no replicaCount: the server keeps SQLite and attachments on one ReadWriteOnce volume,
+# so exactly one pod may run. The StatefulSet is hardcoded to 1 replica.
+
+image:
+  # No public image is published yet: build the repository Dockerfile and push it to your registry.
+  repository: ghcr.io/shidoh/tamx
+  # Empty: the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# Rendered into server.toml (ConfigMap). listen and data_dir are fixed by the chart.
+# The server config holds no secrets: user tokens live in the database.
+config:
+  team: corp                 # the part after "@" in addresses (required)
+  logFormat: json           # json | text
+  maxBody: 65536            # letter body, bytes
+  maxAttachment: 52428800   # one attachment, bytes; keep ingress proxy-body-size above it
+  maxAttachments: 10
+
+persistence:
+  size: 5Gi
+  storageClass: ""          # empty: the cluster default
+  accessModes: [ReadWriteOnce]
+
+service:
+  type: ClusterIP
+  port: 8443
+
+ingress:
+  enabled: false
+  className: nginx
+  annotations:
+    # Must exceed config.maxAttachment (50 MiB by default) plus the request envelope.
+    nginx.ingress.kubernetes.io/proxy-body-size: "60m"
+    # cert-manager.io/cluster-issuer: letsencrypt
+  hosts:
+    - host: tamx.example.com
+  tls: []
+  #  - secretName: tamx-tls
+  #    hosts: [tamx.example.com]
+
+# Daily backup (tamx backup) into a separate PVC. The job mounts the data volume, which is
+# ReadWriteOnce, so it is scheduled onto the node of the server pod (pod affinity).
+backup:
+  enabled: true
+  schedule: "15 3 * * *"
+  keep: 7                   # database snapshots to keep; attachments are incremental
+  persistence:
+    size: 10Gi
+    storageClass: ""
+    accessModes: [ReadWriteOnce]
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+
+networkPolicy:
+  enabled: false
+  # Pods allowed to reach the server: the ingress controller namespace by default.
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: ingress-nginx
+  # The server needs no egress (no DNS, no outbound calls). true denies all egress of the server pod.
+  denyEgress: true
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+resources:
+  requests: {cpu: 50m, memory: 64Mi}
+  limits: {cpu: 500m, memory: 256Mi}
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

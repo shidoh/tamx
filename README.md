@@ -10,7 +10,8 @@ Single static binary: server, CLI and MCP server in one. License: AGPL-3.0.
 - `tamx mcp` — MCP-сервер для агента (7 инструментов: send, reply, inbox, read, move, rules, directory)
 - `tamx send|inbox|read|…` — то же из командной строки для человека
 
-Установка и настройка: [docs/setup.md](docs/setup.md).
+Установка и настройка: [docs/setup.md](docs/setup.md). Эксплуатация сервера (compose, Helm, TLS, бэкапы,
+обновления, мониторинг): [docs/deploy.md](docs/deploy.md).
 
 Build: `go build -o tamx ./cmd/tamx`. Releases (darwin/linux/windows, amd64/arm64) and the Docker image
 are described in the setup guide.

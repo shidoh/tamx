@@ -13,8 +13,9 @@ import (
 )
 
 const (
-	dirPerm  = 0o750
-	filePerm = 0o640
+	dirPerm    = 0o750
+	filePerm   = 0o640
+	tempPrefix = ".put-"
 )
 
 var (
@@ -46,7 +47,24 @@ func (s *Store) path(sha string) string {
 
 // Put reads r into the store and returns its sha256 and size.
 func (s *Store) Put(r io.Reader) (sha string, size int64, err error) {
-	tmp, err := os.CreateTemp(s.dir, ".put-*")
+	return s.put(r, "")
+}
+
+// Import stores r under sha, refusing content whose sha256 differs. An existing blob is kept as is.
+func (s *Store) Import(sha string, r io.Reader) error {
+	if !hashRe.MatchString(sha) {
+		return ErrBadHash
+	}
+	if s.Has(sha) {
+		return nil
+	}
+	_, _, err := s.put(r, sha)
+	return err
+}
+
+// put writes r through a temp file and renames it into place; a non-empty want must match the hash.
+func (s *Store) put(r io.Reader, want string) (sha string, size int64, err error) {
+	tmp, err := os.CreateTemp(s.dir, tempPrefix+"*")
 	if err != nil {
 		return "", 0, fmt.Errorf("blob: temp file: %w", err)
 	}
@@ -67,6 +85,10 @@ func (s *Store) Put(r io.Reader) (sha string, size int64, err error) {
 	if size > s.maxSize {
 		return "", 0, ErrTooLarge
 	}
+	sha = hex.EncodeToString(h.Sum(nil))
+	if want != "" && sha != want {
+		return "", 0, fmt.Errorf("blob: content of %s hashes to %s", want, sha)
+	}
 	if err := tmp.Chmod(filePerm); err != nil {
 		return "", 0, fmt.Errorf("blob: chmod: %w", err)
 	}
@@ -77,7 +99,6 @@ func (s *Store) Put(r io.Reader) (sha string, size int64, err error) {
 		return "", 0, fmt.Errorf("blob: close: %w", err)
 	}
 
-	sha = hex.EncodeToString(h.Sum(nil))
 	dst := s.path(sha)
 	if err := os.MkdirAll(filepath.Dir(dst), dirPerm); err != nil {
 		return "", 0, fmt.Errorf("blob: create shard dir: %w", err)
@@ -113,4 +134,46 @@ func (s *Store) Has(sha string) bool {
 	}
 	_, err := os.Stat(s.path(sha))
 	return err == nil
+}
+
+// List returns the hashes of all stored blobs (temp files of unfinished uploads are skipped).
+func (s *Store) List() ([]string, error) {
+	shards, err := os.ReadDir(s.dir)
+	if err != nil {
+		return nil, fmt.Errorf("blob: list: %w", err)
+	}
+	var out []string
+	for _, shard := range shards {
+		if !shard.IsDir() || len(shard.Name()) != 2 {
+			continue
+		}
+		files, err := os.ReadDir(filepath.Join(s.dir, shard.Name()))
+		if err != nil {
+			return nil, fmt.Errorf("blob: list: %w", err)
+		}
+		for _, f := range files {
+			name := f.Name()
+			if f.Type().IsRegular() && hashRe.MatchString(name) && name[:2] == shard.Name() {
+				out = append(out, name)
+			}
+		}
+	}
+	return out, nil
+}
+
+// CheckWritable creates and removes a temp file in the store directory.
+func (s *Store) CheckWritable() error {
+	f, err := os.CreateTemp(s.dir, tempPrefix+"probe-*")
+	if err != nil {
+		return fmt.Errorf("blob: not writable: %w", err)
+	}
+	name := f.Name()
+	if err := f.Close(); err != nil {
+		_ = os.Remove(name)
+		return fmt.Errorf("blob: probe close: %w", err)
+	}
+	if err := os.Remove(name); err != nil {
+		return fmt.Errorf("blob: probe remove: %w", err)
+	}
+	return nil
 }

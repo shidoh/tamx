@@ -14,6 +14,9 @@ team = "corp"
 # tls_cert = "/etc/tamx/fullchain.pem"
 # tls_key  = "/etc/tamx/privkey.pem"
 
+# Log format: "text" (default) or "json" (JSON lines on stdout).
+# log_format = "text"
+
 # Limits (bytes / count). Defaults shown; 0 or omitted means the default.
 max_body        = 65536      # letter body, 64 KiB
 max_attachment  = 52428800   # one attachment, 50 MiB

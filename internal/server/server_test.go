@@ -21,6 +21,9 @@ import (
 type env struct {
 	srv    *httptest.Server
 	tokens map[string]string
+	dir    string
+	cfg    Config
+	db     *sqlite.DB
 }
 
 func newEnv(t *testing.T) *env {
@@ -42,7 +45,7 @@ func newEnv(t *testing.T) *env {
 	}
 	srv := httptest.NewServer(New(cfg, db, blobs))
 	t.Cleanup(srv.Close)
-	return &env{srv: srv, tokens: tokens}
+	return &env{srv: srv, tokens: tokens, dir: dir, cfg: cfg, db: db}
 }
 
 func (e *env) do(t *testing.T, user, method, path string, body io.Reader, hdr ...string) *http.Response {

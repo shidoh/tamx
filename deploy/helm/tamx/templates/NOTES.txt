@@ -1,0 +1,27 @@
+tamx {{ .Chart.AppVersion }} is deployed as StatefulSet {{ include "tamx.fullname" . }} (1 replica).
+
+1. Create the database and the first administrator (once). The token is printed once — keep it:
+
+   kubectl -n {{ .Release.Namespace }} exec statefulset/{{ include "tamx.fullname" . }} -- \
+     /tamx init --config {{ include "tamx.configPath" . }} --admin <your-name>
+
+2. Server address for clients:
+{{- if .Values.ingress.enabled }}
+{{- range .Values.ingress.hosts }}
+   {{ if $.Values.ingress.tls }}https{{ else }}http{{ end }}://{{ .host }}
+{{- end }}
+{{- else }}
+   no Ingress; for a quick check:
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "tamx.fullname" . }} {{ .Values.service.port }}
+   curl http://127.0.0.1:{{ .Values.service.port }}/readyz
+{{- end }}
+
+3. Then on your machine: tamx login --server <address> --token <token>
+{{- if .Values.backup.enabled }}
+
+Backups: CronJob {{ include "tamx.fullname" . }}-backup ({{ .Values.backup.schedule }}) writes to
+PVC {{ include "tamx.fullname" . }}-backup. Run one now:
+   kubectl -n {{ .Release.Namespace }} create job --from=cronjob/{{ include "tamx.fullname" . }}-backup {{ include "tamx.fullname" . }}-backup-manual
+{{- end }}
+
+Restore and upgrade steps: docs/deploy.md in the tamx repository.

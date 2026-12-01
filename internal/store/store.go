@@ -48,5 +48,7 @@ type Store interface {
 	HasAttachmentAccess(ctx context.Context, userID int64, sha string) (bool, error)
 	TouchEndpoint(ctx context.Context, userID int64, endpoint string) error
 	Endpoints(ctx context.Context) (byUser map[string][]string, err error)
+	// Ping checks that the storage answers queries.
+	Ping(ctx context.Context) error
 	Close() error
 }

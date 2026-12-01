@@ -41,6 +41,8 @@ func NewRoot(deps Deps) *cobra.Command {
 		newMCPCmd(deps),
 		newServeCmd(),
 		newInitCmd(),
+		newBackupCmd(),
+		newHealthcheckCmd(),
 		newAdminCmd(deps),
 	)
 	return root
