@@ -64,10 +64,10 @@ type Store interface {
 	DeleteRule(ctx context.Context, userID, id int64) error
 	GroupsOf(ctx context.Context, userName string) ([]string, error)
 	HasAttachmentAccess(ctx context.Context, userID int64, sha string) (bool, error)
-	// RecordBlobUpload remembers that the user uploaded the blob sha.
-	RecordBlobUpload(ctx context.Context, userID int64, sha string) error
-	// PendingUploads counts the user's uploads not attached to any letter he sent.
-	PendingUploads(ctx context.Context, userID int64) (int, error)
+	// ClaimBlobUpload records that the user uploaded the blob sha. A new upload that would
+	// take his uploads not yet sent in a letter past limit is refused with
+	// *TooManyUploadsError and recorded nowhere; an upload he already has is always accepted.
+	ClaimBlobUpload(ctx context.Context, userID int64, sha string, limit int) error
 	// CanAttach reports whether the user uploaded the blob sha or has access to it through a letter.
 	CanAttach(ctx context.Context, userID int64, sha string) (bool, error)
 	// TouchEndpoint records a visit from the endpoint. A new endpoint beyond the per-user cap

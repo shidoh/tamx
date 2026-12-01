@@ -54,18 +54,9 @@ func (s *server) handleBlobUpload(w http.ResponseWriter, r *http.Request, u stor
 			fmt.Sprintf("attachment is %d bytes, limit %d", r.ContentLength, s.cfg.MaxAttachment))
 		return
 	}
-	pending, err := s.st.PendingUploads(r.Context(), u.ID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	if pending >= s.cfg.MaxPendingUploads {
-		writeError(w, http.StatusTooManyRequests, api.CodeTooManyUploads, fmt.Sprintf(
-			"%d uploaded files are not attached to a letter yet (limit %d); send them or wait for the administrator's cleanup",
-			pending, s.cfg.MaxPendingUploads))
-		return
-	}
-	sha, size, err := s.blobs.Put(r.Body)
+	// The content is hashed before the quota is checked: uploading again what the user already
+	// uploaded (clients do so before every send) never counts. A refused upload leaves no file.
+	staged, err := s.blobs.Stage(r.Body)
 	if errors.Is(err, blob.ErrTooLarge) {
 		writeError(w, http.StatusRequestEntityTooLarge, api.CodeTooLarge,
 			fmt.Sprintf("attachment is over the limit of %d bytes", s.cfg.MaxAttachment))
@@ -75,10 +66,26 @@ func (s *server) handleBlobUpload(w http.ResponseWriter, r *http.Request, u stor
 		s.fail(w, err)
 		return
 	}
-	if err := s.st.RecordBlobUpload(r.Context(), u.ID, sha); err != nil {
+	var quota *store.TooManyUploadsError
+	err = s.st.ClaimBlobUpload(r.Context(), u.ID, staged.SHA256, s.cfg.MaxPendingUploads)
+	if errors.As(err, &quota) {
+		staged.Discard()
+		writeError(w, http.StatusTooManyRequests, api.CodeTooManyUploads,
+			quota.Error()+"; send them or wait for the administrator's cleanup")
+		return
+	}
+	if err != nil {
+		staged.Discard()
 		s.fail(w, err)
 		return
 	}
+	// The record precedes the file, so gc never removes a file a fresh record needs. If the
+	// commit fails, the record stays until gc; uploading again commits the file.
+	if err := staged.Commit(); err != nil {
+		s.fail(w, err)
+		return
+	}
+	sha, size := staged.SHA256, staged.Size
 	writeJSON(w, http.StatusOK, api.BlobRef{SHA256: sha, Size: size})
 }
 

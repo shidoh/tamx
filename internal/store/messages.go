@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -30,6 +31,16 @@ func NewUnknownRecipientsError(names []string) *UnknownRecipientsError {
 
 func (e *UnknownRecipientsError) Error() string {
 	return "unknown recipients: " + strings.Join(e.Names, ", ")
+}
+
+// TooManyUploadsError refuses a new upload: the user already has Pending uploads not yet
+// sent in a letter, and Limit is the most he may have.
+type TooManyUploadsError struct {
+	Pending, Limit int
+}
+
+func (e *TooManyUploadsError) Error() string {
+	return fmt.Sprintf("%d uploaded files are not attached to a letter yet (limit %d)", e.Pending, e.Limit)
 }
 
 // NewMessage is a letter to be sent. With InReplyTo set, To is derived from the original.

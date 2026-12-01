@@ -68,9 +68,34 @@ func (s *Store) Import(sha string, r io.Reader) error {
 
 // put writes r through a temp file and renames it into place; a non-empty want must match the hash.
 func (s *Store) put(r io.Reader, want string) (sha string, size int64, err error) {
+	st, err := s.Stage(r)
+	if err != nil {
+		return "", 0, err
+	}
+	if want != "" && st.SHA256 != want {
+		st.Discard()
+		return "", 0, fmt.Errorf("blob: content of %s hashes to %s", want, st.SHA256)
+	}
+	if err := st.Commit(); err != nil {
+		return "", 0, err
+	}
+	return st.SHA256, st.Size, nil
+}
+
+// Staged is content written to a temp file and hashed but not yet in the store. The caller
+// must call exactly one of Commit and Discard.
+type Staged struct {
+	SHA256 string
+	Size   int64
+	store  *Store
+	tmp    string
+}
+
+// Stage writes r to a temp file and hashes it, without making it visible in the store.
+func (s *Store) Stage(r io.Reader) (*Staged, error) {
 	tmp, err := os.CreateTemp(s.dir, tempPrefix+"*")
 	if err != nil {
-		return "", 0, fmt.Errorf("blob: temp file: %w", err)
+		return nil, fmt.Errorf("blob: temp file: %w", err)
 	}
 	tmpName := tmp.Name()
 	done := false
@@ -82,39 +107,41 @@ func (s *Store) put(r io.Reader, want string) (sha string, size int64, err error
 	}()
 
 	h := sha256.New()
-	size, err = io.Copy(io.MultiWriter(tmp, h), io.LimitReader(r, s.maxSize+1))
+	size, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(r, s.maxSize+1))
 	if err != nil {
-		return "", 0, fmt.Errorf("blob: write: %w", err)
+		return nil, fmt.Errorf("blob: write: %w", err)
 	}
 	if size > s.maxSize {
-		return "", 0, ErrTooLarge
-	}
-	sha = hex.EncodeToString(h.Sum(nil))
-	if want != "" && sha != want {
-		return "", 0, fmt.Errorf("blob: content of %s hashes to %s", want, sha)
+		return nil, ErrTooLarge
 	}
 	if err := tmp.Chmod(filePerm); err != nil {
-		return "", 0, fmt.Errorf("blob: chmod: %w", err)
+		return nil, fmt.Errorf("blob: chmod: %w", err)
 	}
 	if err := tmp.Sync(); err != nil {
-		return "", 0, fmt.Errorf("blob: fsync: %w", err)
+		return nil, fmt.Errorf("blob: fsync: %w", err)
 	}
 	if err := tmp.Close(); err != nil {
-		return "", 0, fmt.Errorf("blob: close: %w", err)
-	}
-
-	dst := s.path(sha)
-	if err := os.MkdirAll(filepath.Dir(dst), dirPerm); err != nil {
-		return "", 0, fmt.Errorf("blob: create shard dir: %w", err)
-	}
-	if err := os.Rename(tmpName, dst); err != nil {
-		return "", 0, fmt.Errorf("blob: rename: %w", err)
+		return nil, fmt.Errorf("blob: close: %w", err)
 	}
 	done = true
-	if err := syncDir(filepath.Dir(dst)); err != nil {
-		return "", 0, err
+	return &Staged{SHA256: hex.EncodeToString(h.Sum(nil)), Size: size, store: s, tmp: tmpName}, nil
+}
+
+// Discard removes the staged temp file; the store is unchanged.
+func (st *Staged) Discard() { _ = os.Remove(st.tmp) }
+
+// Commit moves the staged content into the store under its hash.
+func (st *Staged) Commit() error {
+	dst := st.store.path(st.SHA256)
+	if err := os.MkdirAll(filepath.Dir(dst), dirPerm); err != nil {
+		st.Discard()
+		return fmt.Errorf("blob: create shard dir: %w", err)
 	}
-	return sha, size, nil
+	if err := os.Rename(st.tmp, dst); err != nil {
+		st.Discard()
+		return fmt.Errorf("blob: rename: %w", err)
+	}
+	return syncDir(filepath.Dir(dst))
 }
 
 // syncDir makes a rename into dir durable: without it a crash can lose the new directory

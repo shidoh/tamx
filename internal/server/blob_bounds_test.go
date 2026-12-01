@@ -98,3 +98,77 @@ func userID(t *testing.T, e *env, name string) int64 {
 	require.NoError(t, err)
 	return u.ID
 }
+
+// At the limit, uploading content already pending is accepted (CLI and MCP upload again
+// before every send), and a letter with it goes out. A new content is refused and leaves
+// no file behind.
+func TestPendingUploadQuotaReupload(t *testing.T) {
+	e := newEnvCfg(t, func(c *Config) { c.MaxPendingUploads = 2 })
+	a := e.upload(t, "ivan", "first")
+	e.upload(t, "ivan", "second")
+
+	again := e.upload(t, "ivan", "first")
+	require.Equal(t, a.SHA256, again.SHA256)
+	n, err := e.db.PendingUploads(context.Background(), userID(t, e, "ivan"))
+	require.NoError(t, err)
+	require.Equal(t, 2, n, "a repeated upload adds no record")
+	require.Equal(t, http.StatusOK, e.postJSON(t, "ivan", "/api/v1/messages", letterWith("petr", "a.txt", again.SHA256)).StatusCode)
+
+	e.upload(t, "ivan", "third")
+	before := blobFiles(t, e)
+	resp := e.do(t, "ivan", http.MethodPost, "/api/v1/blobs", strings.NewReader("fourth"))
+	requireError(t, resp, http.StatusTooManyRequests, "too_many_uploads")
+	require.Equal(t, before, blobFiles(t, e), "a refused upload leaves no file")
+}
+
+// A refused upload of content someone else has keeps that content's file.
+func TestPendingUploadQuotaKeepsSharedFile(t *testing.T) {
+	e := newEnvCfg(t, func(c *Config) { c.MaxPendingUploads = 1 })
+	e.upload(t, "ivan", "mine")
+	shared := e.upload(t, "petr", "shared")
+	requireError(t, e.do(t, "ivan", http.MethodPost, "/api/v1/blobs", strings.NewReader("shared")),
+		http.StatusTooManyRequests, "too_many_uploads")
+	require.True(t, e.blobs.Has(shared.SHA256))
+}
+
+// blobFiles lists every file under the blob directory, temp files included.
+func blobFiles(t *testing.T, e *env) []string {
+	t.Helper()
+	var out []string
+	root := filepath.Join(e.dir, "blobs")
+	require.NoError(t, filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			out = append(out, p)
+		}
+		return err
+	}))
+	return out
+}
+
+// gc clears an old upload record even when the blob is carried by someone else's letter,
+// and keeps the file that letter needs.
+func TestGCClearsUploadOfSharedBlob(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	x := e.upload(t, "ivan", "the same report")
+	e.upload(t, "petr", "the same report")
+	require.Equal(t, http.StatusOK, e.postJSON(t, "petr", "/api/v1/messages", letterWith("me", "r.txt", x.SHA256)).StatusCode)
+
+	_, err := GCBlobs(ctx, e.cfg, 24*time.Hour, time.Now().Add(30*24*time.Hour))
+	require.NoError(t, err)
+	n, err := e.db.PendingUploads(ctx, userID(t, e, "ivan"))
+	require.NoError(t, err)
+	require.Zero(t, n)
+	require.True(t, e.blobs.Has(x.SHA256), "the letter still carries it")
+
+	// An old record goes even when the file was just written again by someone else.
+	y := e.upload(t, "ivan", "uploaded again later")
+	later := time.Now().Add(60 * 24 * time.Hour)
+	require.NoError(t, os.Chtimes(filepath.Join(e.dir, "blobs", y.SHA256[:2], y.SHA256), later, later))
+	_, err = GCBlobs(ctx, e.cfg, 24*time.Hour, later)
+	require.NoError(t, err)
+	n, err = e.db.PendingUploads(ctx, userID(t, e, "ivan"))
+	require.NoError(t, err)
+	require.Zero(t, n)
+	require.True(t, e.blobs.Has(y.SHA256), "a fresh file is not removed")
+}

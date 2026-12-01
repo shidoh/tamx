@@ -17,9 +17,10 @@ type GCResult struct {
 	Removed int // blobs removed
 }
 
-// GCBlobs removes blobs that no letter carries and that were last uploaded (file and upload
-// record) more than olderThan before now, together with their upload records. It is safe
-// while the server runs: a blob uploaded again meanwhile has a fresh file and record.
+// GCBlobs drops upload records made more than olderThan before now (they no longer count as
+// pending uploads), and removes a blob file older than that when no letter carries it and no
+// upload record is left. It is safe while the server runs: an upload records itself before
+// its file is written, and the file is removed in the same transaction that finds no record.
 func GCBlobs(ctx context.Context, cfg Config, olderThan time.Duration, now time.Time) (GCResult, error) {
 	cfg = cfg.withDefaults()
 	if err := cfg.validate(); err != nil {
@@ -41,11 +42,15 @@ func GCBlobs(ctx context.Context, cfg Config, olderThan time.Duration, now time.
 	if err != nil {
 		return GCResult{}, err
 	}
+	cutoff := now.Add(-olderThan)
+	// Records go first, also those of blobs whose file is fresh or missing.
+	if _, err := db.ForgetUploadsBefore(ctx, cutoff); err != nil {
+		return GCResult{}, fmt.Errorf("gc: %w", err)
+	}
 	hashes, err := blobs.List()
 	if err != nil {
 		return GCResult{}, err
 	}
-	cutoff := now.Add(-olderThan)
 	res := GCResult{Checked: len(hashes)}
 	for _, sha := range hashes {
 		mt, err := blobs.ModTime(sha)
@@ -58,17 +63,13 @@ func GCBlobs(ctx context.Context, cfg Config, olderThan time.Duration, now time.
 		if mt.After(cutoff) {
 			continue
 		}
-		unused, err := db.ForgetUnusedBlob(ctx, sha, cutoff)
+		removed, err := db.ForgetBlobUploads(ctx, sha, cutoff, func() error { return blobs.Remove(sha) })
 		if err != nil {
 			return res, fmt.Errorf("gc: %w", err)
 		}
-		if !unused {
-			continue
+		if removed {
+			res.Removed++
 		}
-		if err := blobs.Remove(sha); err != nil {
-			return res, fmt.Errorf("gc: %w", err)
-		}
-		res.Removed++
 	}
 	return res, nil
 }

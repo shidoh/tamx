@@ -418,55 +418,97 @@ func (d *DB) HasAttachmentAccess(ctx context.Context, userID int64, sha string) 
 	return ok, err
 }
 
-// RecordBlobUpload remembers that the user uploaded the blob sha; repeated uploads are no-ops.
-func (d *DB) RecordBlobUpload(ctx context.Context, userID int64, sha string) error {
-	_, err := d.sql.ExecContext(ctx,
-		`INSERT OR IGNORE INTO blob_uploads (user_id, sha256, created_at) VALUES (?, ?, ?)`,
-		userID, sha, time.Now().UTC().Format(time.RFC3339))
-	if err != nil {
-		return fmt.Errorf("record blob upload: %w", err)
+// ClaimBlobUpload records the user's upload of the blob sha unless that is a new upload
+// that would take his pending uploads past limit; then it records nothing and returns
+// *store.TooManyUploadsError. An upload he already has a record of is always accepted.
+func (d *DB) ClaimBlobUpload(ctx context.Context, userID int64, sha string, limit int) error {
+	err := d.inTx(ctx, func(tx *sql.Tx) error {
+		// The insert comes first so that the transaction takes the write lock before it reads.
+		res, err := tx.ExecContext(ctx,
+			`INSERT OR IGNORE INTO blob_uploads (user_id, sha256, created_at) VALUES (?, ?, ?)`,
+			userID, sha, time.Now().UTC().Format(time.RFC3339))
+		if err != nil {
+			return err
+		}
+		added, err := res.RowsAffected()
+		if err != nil || added == 0 {
+			return err
+		}
+		n, err := pendingUploads(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
+		if n > limit {
+			return &store.TooManyUploadsError{Pending: n - 1, Limit: limit}
+		}
+		return nil
+	})
+	var quota *store.TooManyUploadsError
+	if err != nil && !errors.As(err, &quota) {
+		return fmt.Errorf("claim blob upload: %w", err)
 	}
-	return nil
+	return err
 }
 
 // PendingUploads counts the user's uploads not attached to any letter he sent.
 func (d *DB) PendingUploads(ctx context.Context, userID int64) (int, error) {
-	var n int
-	err := d.sql.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM blob_uploads b WHERE b.user_id=? AND NOT EXISTS (
-			SELECT 1 FROM attachments a JOIN messages m ON m.id=a.message_id
-			WHERE a.sha256=b.sha256 AND m.sender_id=b.user_id)`, userID).Scan(&n)
+	n, err := pendingUploads(ctx, d.sql, userID)
 	if err != nil {
 		return 0, fmt.Errorf("count pending uploads: %w", err)
 	}
 	return n, nil
 }
 
-// ForgetUnusedBlob drops the upload records of a blob that no letter carries and that nobody
-// uploaded after cutoff. It reports whether the blob is unused, so its file may be removed.
-func (d *DB) ForgetUnusedBlob(ctx context.Context, sha string, cutoff time.Time) (bool, error) {
-	var unused bool
+func pendingUploads(ctx context.Context, q queryer, userID int64) (int, error) {
+	var n int
+	err := q.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM blob_uploads b WHERE b.user_id=? AND NOT EXISTS (
+			SELECT 1 FROM attachments a JOIN messages m ON m.id=a.message_id
+			WHERE a.sha256=b.sha256 AND m.sender_id=b.user_id)`, userID).Scan(&n)
+	return n, err
+}
+
+// ForgetUploadsBefore drops every upload record made before cutoff, whether or not a letter
+// carries its blob: an old upload no longer counts as pending.
+func (d *DB) ForgetUploadsBefore(ctx context.Context, cutoff time.Time) (int64, error) {
+	res, err := d.sql.ExecContext(ctx, `DELETE FROM blob_uploads WHERE created_at<=?`, cutoff.UTC().Format(time.RFC3339))
+	if err != nil {
+		return 0, fmt.Errorf("forget old uploads: %w", err)
+	}
+	return res.RowsAffected()
+}
+
+// ForgetBlobUploads drops the upload records of the blob sha made before cutoff, whoever
+// holds them and whether or not a letter carries the blob. When then no letter carries it
+// and no upload record is left, it calls remove (inside the transaction, so that no new
+// record can slip in between) and reports true.
+func (d *DB) ForgetBlobUploads(ctx context.Context, sha string, cutoff time.Time, remove func() error) (bool, error) {
+	var removed bool
 	err := d.inTx(ctx, func(tx *sql.Tx) error {
+		// The delete comes first so that the transaction takes the write lock before it reads.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM blob_uploads WHERE sha256=? AND created_at<=?`,
+			sha, cutoff.UTC().Format(time.RFC3339)); err != nil {
+			return err
+		}
 		var used bool
 		if err := tx.QueryRowContext(ctx,
 			`SELECT EXISTS (SELECT 1 FROM attachments WHERE sha256=?)
-			     OR EXISTS (SELECT 1 FROM blob_uploads WHERE sha256=? AND created_at>?)`,
-			sha, sha, cutoff.UTC().Format(time.RFC3339)).Scan(&used); err != nil {
+			     OR EXISTS (SELECT 1 FROM blob_uploads WHERE sha256=?)`, sha, sha).Scan(&used); err != nil {
 			return err
 		}
 		if used {
 			return nil
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM blob_uploads WHERE sha256=?`, sha); err != nil {
+		if err := remove(); err != nil {
 			return err
 		}
-		unused = true
+		removed = true
 		return nil
 	})
 	if err != nil {
 		return false, fmt.Errorf("forget blob %s: %w", sha, err)
 	}
-	return unused, nil
+	return removed, nil
 }
 
 // CanAttach reports whether the user uploaded the blob sha or sent or received a letter carrying it.
