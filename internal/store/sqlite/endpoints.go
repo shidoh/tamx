@@ -4,21 +4,75 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/shidoh/tamx/internal/store"
 )
 
 // endpointSep separates a person's name from an endpoint in a stored address ("name+harness.machine").
 const endpointSep = "+"
 
-// TouchEndpoint records that the user is active at the endpoint (insert or refresh last_seen).
+const (
+	// MaxEndpointsPerUser caps the endpoints one user can register: every harness on every
+	// machine is one, and each is a row and a line in the directory.
+	MaxEndpointsPerUser = 20
+	// lastSeenResolution is how stale last_seen may get before a visit rewrites it, so
+	// that not every request is a write.
+	lastSeenResolution = time.Minute
+)
+
+// TouchEndpoint records that the user is active at the endpoint: a known endpoint gets a fresh
+// last_seen (at most once a minute), a new one is added unless the user has MaxEndpointsPerUser.
 func (d *DB) TouchEndpoint(ctx context.Context, userID int64, endpoint string) error {
-	_, err := d.sql.ExecContext(ctx,
-		`INSERT INTO endpoints(user_id, name, last_seen) VALUES (?,?,?)
-		 ON CONFLICT(user_id, name) DO UPDATE SET last_seen=excluded.last_seen`,
-		userID, endpoint, time.Now().UTC().Format(time.RFC3339))
-	return err
+	now := time.Now().UTC()
+	return d.inTx(ctx, func(tx *sql.Tx) error {
+		var seen string
+		err := tx.QueryRowContext(ctx, `SELECT last_seen FROM endpoints WHERE user_id=? AND name=?`, userID, endpoint).Scan(&seen)
+		switch {
+		case err == nil:
+			if t, perr := time.Parse(time.RFC3339, seen); perr == nil && now.Sub(t) < lastSeenResolution {
+				return nil
+			}
+			_, err = tx.ExecContext(ctx, `UPDATE endpoints SET last_seen=? WHERE user_id=? AND name=?`,
+				now.Format(time.RFC3339), userID, endpoint)
+			return err
+		case !errors.Is(err, sql.ErrNoRows):
+			return err
+		}
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM endpoints WHERE user_id=?`, userID).Scan(&n); err != nil {
+			return err
+		}
+		if n >= MaxEndpointsPerUser {
+			return fmt.Errorf("%w: %d endpoints already registered (limit %d); ask an administrator to remove old ones (tamx admin user endpoint-remove)",
+				store.ErrTooManyEndpoints, n, MaxEndpointsPerUser)
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO endpoints(user_id, name, last_seen) VALUES (?,?,?)`,
+			userID, endpoint, now.Format(time.RFC3339))
+		return err
+	})
+}
+
+// RemoveEndpoint forgets an endpoint of the user; letters already targeted at it stay.
+func (d *DB) RemoveEndpoint(ctx context.Context, actor int64, name, endpoint string) error {
+	return d.inTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx,
+			`DELETE FROM endpoints WHERE name=? AND user_id=(SELECT id FROM users WHERE name=?)`, endpoint, name)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return fmt.Errorf("%w: endpoint %s of user %s", store.ErrNotFound, endpoint, name)
+		}
+		return writeAudit(ctx, tx, actor, "user.endpoint_remove", name, endpoint)
+	})
 }
 
 // Endpoints lists the known endpoints of every enabled user that has any, sorted by name.

@@ -320,6 +320,8 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusUnauthorized, api.CodeUnauthorized, "invalid token")
 	case errors.Is(err, store.ErrNotFound):
 		writeError(w, http.StatusNotFound, api.CodeNotFound, err.Error())
+	case errors.Is(err, store.ErrTooManyEndpoints):
+		writeError(w, http.StatusBadRequest, api.CodeTooManyEndpoints, err.Error())
 	case errors.Is(err, store.ErrLastAdmin):
 		writeError(w, http.StatusConflict, api.CodeConflict, err.Error())
 	case isBadRequest(err):

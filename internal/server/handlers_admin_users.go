@@ -29,6 +29,13 @@ func (s *server) adminRoutes(mux *http.ServeMux, p string) {
 	mux.HandleFunc("POST "+p+"/admin/users/{name}/unadmin", s.admin(s.userChange(func(ctx context.Context, actor int64, name string) error {
 		return s.st.SetAdmin(ctx, actor, name, false)
 	})))
+	mux.HandleFunc("DELETE "+p+"/admin/users/{name}/endpoints/{endpoint}", s.admin(func(w http.ResponseWriter, r *http.Request, u store.User) {
+		if err := s.st.RemoveEndpoint(r.Context(), u.ID, r.PathValue("name"), r.PathValue("endpoint")); err != nil {
+			s.fail(w, err)
+			return
+		}
+		noContent(w)
+	}))
 	mux.HandleFunc("DELETE "+p+"/admin/groups/{group}", s.admin(s.handleDeleteGroup))
 	mux.HandleFunc("POST "+p+"/admin/groups/{group}/open", s.admin(s.handleGroupOpen))
 	mux.HandleFunc("POST "+p+"/admin/groups/{group}/managers/{user}", s.admin(s.handleManager(true)))

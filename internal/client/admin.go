@@ -111,3 +111,8 @@ func (c *Client) GroupRemoveMember(ctx context.Context, group, user string) erro
 func managedMemberPath(group, user string) string {
 	return "/groups/" + url.PathEscape(group) + "/members/" + url.PathEscape(user)
 }
+
+// AdminRemoveEndpoint forgets an endpoint of a user, freeing a place under the endpoint cap.
+func (c *Client) AdminRemoveEndpoint(ctx context.Context, name, endpoint string) error {
+	return c.do(ctx, http.MethodDelete, "/admin/users/"+url.PathEscape(name)+"/endpoints/"+url.PathEscape(endpoint), nil, nil)
+}

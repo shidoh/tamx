@@ -27,6 +27,21 @@ func newAdminUserCmd(deps Deps) *cobra.Command {
 		userActionCmd(deps, "enable", "Enable a disabled user", "Enabled %s."),
 		userActionCmd(deps, "admin", "Grant administrator rights", "%s is now an administrator."),
 		userActionCmd(deps, "unadmin", "Revoke administrator rights (not from the last administrator)", "%s is no longer an administrator."),
+		simpleCmd(deps, "endpoints NAME", "List a user's endpoints and when each was last seen", 1, func(ctx context.Context, c *client.Client, a []string) (string, error) {
+			users, err := c.AdminUsers(ctx)
+			if err != nil {
+				return "", err
+			}
+			for _, u := range users {
+				if u.Name == a[0] {
+					return formatEndpoints(u.Endpoints), nil
+				}
+			}
+			return "", fmt.Errorf("no user %s", a[0])
+		}),
+		simpleCmd(deps, "endpoint-remove NAME ENDPOINT", "Forget an endpoint of a user (frees a place under the limit of endpoints)", 2, func(ctx context.Context, c *client.Client, a []string) (string, error) {
+			return fmt.Sprintf("Removed endpoint %s of %s.", a[1], a[0]), c.AdminRemoveEndpoint(ctx, a[0], a[1])
+		}),
 		simpleCmd(deps, "token NAME", "Issue a new token for a user (the old one stops working); prints it once", 1, func(ctx context.Context, c *client.Client, a []string) (string, error) {
 			return c.AdminRotateToken(ctx, a[0])
 		}),
@@ -70,6 +85,18 @@ func formatUsers(users []api.UserInfo) string {
 		}
 		b.WriteString(" endpoints: " + orDash(strings.Join(eps, ", ")))
 		lines[i] = b.String()
+	}
+	return strings.Join(lines, "\n")
+}
+
+// formatEndpoints renders one line per endpoint: "endpoint  last seen".
+func formatEndpoints(eps []api.EndpointSeen) string {
+	if len(eps) == 0 {
+		return "No endpoints."
+	}
+	lines := make([]string, len(eps))
+	for i, e := range eps {
+		lines[i] = fmt.Sprintf("%s  %s", field(e.Name), e.LastSeen.Local().Format(time.DateTime))
 	}
 	return strings.Join(lines, "\n")
 }
