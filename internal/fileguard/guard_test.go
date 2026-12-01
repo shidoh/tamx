@@ -37,6 +37,7 @@ func setup(t *testing.T) env {
 	write(t, filepath.Join(repo, "cert.pem"), "c")
 	write(t, filepath.Join(repo, "tls.key"), "c")
 	write(t, filepath.Join(repo, ".ssh", "known_hosts"), "c")
+	write(t, filepath.Join(repo, ".ssh", "id_rsa"), "c")
 	write(t, filepath.Join(vault, "note.md"), "n")
 	write(t, filepath.Join(vault, ".env"), "n")
 	write(t, filepath.Join(vault, "secret", "b.md"), "n") // tamxignore does not apply outside repo
@@ -78,11 +79,20 @@ func TestCheck(t *testing.T) {
 		{"symlink out of roots", "docs/link.md", ReasonOutsideAllowed},
 		{"symlink inside ok", "docs/inner.md", ""},
 		{"symlink to builtin", "docs/innocent.md", ReasonBuiltin},
+		{"upper env", ".ENV.local", ReasonBuiltin},
+		{"upper ssh", ".SSH/ID_RSA", ReasonBuiltin},
+		{"upper pem", "cert.PEM", ReasonBuiltin},
+		{"upper ignored dir", "SECRET/a.md", ReasonTamxignore},
 		{"dotdot escape", "docs/../../outside.md", ReasonOutsideAllowed},
 		{"prefix trick", filepath.Join(e.base, "repo2", "x.md"), ReasonOutsideAllowed},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			if strings.HasPrefix(c.name, "upper") {
+				if _, err := os.Stat(filepath.Join(e.repo, c.path)); err != nil {
+					t.Skip("case-sensitive filesystem: aliasing impossible")
+				}
+			}
 			abs, err := g.Check(c.path)
 			if c.reason == "" {
 				require.NoError(t, err)
@@ -141,4 +151,33 @@ func TestNewSkipsMissingAllowedDir(t *testing.T) {
 	require.NoError(t, err)
 	_, err = g.Check("/etc/hosts")
 	require.Error(t, err)
+}
+
+func TestBuiltinDeniedSegments(t *testing.T) {
+	for _, s := range []string{"cert.pem.", "cert.pem ", "cert.pem::$DATA", "CERT.PEM", ".Env", "ID_x", ".GIT"} {
+		require.True(t, builtinDenied([]string{"a", s}), s)
+	}
+	for _, s := range []string{"report.md", "valid", "environment"} {
+		require.False(t, builtinDenied([]string{"a", s}), s)
+	}
+}
+
+func TestCheckDirectoryAndMissing(t *testing.T) {
+	e := setup(t)
+	g, err := New(e.repo, nil)
+	require.NoError(t, err)
+	var de *DeniedError
+
+	_, err = g.Check("docs")
+	require.Error(t, err)
+	require.False(t, errors.As(err, &de))
+	require.Contains(t, err.Error(), "not a regular file")
+
+	// missing inside a root: plain error; missing outside: indistinguishable deny
+	_, err = g.Check("docs/nope.md")
+	require.Error(t, err)
+	require.False(t, errors.As(err, &de))
+	_, err = g.Check("/nonexistent-tamx-dir/x")
+	require.True(t, errors.As(err, &de))
+	require.Equal(t, ReasonOutsideAllowed, de.Reason)
 }

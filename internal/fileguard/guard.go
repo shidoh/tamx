@@ -88,7 +88,9 @@ func loadIgnore(root string) (gitignore.Matcher, error) {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		patterns = append(patterns, gitignore.ParsePattern(line, nil))
+		// Lower-cased: matching is case-insensitive on every OS (fail closed;
+		// on case-sensitive filesystems this may over-deny).
+		patterns = append(patterns, gitignore.ParsePattern(strings.ToLower(line), nil))
 	}
 	if err := sc.Err(); err != nil {
 		return nil, fmt.Errorf("read %s: %w", ignoreFileName, err)
@@ -109,6 +111,10 @@ func (g *Guard) Check(path string) (string, error) {
 	abs = filepath.Clean(abs)
 	real, err := filepath.EvalSymlinks(abs)
 	if err != nil {
+		// Do not let the error text reveal whether files outside the roots exist.
+		if _, ok := g.rootFor(abs); !ok {
+			return "", &DeniedError{Path: path, Reason: ReasonOutsideAllowed}
+		}
 		return "", fmt.Errorf("resolve %s: %w", path, err)
 	}
 
@@ -116,6 +122,7 @@ func (g *Guard) Check(path string) (string, error) {
 	if !ok {
 		return "", &DeniedError{Path: path, Reason: ReasonOutsideAllowed}
 	}
+	// rootFor guarantees real is inside root, so Rel cannot fail.
 	rel, _ := filepath.Rel(root, real)
 	segs := strings.Split(filepath.ToSlash(rel), "/")
 
@@ -124,6 +131,13 @@ func (g *Guard) Check(path string) (string, error) {
 	}
 	if root == g.repoRoot && g.ignored(segs) {
 		return "", &DeniedError{Path: path, Reason: ReasonTamxignore}
+	}
+	info, err := os.Stat(real)
+	if err != nil {
+		return "", fmt.Errorf("stat %s: %w", path, err)
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("%s: not a regular file", path)
 	}
 	return real, nil
 }
@@ -150,8 +164,15 @@ func isInside(root, p string) bool {
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
+// builtinDenied checks every segment case-insensitively (APFS/NTFS) after
+// trimming trailing dots and spaces (Windows aliasing). A segment with ':'
+// (Windows alternate data streams) is denied outright.
 func builtinDenied(segs []string) bool {
-	for _, s := range segs {
+	for _, raw := range segs {
+		if strings.Contains(raw, ":") {
+			return true
+		}
+		s := strings.ToLower(strings.TrimRight(raw, ". "))
 		if strings.HasPrefix(s, ".env") || strings.HasSuffix(s, ".pem") ||
 			strings.HasSuffix(s, ".key") || strings.HasPrefix(s, "id_") ||
 			s == ".git" || s == ".ssh" {
@@ -166,12 +187,16 @@ func (g *Guard) ignored(segs []string) bool {
 	if g.matcher == nil {
 		return false
 	}
-	for i := 1; i < len(segs); i++ {
-		if g.matcher.Match(segs[:i], true) {
+	lower := make([]string, len(segs))
+	for i, s := range segs {
+		lower[i] = strings.ToLower(s)
+	}
+	for i := 1; i < len(lower); i++ {
+		if g.matcher.Match(lower[:i], true) {
 			return true
 		}
 	}
-	return g.matcher.Match(segs, false)
+	return g.matcher.Match(lower, false)
 }
 
 // FindRepoRoot walks up from dir looking for .git; returns "" if none.
