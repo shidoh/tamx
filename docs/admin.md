@@ -52,8 +52,9 @@ tamx admin user endpoint-remove ivan cli.old-laptop
 ```
 
 **Endpoints.** Each harness on each machine is an endpoint of its user (`ivan+cli.laptop`). A user can
-have at most 20; a new one beyond that is refused with `too_many_endpoints`. Remove endpoints of
-retired machines with `endpoint-remove`; letters already sent to them stay. `last_seen` is updated at
+keep at most 20: a new one beyond that replaces the endpoint seen least recently (the server logs
+this at INFO with the user and the evicted endpoint); no request fails because of the cap. Remove
+endpoints of retired machines with `endpoint-remove`; letters already sent to them stay. `last_seen` is updated at
 most once a minute.
 
 **Handing over a token.** The token is shown once and cannot be recovered. Give it to the person through a
@@ -179,8 +180,10 @@ tamx admin blobs gc --config /etc/tamx/server.toml --older-than 72h
 ```
 
 Like `backup`, it runs on the server host against the data directory, is safe while the server runs and
-needs no token. It removes only files that no letter references and that nobody uploaded within
-`--older-than`, together with their upload records. Run it daily (cron or a systemd timer). Each user
-may hold at most `max_pending_uploads` (default 20) uploads not yet sent; past that, uploads get
-`too_many_uploads` until they are sent or cleaned up. Unfinished upload files (`blobs/.put-*`) older
+needs no token. It drops upload records older than `--older-than`, so they stop counting as pending,
+also for files that a letter carries; it removes a file older than that only when no letter carries it
+and no upload record is left. Run it daily (cron or a systemd timer). Each user may hold at most
+`max_pending_uploads` (default 20) uploads not yet sent; past that, uploads of new content get
+`too_many_uploads` until they are sent or cleaned up (uploading content the user already has pending
+is accepted, so sending those files still works). Unfinished upload files (`blobs/.put-*`) older
 than an hour are removed when the server starts.

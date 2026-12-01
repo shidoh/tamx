@@ -104,8 +104,12 @@ is `statefulset/tamx`. `helm status <release>` (NOTES) prints the exact names.
 
 Where to run it:
 
-- **systemd:** cron as user `tamx`:
-  `15 3 * * * tamx backup --config /etc/tamx/server.toml --out /var/backups/tamx`.
+- **systemd (host install):** crontab of user `tamx` (`sudo crontab -u tamx -e`), backup and
+  attachment cleanup:
+  ```
+  15 3 * * * tamx backup --config /etc/tamx/server.toml --out /var/backups/tamx
+  30 3 * * * tamx admin blobs gc --config /etc/tamx/server.toml
+  ```
 - **Compose:** `docker compose --profile backup run --rm backup` writes to the `tamx-backup` volume;
   the schedule is a cron job on the host (an example is in `compose.yaml`).
 - **Helm:** a CronJob (`backup.enabled`, on by default, daily at 03:15) writes to a separate PVC
@@ -116,11 +120,19 @@ Where to run it:
 **Attachment cleanup.** Files uploaded but never sent in a letter are removed by
 `tamx admin blobs gc --config server.toml [--older-than 24h]`, run like `backup` (same host or
 container, same schedule; safe while the server runs). See [admin.md](admin.md#attachment-cleanup).
-Under systemd: `30 3 * * * tamx admin blobs gc --config /etc/tamx/server.toml`. In Compose and
-Kubernetes run it with `exec` in the server container from the host's cron.
+On a host install it is the second crontab line above. Compose has no gc service; from the host's cron:
+`30 3 * * * cd /opt/tamx/deploy/compose && docker compose exec -T tamx /tamx admin blobs gc --config /etc/tamx/server.toml`.
+The Helm chart has no gc CronJob either: run
+`kubectl exec <fullname>-0 -- /tamx admin blobs gc --config /etc/tamx/server.toml` by hand or from
+a cron job of your own on a machine with `kubectl` access.
 
 A backup on the same disk protects against mistakes but not against losing the disk: copy `DIR` off the
 machine (restic, rclone, volume snapshots).
+
+**File modes.** Since 0.1.1 the server creates the data directory, the database, attachment
+directories and files, and backup output owner-only (0700 for directories, 0600 for files). Tools that
+read them (restic, rclone, a copy job) must run as the server's user or as root. Directories created
+by older versions keep their modes; `chmod -R go-rwx` on `data_dir` and `DIR` makes them match.
 
 **Restore:**
 

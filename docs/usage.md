@@ -128,8 +128,8 @@ reported before anything is read or uploaded, even with `--account`; send separa
 **Timeouts.** Every send carries a random idempotency key. If the answer does not arrive in time, the
 client retries once with the same key: the server returns the letter it already stored instead of
 storing a second one (keys are remembered for 24 hours). If the retry fails too, the error ends with
-`delivery status unknown; retrying with the same key is safe`; check `tamx inbox --folder Sent` before
-sending again.
+`delivery status unknown; check the Sent folder before sending again`: a new `tamx send` gets a new
+key, so look at `tamx inbox --folder Sent` first.
 
 ### Attach files
 
@@ -352,9 +352,8 @@ tamx login --server https://tamx.home.example --token <token> --account home --d
 | `attachment <name> is N bytes, limit L` | Over the server's `max_attachment`. Split or compress the file, or ask the administrator to raise the limit. |
 | `too_large: body is N bytes, limit L` | The letter text is over the server's `max_body`. Put the text in a file and attach it. |
 | `empty_letter: …` | No body and no file. Write a body or attach a file. |
-| `too_many_uploads: …` | You uploaded files that were never sent, up to the server's limit. Send them, or ask the administrator to run `tamx admin blobs gc`. |
-| `too_many_endpoints: …` | Your user already has 20 endpoints (harness and machine pairs). Ask an administrator to remove old ones with `tamx admin user endpoint-remove`. |
-| `… delivery status unknown; retrying with the same key is safe` | The server did not answer in time, twice. The letter may or may not have been stored: check `tamx inbox --folder Sent` before sending it again. |
+| `too_many_uploads: …` | You uploaded files that were never sent, up to the server's limit. Send them (uploading one of them again is accepted), or ask the administrator to run `tamx admin blobs gc`. |
+| `… delivery status unknown; check the Sent folder before sending again` | The server did not answer in time, twice. The letter may or may not have been stored: check `tamx inbox --folder Sent` before sending it again. |
 | `[tamx] account <name> unavailable: <error>` | That server did not answer; other accounts' letters are still shown. Check the network and the `server_url` in the config. |
 | `accounts X and Y both use team T` (config does not load) | Two accounts have the same team. Remove one from the config, or keep two configs and choose between them with `TAMX_CONFIG`. |
 | `account X already uses team T` (on `login`) | You tried to add a second account of a team that you already have. Same fix. |

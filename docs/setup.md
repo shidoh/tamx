@@ -68,8 +68,9 @@ sudo -u tamx tamx init --config /etc/tamx/server.toml --admin sam
 # prints the administrator token once (alone on stdout; the label goes to stderr); save it
 ```
 
-`init` creates the database and the first administrator. `init` and `serve` create files with umask
-0077, and the database (`tamx.db` with its `-wal`/`-shm` files) is set to mode 0600. The server stores only a hash of the token; a
+`init` creates the database and the first administrator. `init` and `serve` run with umask 0077; the
+data directory and attachment directories are created with mode 0700, and the database (`tamx.db`
+with its `-wal`/`-shm` files) and attachment files get mode 0600. The server stores only a hash of the token; a
 lost token is reissued with `tamx admin user token`; see [admin.md](admin.md#users).
 
 ### 1.4 systemd
@@ -154,6 +155,10 @@ server_url = "https://tamx.example.com:8443"
 token      = "…"
 team       = "corp"                # learned from the server at login
 ```
+
+Containers and CI runners often get a random hostname, so every run would be a new endpoint. Set
+`machine` in their config (for example `machine = "ci"`): a user keeps at most 20 endpoints, and past
+that each new one replaces the endpoint seen least recently.
 
 An unknown key in the config is an error. An old config with `server_url` and `token` at the top level
 is read as a single `default` account and is not rewritten until you run `login` again.
