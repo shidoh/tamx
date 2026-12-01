@@ -8,9 +8,12 @@ ARG VERSION=dev
 ARG TARGETOS TARGETARCH
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/tamx ./cmd/tamx \
  && mkdir /out/data /out/backup
+RUN scripts/third-party-licenses.sh /out/THIRD_PARTY_LICENSES
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/tamx /tamx
+COPY LICENSE /licenses/LICENSE
+COPY --from=build /out/THIRD_PARTY_LICENSES /licenses/THIRD_PARTY_LICENSES
 COPY --from=build --chown=65532:65532 /out/data /data
 # Owned by the nonroot user so a fresh named volume mounted here is writable for `tamx backup`.
 COPY --from=build --chown=65532:65532 /out/backup /backup

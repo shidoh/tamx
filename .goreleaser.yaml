@@ -2,6 +2,10 @@ version: 2
 
 project_name: tamx
 
+before:
+  hooks:
+    - scripts/third-party-licenses.sh THIRD_PARTY_LICENSES
+
 builds:
   - id: tamx
     main: ./cmd/tamx
@@ -24,6 +28,7 @@ archives:
         formats: [zip]
     files:
       - LICENSE
+      - THIRD_PARTY_LICENSES
       - README.md
       - CHANGELOG.md
 
