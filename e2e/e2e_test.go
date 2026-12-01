@@ -1,0 +1,260 @@
+//go:build e2e
+
+// Package e2e drives the real tamx binary the way users and agents do.
+package e2e
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/stretchr/testify/require"
+)
+
+var binPath string
+
+func TestMain(m *testing.M) {
+	os.Exit(run(m))
+}
+
+func run(m *testing.M) int {
+	dir, err := os.MkdirTemp("", "tamx-e2e-bin")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer os.RemoveAll(dir)
+	binPath = filepath.Join(dir, "tamx")
+	build := exec.Command("go", "build", "-o", binPath, "./cmd/tamx")
+	build.Dir = ".."
+	build.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := build.CombinedOutput(); err != nil {
+		fmt.Fprintf(os.Stderr, "build failed: %v\n%s", err, out)
+		return 1
+	}
+	return m.Run()
+}
+
+// user is one team member with an isolated client config and inbox.
+type user struct {
+	name, config, inbox string
+}
+
+// tamx runs the CLI as the user (config chosen through TAMX_CONFIG).
+func (u user) tamx(t *testing.T, args ...string) string {
+	t.Helper()
+	return runTamx(t, []string{"TAMX_CONFIG=" + u.config}, args...)
+}
+
+func runTamx(t *testing.T, env []string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command(binPath, args...)
+	cmd.Env = append(os.Environ(), env...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	require.NoError(t, cmd.Run(), "tamx %v: %s", args, stderr.String())
+	return strings.TrimSpace(stdout.String())
+}
+
+func freeAddr(t *testing.T) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer l.Close()
+	return l.Addr().String()
+}
+
+// startServer initialises and runs a server; returns its URL and the admin token.
+func startServer(t *testing.T, adminName string) (url, adminToken string) {
+	t.Helper()
+	dir := t.TempDir()
+	addr := freeAddr(t)
+	cfg := filepath.Join(dir, "server.toml")
+	body := fmt.Sprintf("listen = %q\ndata_dir = %q\nteam = \"acme\"\n", addr, filepath.Join(dir, "data"))
+	require.NoError(t, os.WriteFile(cfg, []byte(body), 0o600))
+
+	adminToken = runTamx(t, nil, "init", "--config", cfg, "--admin", adminName)
+
+	srv := exec.Command(binPath, "serve", "--config", cfg)
+	var log bytes.Buffer
+	srv.Stdout, srv.Stderr = &log, &log
+	require.NoError(t, srv.Start())
+	exited := make(chan struct{})
+	go func() { _ = srv.Wait(); close(exited) }()
+	t.Cleanup(func() { _ = srv.Process.Kill(); <-exited })
+
+	url = "http://" + addr
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		select {
+		case <-exited:
+			t.Fatalf("server exited early:\n%s", log.String())
+		default:
+		}
+		req, _ := http.NewRequest(http.MethodGet, url+"/api/v1/version", nil)
+		req.Header.Set("X-Tamx-Api", "1")
+		if resp, err := http.DefaultClient.Do(req); err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				return url, adminToken
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("server did not answer in 10s:\n%s", log.String())
+	return "", ""
+}
+
+func newUser(t *testing.T, name string) user {
+	t.Helper()
+	dir := t.TempDir()
+	return user{name: name, config: filepath.Join(dir, "config.toml"), inbox: filepath.Join(dir, "inbox")}
+}
+
+func (u user) login(t *testing.T, url, token string) {
+	t.Helper()
+	out := u.tamx(t, "login", "--server", url, "--token", token, "--inbox-dir", u.inbox)
+	require.Contains(t, out, "Logged in as "+u.name)
+}
+
+// session is an MCP client connected to `tamx mcp` for one user.
+type session struct {
+	t *testing.T
+	s *mcp.ClientSession
+}
+
+func (u user) mcpSession(t *testing.T, repo string) *session {
+	t.Helper()
+	cmd := exec.Command(binPath, "mcp", "--repo", repo, "--client", "e2e")
+	cmd.Env = append(os.Environ(), "TAMX_CONFIG="+u.config)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	t.Cleanup(cancel)
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "e2e", Version: "1"}, nil).
+		Connect(ctx, &mcp.CommandTransport{Command: cmd}, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = cs.Close() })
+	return &session{t: t, s: cs}
+}
+
+// call invokes a tool, asserts it did not fail, and returns its text.
+func (s *session) call(name string, args map[string]any) string {
+	s.t.Helper()
+	argBytes, err := json.Marshal(args)
+	require.NoError(s.t, err)
+	require.Less(s.t, len(argBytes), 4096, "arguments of %s must stay small", name)
+	res, err := s.s.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
+	require.NoError(s.t, err)
+	var sb strings.Builder
+	for _, c := range res.Content {
+		if tc, ok := c.(*mcp.TextContent); ok {
+			sb.WriteString(tc.Text)
+		}
+	}
+	require.False(s.t, res.IsError, "%s failed: %s", name, sb.String())
+	return sb.String()
+}
+
+var idRe = regexp.MustCompile(`#(\d+)`)
+
+func firstID(t *testing.T, text string) int64 {
+	t.Helper()
+	m := idRe.FindStringSubmatch(text)
+	require.NotNil(t, m, "no #id in %q", text)
+	var id int64
+	_, err := fmt.Sscan(m[1], &id)
+	require.NoError(t, err)
+	return id
+}
+
+func TestAcceptance(t *testing.T) {
+	url, adminToken := startServer(t, "a")
+
+	users := map[string]user{}
+	for _, n := range []string{"a", "b", "c", "d"} {
+		users[n] = newUser(t, n)
+	}
+	a, b, c, d := users["a"], users["b"], users["c"], users["d"]
+
+	// a logs in with the admin token and sets up the team.
+	a.login(t, url, adminToken)
+	tokens := map[string]string{}
+	for _, n := range []string{"b", "c", "d"} {
+		tokens[n] = a.tamx(t, "admin", "user", "add", n)
+		require.NotEmpty(t, tokens[n])
+	}
+	a.tamx(t, "admin", "group", "add", "team3")
+	for _, n := range []string{"b", "c", "d"} {
+		a.tamx(t, "admin", "group", "member", "add", "team3", n)
+		users[n].login(t, url, tokens[n])
+	}
+
+	// b files letters from a into corp/billing.
+	b.tamx(t, "rules", "add", "--from", "a", "--folder", "corp/billing")
+
+	// a's repository with a 150 KiB document.
+	repo := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(repo, ".git"), 0o755))
+	doc := bytes.Repeat([]byte("# spec line of the big document\n"), 150*1024/32)
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "spec.md"), doc, 0o600))
+	wantSum := sha256.Sum256(doc)
+
+	sa, sb := a.mcpSession(t, repo), b.mcpSession(t, t.TempDir())
+
+	// (1) a sends a request with the document by relative path.
+	sent := sa.call("send", map[string]any{
+		"to": []string{"b"}, "subject": "Review spec", "body": "Please review.",
+		"kind": "request", "files": []string{"spec.md"},
+	})
+	require.Contains(t, sent, "1 file(s)")
+	sentID := firstID(t, sent)
+
+	// (2) b sees it in corp/billing, not in Inbox.
+	require.Contains(t, sb.call("inbox", map[string]any{"folder": "corp/billing"}), "Review spec")
+	require.Equal(t, "No messages.", sb.call("inbox", map[string]any{}))
+
+	// (3) b reads it: file identical, result text small.
+	letter := sb.call("read", map[string]any{"id": sentID})
+	require.Less(t, len(letter), 2048)
+	require.Contains(t, letter, "[tamx] Message from a")
+	var saved string
+	for _, line := range strings.Split(letter, "\n") {
+		if strings.HasSuffix(line, "spec.md") {
+			saved = strings.TrimSpace(line)
+		}
+	}
+	require.NotEmpty(t, saved, "no saved path in %q", letter)
+	require.True(t, filepath.IsAbs(saved))
+	got, err := os.ReadFile(saved)
+	require.NoError(t, err)
+	require.Equal(t, wantSum, sha256.Sum256(got))
+
+	// (4) b replies; a no longer awaits an answer.
+	require.Contains(t, sa.call("inbox", map[string]any{"folder": "Sent", "awaiting": true}), "Review spec",
+		"before the reply the request must be awaiting")
+	sb.call("reply", map[string]any{"id": sentID, "body": "Looks good."})
+	require.Equal(t, "No messages.", sa.call("inbox", map[string]any{"awaiting": true}))
+	require.Equal(t, "No messages.", sa.call("inbox", map[string]any{"folder": "Sent", "awaiting": true}))
+
+	// (5) a informs the group: b, c, d each get one new letter; a awaits nothing.
+	sa.call("send", map[string]any{"to": []string{"team3"}, "subject": "Release notes", "body": "FYI", "kind": "info"})
+	for _, u := range []user{c, d} {
+		out := u.tamx(t, "inbox")
+		require.Equal(t, 1, strings.Count(out, "Release notes"), "%s inbox: %s", u.name, out)
+	}
+	// b's rule files everything from a into corp/billing.
+	require.Equal(t, 1, strings.Count(b.tamx(t, "inbox", "--folder", "corp/billing"), "Release notes"))
+	require.Equal(t, "No messages.", sa.call("inbox", map[string]any{"awaiting": true}))
+	require.NotContains(t, a.tamx(t, "inbox"), "Release notes", "sender gets no copy")
+}
