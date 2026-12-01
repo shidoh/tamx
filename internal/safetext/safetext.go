@@ -1,0 +1,55 @@
+// Package safetext makes text that came from a server or another person safe to
+// print to a terminal or show to a model.
+package safetext
+
+import (
+	"strings"
+	"unicode"
+)
+
+const replacement = '�'
+
+// Body keeps a multi-line text verbatim except for characters a terminal acts on:
+// C0 controls other than \n and \t, DEL and C1 controls (U+0080-U+009F) become U+FFFD,
+// so escape sequences (cursor moves, OSC 52 clipboard writes, hidden text) are inert.
+// CRLF becomes LF; a lone CR (which lets a line overwrite itself) is replaced.
+func Body(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	return strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\t' {
+			return r
+		}
+		if r < 0x20 || (r >= 0x7f && r <= 0x9f) {
+			return replacement
+		}
+		return r
+	}, s)
+}
+
+// Line makes a single-line field safe: control, format, bidi and line-separator
+// characters become spaces, runs of spaces collapse, and the result is capped at
+// max runes (an ellipsis marks the cut). max <= 0 means no cap.
+func Line(s string, max int) string {
+	var b strings.Builder
+	space := true
+	for _, r := range s {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || unicode.IsSpace(r) || r == ' ' || r == ' ' ||
+			(r >= '‪' && r <= '‮') || (r >= '⁦' && r <= '⁩') {
+			r = ' '
+		}
+		if r == ' ' {
+			if space {
+				continue
+			}
+			space = true
+		} else {
+			space = false
+		}
+		b.WriteRune(r)
+	}
+	out := strings.TrimRight(b.String(), " ")
+	if rs := []rune(out); max > 0 && len(rs) > max {
+		out = string(rs[:max]) + "…"
+	}
+	return out
+}

@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/shidoh/tamx/internal/client"
 )
 
 const (
@@ -29,7 +31,7 @@ func newHealthcheckCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("healthcheck: %w", err)
 			}
-			resp, err := http.DefaultClient.Do(req)
+			resp, err := client.NoRedirect(nil).Do(req) // a redirect is not "healthy"
 			if err != nil {
 				return fmt.Errorf("healthcheck: %w", err)
 			}
