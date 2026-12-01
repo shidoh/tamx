@@ -20,6 +20,7 @@ const (
 	CodeNotFound          = "not_found"
 	CodeUnknownRecipients = "unknown_recipients"
 	CodeTooLarge          = "too_large"
+	CodeTooManyUploads    = "too_many_uploads"
 	CodeBadRequest        = "bad_request"
 	CodeUnknownTeam       = "unknown_team"
 	CodeAPIVersion        = "api_version"

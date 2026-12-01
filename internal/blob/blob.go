@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
+	"time"
 )
 
 const (
@@ -159,6 +161,52 @@ func (s *Store) List() ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// ModTime returns when the blob file was last written.
+func (s *Store) ModTime(sha string) (time.Time, error) {
+	if !hashRe.MatchString(sha) {
+		return time.Time{}, ErrBadHash
+	}
+	st, err := os.Stat(s.path(sha))
+	if err != nil {
+		return time.Time{}, err
+	}
+	return st.ModTime(), nil
+}
+
+// Remove deletes the blob; a missing blob is not an error.
+func (s *Store) Remove(sha string) error {
+	if !hashRe.MatchString(sha) {
+		return ErrBadHash
+	}
+	if err := os.Remove(s.path(sha)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("blob: remove: %w", err)
+	}
+	return nil
+}
+
+// RemoveStaleTemps removes temp files of unfinished uploads last written more than age before now.
+func (s *Store) RemoveStaleTemps(age time.Duration, now time.Time) (int, error) {
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return 0, fmt.Errorf("blob: list temps: %w", err)
+	}
+	removed := 0
+	for _, e := range entries {
+		if !e.Type().IsRegular() || !strings.HasPrefix(e.Name(), tempPrefix) {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || now.Sub(info.ModTime()) <= age {
+			continue
+		}
+		if err := os.Remove(filepath.Join(s.dir, e.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return removed, fmt.Errorf("blob: remove temp: %w", err)
+		}
+		removed++
+	}
+	return removed, nil
 }
 
 // CheckWritable creates and removes a temp file in the store directory.

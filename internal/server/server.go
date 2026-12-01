@@ -30,6 +30,8 @@ const (
 	defaultMaxBody        = 64 << 10
 	defaultMaxAttachment  = 50 << 20
 	defaultMaxAttachments = 10
+	// defaultMaxPendingUploads caps uploads a user has not attached to a letter yet.
+	defaultMaxPendingUploads = 20
 	// jsonEscapeFactor is the worst-case growth of a body in JSON (a control or '<' byte becomes \u00XX).
 	jsonEscapeFactor = 6
 	// jsonHeadroom is extra room for the JSON envelope around the message body.
@@ -40,6 +42,8 @@ const (
 	blobDirName       = "blobs"
 	shutdownTimeout   = 10 * time.Second
 	readHeaderTimeout = 10 * time.Second
+	// staleTempAge is how old an unfinished upload file must be to be removed at start.
+	staleTempAge = time.Hour
 )
 
 // Config is the server configuration (TOML).
@@ -52,7 +56,9 @@ type Config struct {
 	MaxBody        int64  `toml:"max_body"`
 	MaxAttachment  int64  `toml:"max_attachment"`
 	MaxAttachments int    `toml:"max_attachments"`
-	LogFormat      string `toml:"log_format"`
+	// MaxPendingUploads caps the uploads of one user not yet attached to a letter he sent.
+	MaxPendingUploads int    `toml:"max_pending_uploads"`
+	LogFormat         string `toml:"log_format"`
 }
 
 // TLSEnabled reports whether both TLS files are configured.
@@ -68,6 +74,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.MaxAttachments == 0 {
 		c.MaxAttachments = defaultMaxAttachments
+	}
+	if c.MaxPendingUploads == 0 {
+		c.MaxPendingUploads = defaultMaxPendingUploads
 	}
 	if c.LogFormat == "" {
 		c.LogFormat = logFormatText
@@ -99,6 +108,8 @@ func (c Config) validateValues() error {
 		return errors.New("max_attachment must not be negative")
 	case c.MaxAttachments < 0:
 		return errors.New("max_attachments must not be negative")
+	case c.MaxPendingUploads < 0:
+		return errors.New("max_pending_uploads must not be negative")
 	}
 	return validateLogFormat(c.LogFormat)
 }
@@ -354,6 +365,11 @@ func Run(ctx context.Context, cfg Config) error {
 	blobs, err := blob.New(filepath.Join(cfg.DataDir, blobDirName), cfg.MaxAttachment)
 	if err != nil {
 		return err
+	}
+	if n, err := blobs.RemoveStaleTemps(staleTempAge, time.Now()); err != nil {
+		log.Warn("removing stale upload files", "err", err)
+	} else if n > 0 {
+		log.Info("removed stale upload files", "count", n)
 	}
 	srv := &http.Server{Addr: cfg.Listen, Handler: newHandler(cfg, db, blobs, log), ReadHeaderTimeout: readHeaderTimeout, IdleTimeout: idleTimeout}
 

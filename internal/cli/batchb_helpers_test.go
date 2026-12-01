@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -13,6 +14,8 @@ import (
 	"github.com/shidoh/tamx/internal/cli"
 	"github.com/shidoh/tamx/internal/server"
 )
+
+func stringsReader(s string) *strings.Reader { return strings.NewReader(s) }
 
 // runBoth runs the CLI and returns stdout and stderr separately.
 func runBoth(t *testing.T, cfgPath string, args ...string) (stdout, stderr string, err error) {

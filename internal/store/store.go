@@ -67,6 +67,8 @@ type Store interface {
 	HasAttachmentAccess(ctx context.Context, userID int64, sha string) (bool, error)
 	// RecordBlobUpload remembers that the user uploaded the blob sha.
 	RecordBlobUpload(ctx context.Context, userID int64, sha string) error
+	// PendingUploads counts the user's uploads not attached to any letter he sent.
+	PendingUploads(ctx context.Context, userID int64) (int, error)
 	// CanAttach reports whether the user uploaded the blob sha or has access to it through a letter.
 	CanAttach(ctx context.Context, userID int64, sha string) (bool, error)
 	TouchEndpoint(ctx context.Context, userID int64, endpoint string) error

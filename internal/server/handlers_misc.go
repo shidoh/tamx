@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -50,6 +51,17 @@ func (s *server) handleDirectory(w http.ResponseWriter, r *http.Request, _ store
 func (s *server) handleBlobUpload(w http.ResponseWriter, r *http.Request, u store.User) {
 	if r.ContentLength > s.cfg.MaxAttachment {
 		s.fail(w, blob.ErrTooLarge)
+		return
+	}
+	pending, err := s.st.PendingUploads(r.Context(), u.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if pending >= s.cfg.MaxPendingUploads {
+		writeError(w, http.StatusTooManyRequests, api.CodeTooManyUploads, fmt.Sprintf(
+			"%d uploaded files are not attached to a letter yet (limit %d); send them or wait for the administrator's cleanup",
+			pending, s.cfg.MaxPendingUploads))
 		return
 	}
 	sha, size, err := s.blobs.Put(r.Body)

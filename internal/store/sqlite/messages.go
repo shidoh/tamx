@@ -368,6 +368,46 @@ func (d *DB) RecordBlobUpload(ctx context.Context, userID int64, sha string) err
 	return nil
 }
 
+// PendingUploads counts the user's uploads not attached to any letter he sent.
+func (d *DB) PendingUploads(ctx context.Context, userID int64) (int, error) {
+	var n int
+	err := d.sql.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM blob_uploads b WHERE b.user_id=? AND NOT EXISTS (
+			SELECT 1 FROM attachments a JOIN messages m ON m.id=a.message_id
+			WHERE a.sha256=b.sha256 AND m.sender_id=b.user_id)`, userID).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count pending uploads: %w", err)
+	}
+	return n, nil
+}
+
+// ForgetUnusedBlob drops the upload records of a blob that no letter carries and that nobody
+// uploaded after cutoff. It reports whether the blob is unused, so its file may be removed.
+func (d *DB) ForgetUnusedBlob(ctx context.Context, sha string, cutoff time.Time) (bool, error) {
+	var unused bool
+	err := d.inTx(ctx, func(tx *sql.Tx) error {
+		var used bool
+		if err := tx.QueryRowContext(ctx,
+			`SELECT EXISTS (SELECT 1 FROM attachments WHERE sha256=?)
+			     OR EXISTS (SELECT 1 FROM blob_uploads WHERE sha256=? AND created_at>?)`,
+			sha, sha, cutoff.UTC().Format(time.RFC3339)).Scan(&used); err != nil {
+			return err
+		}
+		if used {
+			return nil
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM blob_uploads WHERE sha256=?`, sha); err != nil {
+			return err
+		}
+		unused = true
+		return nil
+	})
+	if err != nil {
+		return false, fmt.Errorf("forget blob %s: %w", sha, err)
+	}
+	return unused, nil
+}
+
 // CanAttach reports whether the user uploaded the blob sha or sent or received a letter carrying it.
 func (d *DB) CanAttach(ctx context.Context, userID int64, sha string) (bool, error) {
 	var uploaded bool

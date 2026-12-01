@@ -24,15 +24,22 @@ type env struct {
 	dir    string
 	cfg    Config
 	db     *sqlite.DB
+	blobs  *blob.Store
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T) *env { return newEnvCfg(t, nil) }
+
+// newEnvCfg is newEnv with the config adjusted by tune (nil leaves the defaults).
+func newEnvCfg(t *testing.T, tune func(*Config)) *env {
 	t.Helper()
 	dir := t.TempDir()
 	db, err := sqlite.Open(filepath.Join(dir, "tamx.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	cfg := Config{Team: "acme", DataDir: dir}
+	if tune != nil {
+		tune(&cfg)
+	}
 	cfg = cfg.withDefaults()
 	blobs, err := blob.New(filepath.Join(dir, "blobs"), cfg.MaxAttachment)
 	require.NoError(t, err)
@@ -45,7 +52,7 @@ func newEnv(t *testing.T) *env {
 	}
 	srv := httptest.NewServer(New(cfg, db, blobs))
 	t.Cleanup(srv.Close)
-	return &env{srv: srv, tokens: tokens, dir: dir, cfg: cfg, db: db}
+	return &env{srv: srv, tokens: tokens, dir: dir, cfg: cfg, db: db, blobs: blobs}
 }
 
 func (e *env) do(t *testing.T, user, method, path string, body io.Reader, hdr ...string) *http.Response {

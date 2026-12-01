@@ -37,7 +37,7 @@ func simpleCmd(deps Deps, use, short string, nargs int, do apiAction) *cobra.Com
 
 func newAdminCmd(deps Deps) *cobra.Command {
 	cmd := &cobra.Command{Use: "admin", Short: "Administer users and groups (administrator token required)"}
-	cmd.AddCommand(newAdminUserCmd(deps), newAdminGroupCmd(deps), newAdminAuditCmd(deps))
+	cmd.AddCommand(newAdminUserCmd(deps), newAdminGroupCmd(deps), newAdminAuditCmd(deps), newAdminBlobsCmd())
 	return cmd
 }
 
