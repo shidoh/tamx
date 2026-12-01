@@ -218,6 +218,16 @@ func (d *DB) names(ctx context.Context, query string) ([]string, error) {
 // ResolveRecipients expands users and groups into distinct user IDs (in first-seen order)
 // and returns the names that match neither.
 func (d *DB) ResolveRecipients(ctx context.Context, names []string) ([]int64, []string, error) {
+	return resolveRecipients(ctx, d.sql, names)
+}
+
+// queryer is satisfied by *sql.DB and *sql.Tx, so resolution can run inside a transaction.
+type queryer interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func resolveRecipients(ctx context.Context, q queryer, names []string) ([]int64, []string, error) {
 	var ids []int64
 	var unknown []string
 	seen := map[int64]bool{}
@@ -229,7 +239,7 @@ func (d *DB) ResolveRecipients(ctx context.Context, names []string) ([]int64, []
 	}
 	for _, name := range names {
 		var uid int64
-		err := d.sql.QueryRowContext(ctx, `SELECT id FROM users WHERE name=?`, name).Scan(&uid)
+		err := q.QueryRowContext(ctx, `SELECT id FROM users WHERE name=?`, name).Scan(&uid)
 		if err == nil {
 			add(uid)
 			continue
@@ -238,7 +248,7 @@ func (d *DB) ResolveRecipients(ctx context.Context, names []string) ([]int64, []
 			return nil, nil, err
 		}
 		var gid int64
-		err = d.sql.QueryRowContext(ctx, `SELECT id FROM groups WHERE name=?`, name).Scan(&gid)
+		err = q.QueryRowContext(ctx, `SELECT id FROM groups WHERE name=?`, name).Scan(&gid)
 		if errors.Is(err, sql.ErrNoRows) {
 			unknown = append(unknown, name)
 			continue
@@ -246,7 +256,7 @@ func (d *DB) ResolveRecipients(ctx context.Context, names []string) ([]int64, []
 		if err != nil {
 			return nil, nil, err
 		}
-		members, err := d.groupMemberIDs(ctx, gid)
+		members, err := groupMemberIDs(ctx, q, gid)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -257,8 +267,8 @@ func (d *DB) ResolveRecipients(ctx context.Context, names []string) ([]int64, []
 	return ids, unknown, nil
 }
 
-func (d *DB) groupMemberIDs(ctx context.Context, gid int64) ([]int64, error) {
-	rows, err := d.sql.QueryContext(ctx,
+func groupMemberIDs(ctx context.Context, q queryer, gid int64) ([]int64, error) {
+	rows, err := q.QueryContext(ctx,
 		`SELECT user_id FROM group_members WHERE group_id=? ORDER BY user_id`, gid)
 	if err != nil {
 		return nil, err

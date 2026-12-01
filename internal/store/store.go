@@ -4,6 +4,8 @@ package store
 import (
 	"context"
 	"errors"
+
+	"github.com/shidoh/tamx/internal/model"
 )
 
 var (
@@ -22,7 +24,7 @@ type User struct {
 	Admin bool
 }
 
-// Store is the storage interface; later tasks extend it with message methods.
+// Store is the storage interface; later tasks extend it.
 type Store interface {
 	CreateUser(ctx context.Context, name string, admin bool) (token string, err error)
 	RotateToken(ctx context.Context, name string) (string, error)
@@ -32,5 +34,10 @@ type Store interface {
 	RemoveMember(ctx context.Context, group, user string) error
 	Directory(ctx context.Context) (users []string, groups map[string][]string, err error)
 	ResolveRecipients(ctx context.Context, names []string) (userIDs []int64, unknown []string, err error)
+	CreateMessage(ctx context.Context, m NewMessage, route Router) (model.Message, error)
+	ListMessages(ctx context.Context, userID int64, q ListQuery) ([]Header, error)
+	GetMessage(ctx context.Context, userID, id int64) (model.Message, error)
+	MarkRead(ctx context.Context, userID, id int64) error
+	Move(ctx context.Context, userID int64, ids []int64, folder string) error
 	Close() error
 }

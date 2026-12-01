@@ -29,6 +29,35 @@ var migrations = []string{
 		user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
 		PRIMARY KEY (group_id, user_id)
 	);`,
+	`CREATE TABLE messages (
+		id              INTEGER PRIMARY KEY AUTOINCREMENT,
+		thread_id       INTEGER NOT NULL,
+		in_reply_to     INTEGER REFERENCES messages(id),
+		sender_id       INTEGER NOT NULL REFERENCES users(id),
+		subject         TEXT NOT NULL,
+		body            TEXT NOT NULL,
+		kind            TEXT NOT NULL,
+		client          TEXT NOT NULL,
+		recipients_json TEXT NOT NULL,
+		created_at      TEXT NOT NULL
+	);
+	CREATE INDEX messages_thread ON messages(thread_id, id);
+	CREATE INDEX messages_sender ON messages(sender_id, id);
+	CREATE TABLE attachments (
+		message_id INTEGER NOT NULL REFERENCES messages(id),
+		name       TEXT NOT NULL,
+		sha256     TEXT NOT NULL,
+		size       INTEGER NOT NULL
+	);
+	CREATE INDEX attachments_message ON attachments(message_id);
+	CREATE TABLE deliveries (
+		message_id INTEGER NOT NULL REFERENCES messages(id),
+		user_id    INTEGER NOT NULL REFERENCES users(id),
+		folder     TEXT NOT NULL,
+		is_read    INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (message_id, user_id)
+	);
+	CREATE INDEX deliveries_user_folder ON deliveries(user_id, folder, message_id);`,
 }
 
 // DB is the SQLite-backed store.
