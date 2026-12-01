@@ -1,0 +1,155 @@
+# Administering tamx
+
+For the server administrator and for group managers. Installing and configuring the server is in
+[setup.md](setup.md); backups, upgrades, TLS and monitoring are in [deploy.md](deploy.md); everyday
+mail operations are in [usage.md](usage.md).
+
+Everything here is done from a person's CLI. The agent has no administration tools (it has the seven
+mail tools only). All commands accept `--account NAME`; `tamx admin …` needs a token with
+administrator rights, so run `tamx login` with it first.
+
+## Roles
+
+| Role | Can |
+| --- | --- |
+| **Administrator** | Everything: create and manage users, tokens and admin rights; create, delete, open and close groups; appoint managers; change members of any group; read the audit log. |
+| **Group manager** (of a given group) | Add and remove members of that group (`tamx group add`, `tamx group remove`). Nothing else on the group. |
+| **Member / regular user** | Send and read mail, manage their own folders and rules, join open groups, leave any group (`tamx group join`, `tamx group leave`, `tamx group list`). |
+
+Names of users and groups share one namespace: `^[a-z0-9][a-z0-9._-]{0,31}$`.
+
+## First administrator
+
+`init` creates the database and the first administrator and prints the token once; the server stores
+only its hash.
+
+```bash
+tamx init --config /etc/tamx/server.toml --admin sam
+tamx login --server https://tamx.example.com:8443 --token <token>
+```
+
+Under Docker, Compose or Helm, `init` is run inside the container; see
+[setup.md](setup.md#13-first-run) and [deploy.md](deploy.md). Save the token in a password manager and
+create a second administrator as soon as possible (see below).
+
+## Users
+
+```bash
+tamx admin user add ivan                  # prints the token once
+tamx admin user add petya --admin         # an administrator
+tamx admin user list                      # rights, state, last visit per endpoint
+tamx admin user disable ivan
+tamx admin user enable ivan
+tamx admin user admin petya               # grant administrator rights
+tamx admin user unadmin petya             # revoke them
+tamx admin user token ivan                # issue a new token
+```
+
+**Handing over a token.** The token is shown once and cannot be recovered. Give it to the person through a
+channel that is not a group chat or an email thread kept for years (a password manager share, or a
+one-time secret link), and have them run `tamx login` right away. Do not paste it into a ticket.
+
+**Disabled users.** `disable` takes effect immediately: the token is no longer accepted
+(`unauthorized`), letters to the user fail with `unknown_recipients`, and they drop out of group
+deliveries. Their existing letters, folders and rules are kept, and `enable` restores everything.
+`list` marks them `[disabled]`.
+
+**Last administrator.** The last administrator cannot be revoked with `unadmin` or disabled; the
+server answers with a `conflict` error. Grant admin rights to someone else first.
+
+**Rotating a token.** `tamx admin user token NAME` prints a new token and the old one stops working at
+once. The person runs `tamx login --server … --token <new>` again (the same account name is updated).
+A **lost token** is handled the same way: there is nothing to recover, issue a new one. An
+administrator's token is rotated by another administrator, or by themselves.
+
+## Groups
+
+A new group is **closed**. Only the administrator creates and deletes groups, appoints managers and
+changes the open flag.
+
+```bash
+tamx admin group add backend
+tamx admin group open backend             # anyone can join and leave on their own
+tamx admin group close backend            # only managers and administrators add members
+tamx admin group manager add backend ivan
+tamx admin group manager remove backend ivan
+tamx admin group member add backend petr
+tamx admin group member remove backend petr
+tamx admin group delete backend           # members and managers are removed; sent letters keep the address
+```
+
+A letter to a group reaches each member as of the time of sending; people who join later do not see
+older letters. `tamx directory` shows groups as `backend (open; managers: ivan; ivan, petr)`.
+
+### Group managers
+
+A manager works with their own group only:
+
+```bash
+tamx group list                           # groups and your role in each
+tamx group add backend petr
+tamx group remove backend petr
+```
+
+Members use `tamx group join GROUP` (open groups only) and `tamx group leave GROUP` (also for closed
+groups). Joining a closed group is not possible; ask a manager.
+
+## Audit log
+
+Every change to users and groups (who, what, to whom, when) is written to the log in the same
+transaction as the change. Tokens never reach it.
+
+```bash
+tamx admin audit                          # newest first, 50 entries by default
+tamx admin audit --limit 200              # at most 500
+```
+
+## Recipes
+
+**Onboard a person**
+
+```bash
+tamx admin user add ivan                  # copy the token, hand it over securely
+tamx admin group member add backend ivan  # or ask the group's manager to run: tamx group add backend ivan
+```
+
+Then send them [usage.md](usage.md#first-connection): `tamx login`, add the MCP server to their agent.
+
+**Offboard a person**
+
+```bash
+tamx admin user disable ivan              # token stops working, they drop out of group deliveries
+tamx admin audit --limit 5                # confirm
+```
+
+Their letters and rules stay. Disabling is reversible; there is no command that deletes a user.
+If their machine may be compromised, disabling already blocks the token.
+
+**A team lead manages their group**
+
+```bash
+tamx admin group add platform             # administrator, once
+tamx admin group manager add platform lead
+tamx admin group open platform            # optional: let people join themselves
+# the lead, from then on:
+tamx group add platform newcomer
+tamx group remove platform leaver
+```
+
+**Rotate all tokens after a leak**
+
+There is no bulk command; rotate per user and hand each token over.
+
+```bash
+tamx admin user list                      # the names
+tamx admin user token ivan                # repeat for every user, administrators included
+```
+
+The old token of each user stops working at once, so rotate your own last (the command is run with a
+token that is about to be invalidated: copy the new one before closing the terminal). If the leak
+included the server's data directory or backups, also review `tamx admin audit` for unexpected changes.
+
+## Operations
+
+Backups (`tamx backup`), restore, upgrades, TLS, health checks and monitoring are covered in
+[deploy.md](deploy.md).

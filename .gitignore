@@ -1,3 +1,5 @@
 /tamx
 /dist/
 /deploy/compose/.env
+/docs/superpowers/
+/.superpowers/

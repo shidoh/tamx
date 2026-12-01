@@ -23,7 +23,7 @@ func newAdminUserCmd(deps Deps) *cobra.Command {
 			}
 			return formatUsers(users), nil
 		}),
-		userActionCmd(deps, "disable", "Disable a user: the token stops working, letters to him are refused", "Disabled %s."),
+		userActionCmd(deps, "disable", "Disable a user: the token stops working, letters addressed to them are refused (unknown_recipients)", "Disabled %s."),
 		userActionCmd(deps, "enable", "Enable a disabled user", "Enabled %s."),
 		userActionCmd(deps, "admin", "Grant administrator rights", "%s is now an administrator."),
 		userActionCmd(deps, "unadmin", "Revoke administrator rights (not from the last administrator)", "%s is no longer an administrator."),

@@ -2,10 +2,6 @@ version: 2
 
 project_name: tamx
 
-before:
-  hooks:
-    - go mod tidy
-
 builds:
   - id: tamx
     main: ./cmd/tamx
@@ -29,10 +25,14 @@ archives:
     files:
       - LICENSE
       - README.md
+      - CHANGELOG.md
 
 checksum:
   name_template: SHA256SUMS
   algorithm: sha256
 
 changelog:
-  disable: true
+  disable: true # notes come from CHANGELOG.md via --release-notes
+
+release:
+  prerelease: auto # tags like v0.2.0-rc1 are marked as pre-releases

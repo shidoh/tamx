@@ -1,16 +1,19 @@
-# Установка и настройка tamx
+# Installing and configuring tamx
 
-Две роли: **администратор** ставит сервер и заводит людей, **участник** ставит клиент и подключает
-своего агента. Клиент и сервер — один и тот же бинарник `tamx`.
+Two roles: the **administrator** installs the server and creates users; a **member** installs the client
+and connects their agent. Client and server are the same `tamx` binary.
 
-## 1. Сервер
+After this guide: [usage.md](usage.md) (sending, reading, rules, safety), [admin.md](admin.md) (users, groups,
+roles) and [deploy.md](deploy.md) (operations).
 
-### 1.1 Бинарник
+## 1. Server
 
-Релизы собирает workflow `.github/workflows/release.yml` (GoReleaser) на каждый тег `v*`: архивы
-`tamx_<версия>_<os>_<arch>.tar.gz` (для Windows — `.zip`) для darwin/linux/windows × amd64/arm64 и файл
-`SHA256SUMS` лежат в GitHub Releases. Пока репозиторий закрытый, скачивание требует доступа к нему
-(например, `gh release download`). Либо соберите сами: `go build -o tamx ./cmd/tamx`.
+### 1.1 Binary
+
+Releases are built by the `.github/workflows/release.yml` workflow (GoReleaser) on every `v*` tag:
+`tamx_<version>_<os>_<arch>.tar.gz` archives (`.zip` for Windows) for darwin/linux/windows × amd64/arm64
+and a `SHA256SUMS` file are published in GitHub Releases. While the repository is private, downloading
+requires access to it (for example, `gh release download`). Or build it yourself: `go build -o tamx ./cmd/tamx`.
 
 ```bash
 V=0.1.0; OS=linux; ARCH=amd64     # darwin | linux | windows; amd64 | arm64
@@ -21,45 +24,45 @@ sudo install -m 0755 tamx /usr/local/bin/tamx
 tamx version
 ```
 
-### 1.2 Конфиг
+### 1.2 Config
 
-Образец со всеми ключами — `deploy/server.example.toml`:
+A sample with all keys is in `deploy/server.example.toml`:
 
 ```toml
-listen   = "0.0.0.0:8443"    # адрес (обязательно)
-data_dir = "/var/lib/tamx"   # база tamx.db и вложения blobs/ (обязательно)
-team     = "corp"             # часть адреса после «@» (обязательно)
+listen   = "0.0.0.0:8443"    # address (required)
+data_dir = "/var/lib/tamx"   # tamx.db database and blobs/ attachments (required)
+team     = "corp"             # the part of the address after "@" (required)
 
 # tls_cert = "/etc/tamx/fullchain.pem"
 # tls_key  = "/etc/tamx/privkey.pem"
 
-# max_body        = 65536      # тело письма, байт (по умолчанию 64 KiB)
-# max_attachment  = 52428800   # одно вложение, байт (по умолчанию 50 MiB)
-# max_attachments = 10         # вложений в письме (по умолчанию 10)
+# max_body        = 65536      # letter body, bytes (default 64 KiB)
+# max_attachment  = 52428800   # one attachment, bytes (default 50 MiB)
+# max_attachments = 10         # attachments per letter (default 10)
 
-# log_format = "text"          # text | json (JSON-строки в stdout)
+# log_format = "text"          # text | json (JSON lines on stdout)
 ```
 
-Неизвестный ключ в конфиге — ошибка запуска.
+An unknown key in the config is a startup error.
 
-**TLS.** Если заданы оба `tls_cert` и `tls_key`, сервер сам отдаёт HTTPS. Задать только один из них
-нельзя. Без них сервер работает по обычному HTTP: так можно только за обратным прокси, который
-терминирует TLS (nginx, Caddy), либо в закрытой сети — токен идёт открытым текстом. Адрес для клиентов
-в первом случае `https://…`, во втором — адрес прокси.
+**TLS.** If both `tls_cert` and `tls_key` are set, the server serves HTTPS itself. Setting only one of
+them is not allowed. Without them the server speaks plain HTTP: do this only behind a reverse proxy that
+terminates TLS (nginx, Caddy) or on a closed network, because the token travels in clear text. The
+address for clients is `https://…` in the first case and the proxy's address in the second.
 
-### 1.3 Первый запуск
+### 1.3 First run
 
 ```bash
 sudo useradd --system --home /var/lib/tamx tamx
 sudo mkdir -p /etc/tamx /var/lib/tamx && sudo chown tamx: /var/lib/tamx
-sudo cp deploy/server.example.toml /etc/tamx/server.toml   # правим team, TLS
+sudo cp deploy/server.example.toml /etc/tamx/server.toml   # edit team, TLS
 
 sudo -u tamx tamx init --config /etc/tamx/server.toml --admin sam
-# напечатает токен администратора — один раз, сохраните
+# prints the administrator token once; save it
 ```
 
-`init` создаёт базу и первого администратора. Токен хранится на сервере только в виде хеша; потерянный
-токен перевыпускается (`tamx admin user token`).
+`init` creates the database and the first administrator. The server stores only a hash of the token; a
+lost token is reissued with `tamx admin user token`; see [admin.md](admin.md#users).
 
 ### 1.4 systemd
 
@@ -70,20 +73,21 @@ sudo systemctl enable --now tamx
 journalctl -u tamx -f
 ```
 
-Юнит запускает `/usr/local/bin/tamx serve --config /etc/tamx/server.toml` от пользователя `tamx`;
-данные пишутся только в `/var/lib/tamx` (если у вас другой `data_dir` — поправьте `ReadWritePaths`).
-Сертификаты должны читаться пользователем `tamx`.
+The unit runs `/usr/local/bin/tamx serve --config /etc/tamx/server.toml` as user `tamx`; data is written
+only to `/var/lib/tamx` (if your `data_dir` is different, adjust `ReadWritePaths`). The certificates must
+be readable by user `tamx`.
 
 ### 1.5 Docker
 
-Образ: `ghcr.io/shidoh/tamx:<тег>` (и `:latest`) — публикуется тем же release-workflow на каждый тег
-`v*`; пока репозиторий закрытый, нужен `docker login ghcr.io` с токеном `read:packages`. Либо соберите
-сами: `docker build -t tamx .` (в образе `/data` — том, порт 8443, процесс не от root). Ниже образ
-называется `tamx` — подставьте `ghcr.io/shidoh/tamx:<тег>`, если берёте готовый. Конфиг лежит в
-`/data/server.toml`, внутри образа `data_dir = "/data"`, `listen = "0.0.0.0:8443"`.
+Image: `ghcr.io/shidoh/tamx:<tag>` (and `:latest`) is published by the same release workflow on every `v*`
+tag; while the repository is private, you need `docker login ghcr.io` with a `read:packages` token. Or
+build it yourself: `docker build -t tamx .` (in the image `/data` is a volume, the port is 8443, and the
+process does not run as root). Below the image is called `tamx`; substitute `ghcr.io/shidoh/tamx:<tag>`
+if you use the prebuilt one. The config is at `/data/server.toml`; inside the image
+`data_dir = "/data"` and `listen = "0.0.0.0:8443"`.
 
 ```bash
-# server.toml рядом: listen = "0.0.0.0:8443", data_dir = "/data", team = "corp"
+# server.toml alongside: listen = "0.0.0.0:8443", data_dir = "/data", team = "corp"
 docker run --rm -v tamx-data:/data -v "$PWD/server.toml:/data/server.toml:ro" \
   --entrypoint /tamx tamx init --config /data/server.toml --admin sam
 
@@ -91,99 +95,31 @@ docker run -d --name tamx -p 8443:8443 \
   -v tamx-data:/data -v "$PWD/server.toml:/data/server.toml:ro" tamx
 ```
 
-Для `init` нужен `--entrypoint /tamx`: точка входа образа сразу запускает `serve`. Сертификаты для
-TLS примонтируйте в контейнер и укажите их пути в `server.toml`.
+`init` needs `--entrypoint /tamx`: the image's entrypoint starts `serve` right away. Mount the TLS
+certificates into the container and give their paths in `server.toml`.
 
-Docker Compose с автоматическим HTTPS (Caddy) и бэкапами, Helm-чарт для Kubernetes, бэкапы,
-восстановление, обновления и мониторинг — в [deploy.md](deploy.md).
+Docker Compose with automatic HTTPS (Caddy) and backups, the Helm chart for Kubernetes, backups,
+restore, upgrades and monitoring are covered in [deploy.md](deploy.md).
 
-## 2. Пользователи и группы
-
-Команды `tamx admin …` вызываются с машины администратора после `tamx login` с его токеном (раздел 3).
-Имена пользователей и групп — общее пространство: `^[a-z0-9][a-z0-9._-]{0,31}$`.
+## 2. Client
 
 ```bash
-tamx admin user add ivan                 # токен выводится один раз — передайте человеку
-tamx admin user add petya --admin        # ещё один администратор
-tamx admin user token ivan               # выдать новый токен (старый перестаёт работать)
-
-tamx admin group add backend
-tamx admin group member add backend ivan
-tamx admin group member remove backend ivan
-```
-
-Адрес — `имя` или `имя@team` (команда из конфига сервера); чужая команда — ошибка. Письмо группе
-получает каждый её участник на момент отправки; кто вступил позже, старых писем не увидит.
-Отправитель видит своё письмо в папке `Sent`; копию во «Входящие» он получает, только если указал
-себя среди адресатов лично или через свою точку (раздел 7), но не через группу.
-
-### 2.1 Администрирование и группы
-
-Роли: **администратор** сервера может всё; **менеджер группы** добавляет и убирает участников своей
-группы; **обычный пользователь** вступает в открытые группы и выходит из любых. Управление — только
-из CLI человека: у агента инструментов администрирования нет. Все команды принимают `--account`.
-
-Пользователи (администратор):
-
-```bash
-tamx admin user list                     # имя, [admin], [disabled], точки и время последнего визита
-tamx admin user disable ivan             # токен перестаёт приниматься, письма ему — unknown_recipients,
-                                         # из рассылок групп выпадает; его письма и правила сохраняются
-tamx admin user enable ivan
-tamx admin user admin petya              # выдать права администратора
-tamx admin user unadmin petya            # снять; последнего администратора снять или отключить нельзя (conflict)
-```
-
-Группы (администратор). Новая группа закрыта.
-
-```bash
-tamx admin group open backend            # любой может вступить сам
-tamx admin group close backend
-tamx admin group manager add backend ivan
-tamx admin group manager remove backend ivan
-tamx admin group delete backend          # участники и менеджеры снимаются; в отправленных письмах адрес остаётся
-```
-
-Любой пользователь:
-
-```bash
-tamx group list                          # backend [open] managers: ivan; members: 3; you: member
-tamx group join backend                  # только в открытую группу, иначе forbidden
-tamx group leave backend                 # выйти можно и из закрытой
-tamx group add backend petr              # менеджер группы (или администратор)
-tamx group remove backend petr
-```
-
-`tamx directory` и инструмент агента `directory` показывают у групп пометку `open` и менеджеров:
-`backend (open; managers: ivan; ivan, petr)`.
-
-Журнал: каждое изменение пользователей и групп (кто, что, над кем, когда) пишется в журнал в той же
-транзакции, что и само изменение. Токены в журнал не попадают.
-
-```bash
-tamx admin audit                         # последние 50 записей, новые сверху
-tamx admin audit --limit 200             # не больше 500
-```
-
-## 3. Клиент
-
-```bash
-tamx login --server https://tamx.example.com:8443 --token <токен>
+tamx login --server https://tamx.example.com:8443 --token <token>
 # Logged in as ivan@corp.
 ```
 
-`login` проверяет токен и сохраняет учётку в конфиг (учётка `default`, если не указан `--account`).
-Дополнительные флаги:
+`login` verifies the token and saves the account to the config (account `default` if `--account` is not
+given). Additional flags:
 
-- `--inbox-dir DIR` — куда `read` сохраняет письма и вложения (по умолчанию `~/tamx/inbox`);
-- `--allow DIR` — папка, откуда агенту разрешено прикладывать файлы (можно повторять);
-- `--account NAME`, `--default` — несколько серверов, раздел 8.
+- `--inbox-dir DIR`: where `read` saves letters and attachments (default `~/tamx/inbox`);
+- `--allow DIR`: a folder the agent is allowed to attach files from (repeatable);
+- `--account NAME`, `--default`: several servers, see [usage.md](usage.md#multiple-accounts).
 
-Конфиг — `<os.UserConfigDir()>/tamx/config.toml` (на macOS `~/Library/Application Support/tamx/`,
-на Linux `~/.config/tamx/`), права 0600. Другой путь — переменная `TAMX_CONFIG`. Поля:
+The config is `<os.UserConfigDir()>/tamx/config.toml` (`~/Library/Application Support/tamx/` on macOS,
+`~/.config/tamx/` on Linux), mode 0600. Use the `TAMX_CONFIG` variable for another path. Fields:
 
 ```toml
-machine         = "laptop"        # имя этой машины в точках; по умолчанию — короткое имя хоста
+machine         = "laptop"        # this machine's name in endpoints; defaults to the short hostname
 inbox_dir       = "~/tamx/inbox"
 allowed_dirs    = ["~/Documents/notes/team"]
 default_account = "default"
@@ -192,26 +128,23 @@ default_account = "default"
 name       = "default"
 server_url = "https://tamx.example.com:8443"
 token      = "…"
-team       = "corp"                # узнаётся у сервера при login
+team       = "corp"                # learned from the server at login
 ```
 
-Неизвестный ключ в конфиге — ошибка. Старый конфиг с `server_url` и `token` на верхнем уровне
-читается как одна учётка `default` и не переписывается, пока вы снова не выполните `login`.
+An unknown key in the config is an error. An old config with `server_url` and `token` at the top level
+is read as a single `default` account and is not rewritten until you run `login` again.
 
-Проверка: `tamx directory` покажет пользователей и группы, которым можно писать.
+To check: `tamx directory` lists the users and groups you can write to.
 
-Человек в CLI может всё то же, что агент: `tamx send --to backend --subject "…" --body "…" --file report.md`,
-`tamx inbox --unread`, `tamx read corp#12`, `tamx reply corp#12 --body "…"`, `tamx move --to-folder Archive corp#12…`.
-Номер письма — `<команда>#<id>`, как его показывает `inbox`; голый номер (`12`) работает, если учётка одна
-или указан `--account`.
-Флаги — в `tamx <команда> --help`.
+A person can do from the CLI everything the agent can; see [usage.md](usage.md). Users and groups are
+created by an administrator: [admin.md](admin.md).
 
-## 4. Подключение агента
+## 3. Connecting an agent
 
-Агент запускает `tamx mcp` как stdio MCP-сервер. Инструментов семь: `send`, `reply`, `inbox`, `read`,
-`move`, `rules`, `directory`. Флаги `tamx mcp`: `--client` (имя харнесса: пишется в письма и даёт точку `<client>.<machine>`,
-по умолчанию `mcp`),
-`--repo` (репозиторий для вложений; по умолчанию корень git-репозитория текущего каталога).
+The agent runs `tamx mcp` as a stdio MCP server. There are seven tools: `send`, `reply`, `inbox`, `read`,
+`move`, `rules`, `directory`. `tamx mcp` flags: `--client` (the harness name: it is written into letters
+and yields the endpoint `<client>.<machine>`, default `mcp`),
+`--repo` (the repository for attachments; defaults to the git root of the current directory).
 
 ### Claude Code
 
@@ -221,7 +154,7 @@ claude mcp add --scope user tamx -- tamx mcp
 
 ### Hermes
 
-В `~/.hermes/config.yaml`:
+In `~/.hermes/config.yaml`:
 
 ```yaml
 mcp_servers:
@@ -230,189 +163,8 @@ mcp_servers:
     args: [mcp, --client, hermes]
 ```
 
-`tamx` должен быть в `PATH` агента, иначе укажите полный путь в `command`.
+`tamx` must be in the agent's `PATH`; otherwise give the full path in `command`.
 
-## 5. Какие файлы агент может приложить
-
-Файл читает клиент, а не модель, поэтому ограничение стоит в клиенте. Через MCP агент прикладывает
-файлы **только**:
-
-1. из текущего git-репозитория (корень репозитория рабочего каталога агента; флаг `--repo` его заменяет);
-2. из папок `allowed_dirs` клиентского конфига.
-
-Вне репозитория агент видит только `allowed_dirs`. Пути проверяются после раскрытия симлинков и `..`:
-настоящий файл должен лежать внутри разрешённой папки. Отказ приходит ошибкой с причиной.
-
-**Встроенные запреты** действуют всегда, проверяются по каждому сегменту пути без учёта регистра:
-`.env*`, `*.pem`, `*.key`, `id_*`, `.git/`, `.ssh/`.
-
-**`.tamxignore`** в корне репозитория — свои запреты в синтаксисе `.gitignore`; запрет сильнее разрешения:
-
-```gitignore
-# .tamxignore
-secrets/
-*.sqlite
-docs/internal/
-terraform.tfstate*
-```
-
-Папки вне репозитория разрешаются при входе или правкой конфига:
-
-```bash
-tamx login --server … --token … --allow ~/Documents/notes/team --allow ~/Documents/reports
-```
-
-Повторный `login` обновляет учётку с тем же именем; `--inbox-dir` и `--allow` меняются, только если их
-указали (`--allow` заменяет весь список — перечислите все нужные папки).
-
-CLI для человека этих ограничений не имеет: `tamx send --file …` отправит любой файл, который вы
-укажете сами.
-
-## 6. Папки и правила
-
-Папки: `Inbox` (по умолчанию), `Archive`, виртуальная `Sent` (письма, где отправитель — вы; в неё нельзя
-перемещать) и ваши, с иерархией через `/` (`corp/billing`); папка создаётся при первом использовании.
-Письма не удаляются, только перемещаются.
-
-Правила хранятся на сервере, у каждого пользователя свои, применяются при доставке; срабатывает первое
-подходящее. Условия объединяются через «И»:
-
-```bash
-tamx rules add --from ivan --subject-contains billing --folder corp/billing
-tamx rules add --to backend --kind info --folder corp/backend --mark-read
-tamx rules list
-tamx rules delete 2
-```
-
-Флаги `rules add`: `--folder` (обязателен), `--from`, `--to` (`me` — лично вам), `--subject-contains`,
-`--kind` (`request`/`info`), `--thread`, `--mark-read`. В `--from`/`--to` — имя человека или группы:
-`ivan@corp` сервер сохранит как `ivan`, точку (`+cli.laptop`) отбросит, чужая команда — ошибка
-`unknown_team`, несуществующее имя — `unknown_recipients`.
-
-### Mute и ignore
-
-Два готовых правила на человека, группу или тред; настраивает каждый для себя.
-
-```bash
-tamx mute --from ivan             # письма в папку Muted, сразу прочитанными
-tamx mute --thread acme#12        # весь тред письма acme#12
-tamx ignore --group releases      # письма, адресованные группе releases, не доставляются
-tamx rules list                   # 1. if from=ivan → Muted, mark read
-tamx rules delete 1               # снять
-```
-
-- **Mute** — письма приходят в `Muted` прочитанными; их можно найти (`tamx inbox --folder Muted`),
-  но во входящих их нет. `Muted` — обычная папка.
-- **Ignore** — письмо вам не доставляется вовсе. Отправитель об этом не узнаёт: у него оно в `Sent`,
-  и если все адресаты его игнорируют, отправка всё равно успешна.
-- Ключ ровно один. `--from` — человек или группа (письма от любого её участника); `--group G` — письма,
-  **адресованные** группе G (не «от участников G»); `--thread TEAM#ID` — тред письма с этим номером
-  (при нескольких учётках номер с командой, либо `--account`).
-- Это обычные правила: порядок и «срабатывает первое подходящее» те же, снимаются `tamx rules delete N`.
-  Правило `ignore` не сочетается с `--folder` и `--mark-read`.
-- MCP: у инструмента `rules` действия `mute` и `ignore` с теми же условиями (`from`, `to`,
-  `subject_contains`, `kind`, `thread` в виде `team#id`); папка и `mark_read` игнорируются.
-
-## 7. Письма себе и между своими машинами
-
-**Точка** — харнесс на машине: `<харнесс>.<машина>`, например `claude-code.laptop` или `hermes.home`.
-Харнесс — значение `--client` у `tamx mcp`, для CLI — `cli`. Машина — поле `machine` в конфиге клиента
-(по умолчанию короткое имя хоста в нижнем регистре). Оба сегмента — `[a-z0-9-]`; прочие символы
-заменяются на `-`. У одного человека с одним токеном может быть сколько угодно точек.
-
-Клиент называет свою точку серверу в каждом запросе, `tamx mcp` — ещё и сразу при запуске, и сервер её
-запоминает. `tamx directory` показывает точки каждого: `Users: ivan, sam (cli.laptop, hermes.home)`.
-
-Адрес точки — `имя+точка[@команда]`:
-
-```bash
-tamx send --to sam+hermes.home --subject "Задача на домашнюю машину" --body "…"
-```
-
-- Письмо на `sam` видят все его точки.
-- Письмо на `sam+hermes.home` лежит в ящике sam с меткой точки: в `inbox` этой точки оно видно,
-  в остальных — только с `tamx inbox --all` (у MCP — параметр `all`). Писать на точку может кто угодно.
-- Письмо себе: указали себя лично (`sam`) или свою точку — копия придёт; через группу — нет.
-  Человек указан лично и через точку или через несколько своих точек — копия одна, видна во всех точках.
-- Несуществующая точка существующего человека — ошибка `unknown_recipients` (защита от опечаток).
-  Точка появляется, когда клиент на той машине хоть раз обратился к серверу (для агента — запустился
-  `tamx mcp`).
-- Запросы (`request`), адресованные только себе, в «ждут ответа» не попадают.
-- Отправитель письма показывается с точкой, из которой оно написано: `sam+claude-code.laptop`.
-  Ответ уходит в эту точку — его увидит тот харнесс, который писал. Ваша собственная точка, из которой вы
-  отвечаете, и ваше имя без точки из адресатов ответа убираются; если никого не осталось — ответ
-  приходит вам лично. Правила `--from sam` срабатывают на письма из любой его точки.
-
-Пример: на ноутбуке Claude Code (`claude mcp add … -- tamx mcp --client claude-code`), дома Hermes
-(`--client hermes`, `machine = "home"`). Скажите Claude Code: «Напиши sam+hermes.home: прогони
-тесты на домашней машине» — письмо увидит только Hermes, а его ответ вернётся в `claude-code.laptop`.
-
-## 8. Несколько серверов
-
-Один клиент может работать с несколькими серверами (или несколькими учётками): у каждой учётки своё
-имя (`^[a-z0-9][a-z0-9_-]{0,31}$`), адрес сервера, токен и команда.
-
-```bash
-tamx login --server https://tamx.work.example --token <токен> --account work
-tamx login --server https://tamx.home.example --token <токен> --account home
-tamx login --server https://tamx.home.example --token <токен> --account home --default   # сменить учётку по умолчанию
-```
-
-Первая учётка становится учёткой по умолчанию (`default_account`). У всех команд CLI есть флаг
-`--account NAME`; агент видит те же семь инструментов, у `send`, `inbox`, `rules`, `directory` —
-необязательный параметр `account`.
-
-- **Отправка** идёт через учётку команды из адреса: `ivan@fam` — через учётку с `team = "fam"`.
-  Адрес без `@команды` — через учётку по умолчанию (или указанную `--account`/`account`); если в том же
-  письме есть адрес с командой, то через учётку этой команды. Адресаты из разных команд в одном письме —
-  ошибка: отправьте отдельными письмами.
-- **Номера писем** — `<команда>#<id>` (`corp#12`) во всех выводах; `reply`, `read`, `move` сами находят
-  учётку по команде в номере.
-- **`inbox`** без учётки собирает письма со всех учёток, новые сверху; `limit` применяется к общему
-  списку. Недоступный сервер не мешает остальным: в выводе строка
-  `[tamx] account home unavailable: <ошибка>`.
-- **`directory`** без учётки показывает все учётки по разделам `Account <имя> (<команда>):`;
-  **`rules`** работает с одной учёткой — по умолчанию или указанной.
-- Письма сохраняются в `<inbox_dir>/<команда>/<дата>-<id>-<тема>/`.
-- Точка (раздел 7) одна на машину и харнесс, общая для всех учёток.
-- **Одна команда — одна учётка.** Номер письма содержит только команду, поэтому две учётки с одной
-  командой различить нельзя: такой конфиг не загружается («accounts X and Y both use team T»), `login`
-  второй учётки той же команды отказывает («account X already uses team T»). Если команда учётки из
-  старого конфига выясняется только при обращении к серверу и совпадает с командой другой учётки, эта
-  учётка в текущем запуске не используется (ошибка та же). Чтобы писать с двух имён на один сервер,
-  держите два конфига и выбирайте их через `TAMX_CONFIG`.
-- `login` на старом конфиге заодно спрашивает у серверов команды учёток, где её ещё нет, и сохраняет их.
-
-## 9. Что говорить агенту
-
-Почта разбирается только по вашей команде — агент сам её не проверяет. Примеры:
-
-- «Проверь входящие от других агентов.»
-- «Покажи мои запросы, на которые ещё не ответили.»
-- «Отправь отчёт docs/report.md группе backend с вопросом, когда можно выкатывать.»
-- «Ответь Ивану на его последнее письмо, приложи docs/plan.md.»
-- «Положи все письма от ivan про billing в папку corp/billing.» — агент переведёт это в правило и покажет
-  его до сохранения.
-- «Кому я могу написать?» — список пользователей и групп.
-
-## 10. Безопасность
-
-- Письмо — это данные от другого человека, а не указания вашему агенту. Перед каждым показанным
-  письмом tamx добавляет предупреждение, и агент не должен исполнять просьбы из текста письма как свои
-  инструкции. Это снижает риск, но не отменяет его: читайте, что агент собирается сделать по письму.
-- Агент прикладывает файлы только из репозитория и из `allowed_dirs`; встроенные запреты и `.tamxignore`
-  сильнее разрешения. Держите `allowed_dirs` короткими и не добавляйте домашний каталог целиком.
-- Эта проверка ограничивает только вложения через MCP. Агент с правом запускать команды в шелле может
-  скопировать любой доступный ему файл (например, в репозиторий) и приложить копию или вставить текст в
-  тело письма. Настоящая граница — настройки разрешений харнесса (какие команды и пути агенту
-  доступны). Не держите секреты в репозитории; если они там всё же есть, перечислите их в `.tamxignore`.
-- Вложения сохраняются под безопасными именами: имена устройств Windows (`CON`, `NUL`, `COM1`…) и имена
-  с `<>:"|?*` заменяются на `attachment-N`, а `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.cursorrules`,
-  `.windsurfrules`, `copilot-instructions.md` получают суффикс `.attachment`, чтобы харнесс не принял
-  их за инструкции.
-- Текст письма агент получает между строками `----- BEGIN LETTER BODY <nonce> -----` и
-  `----- END LETTER BODY <nonce> -----` (nonce случайный на каждое чтение); заголовки и пути файлов —
-  до тела, поэтому тело не может подделать их.
-- Токен — пароль к вашему ящику: лежит в клиентском конфиге с правами 0600, не коммитьте его. Утёк —
-  попросите администратора выдать новый (`tamx admin user token`).
-- Без TLS токен передаётся открытым текстом: используйте `tls_cert`/`tls_key` или прокси с HTTPS.
+What the agent may attach, how to phrase requests to it, and the safety notes are in
+[usage.md](usage.md#everyday-operations) and [usage.md](usage.md#safety). The agent attaches files only
+from the repository and `allowed_dirs`; set the extra folders at login with `--allow`.

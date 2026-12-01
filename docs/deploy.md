@@ -1,58 +1,61 @@
-# Развёртывание сервера tamx
+# Deploying the tamx server
 
-Установка бинарника, конфиг и заведение людей описаны в [setup.md](setup.md). Здесь — как держать
-сервер в эксплуатации: compose или Kubernetes, TLS, бэкапы, обновления и мониторинг.
+Installing the binary and the config are described in [setup.md](setup.md); users and groups in [admin.md](admin.md). This page
+covers running the server in production: compose or Kubernetes, TLS, backups, upgrades and monitoring.
 
-## 1. Выбор способа
+## 1. Choosing a method
 
-| Способ | Когда | Что в комплекте |
+| Method | When | What is included |
 |---|---|---|
-| systemd (`deploy/tamx.service`) | одна ВМ, без Docker | юнит с песочницей; бэкап — cron + `tamx backup` |
-| Docker Compose (`deploy/compose/`) | одна ВМ с Docker | сервер, Caddy с автоматическим HTTPS (профиль `tls`), бэкап (профиль `backup`) |
-| Helm (`deploy/helm/tamx/`) | есть Kubernetes | StatefulSet, PVC, probes, Ingress, CronJob бэкапа, NetworkPolicy |
+| systemd (`deploy/tamx.service`) | a single VM, no Docker | a sandboxed unit; backup via cron + `tamx backup` |
+| Docker Compose (`deploy/compose/`) | a single VM with Docker | server, Caddy with automatic HTTPS (`tls` profile), backup (`backup` profile) |
+| Helm (`deploy/helm/tamx/`) | you have Kubernetes | StatefulSet, PVC, probes, Ingress, backup CronJob, NetworkPolicy |
 
-Для команды до нескольких десятков человек хватает любого: нагрузка — единицы запросов в минуту.
+Any of them is enough for a team of up to a few dozen people: the load is a handful of requests per minute.
 
-## 2. Одна реплика — и почему
+## 2. One replica, and why
 
-База — SQLite, вложения — файлы в `<data_dir>/blobs`. Оба живут на одном томе и обслуживаются
-**одним** процессом: второй экземпляр на том же томе или на копии данных разойдётся с первым.
-Горизонтального масштабирования нет и не планируется в MVP.
+The database is SQLite and attachments are files in `<data_dir>/blobs`. Both live on one volume and are
+served by **one** process: a second instance on the same volume or on a copy of the data will diverge
+from the first. There is no horizontal scaling, and none is planned for the MVP.
 
-- Compose: один сервис `tamx`, не используйте `--scale`.
-- Kubernetes: StatefulSet ровно на 1 реплику, PVC `ReadWriteOnce`. В чарте нет `replicaCount` —
-  число зашито. При обновлении старый под останавливается до старта нового (простой — секунды).
+- Compose: a single `tamx` service; do not use `--scale`.
+- Kubernetes: a StatefulSet with exactly 1 replica, a `ReadWriteOnce` PVC. The chart has no
+  `replicaCount`; the number is hard-coded. On upgrade the old pod stops before the new one starts
+  (downtime is seconds).
 
 ## 3. TLS
 
-TLS снимается на входе, сервер внутри слушает обычный HTTP:
+TLS is terminated at the entry point; inside, the server listens on plain HTTP:
 
-- **Compose:** профиль `tls` поднимает Caddy, который сам получает сертификат Let's Encrypt для
-  `DOMAIN` из `.env`. Нужны DNS-запись на хост и открытые порты 80 и 443.
-- **Kubernetes:** Ingress (`ingress.enabled=true`) с `tls[].secretName`; сертификат — Secret,
-  обычно от cert-manager (аннотация `cert-manager.io/cluster-issuer` в `ingress.annotations`).
-- **Без прокси** (systemd): `tls_cert`/`tls_key` в `server.toml`, см. setup.md.
+- **Compose:** the `tls` profile starts Caddy, which obtains a Let's Encrypt certificate for `DOMAIN`
+  from `.env` by itself. You need a DNS record pointing to the host and ports 80 and 443 open.
+- **Kubernetes:** an Ingress (`ingress.enabled=true`) with `tls[].secretName`; the certificate is a
+  Secret, usually issued by cert-manager (the `cert-manager.io/cluster-issuer` annotation in
+  `ingress.annotations`).
+- **Without a proxy** (systemd): `tls_cert`/`tls_key` in `server.toml`, see setup.md.
 
-Предел тела запроса на прокси должен быть больше `max_attachment` (по умолчанию 50 MiB): в
-`Caddyfile` — `request_body max_size 60MB`, в чарте — аннотация
-`nginx.ingress.kubernetes.io/proxy-body-size: "60m"`. Подняли `max_attachment` — поднимите и его.
+The request body limit on the proxy must be larger than `max_attachment` (50 MiB by default): in the
+`Caddyfile` it is `request_body max_size 60MB`, in the chart the annotation
+`nginx.ingress.kubernetes.io/proxy-body-size: "60m"`. If you raise `max_attachment`, raise it too.
 
 ## 4. Docker Compose
 
 ```bash
 cd deploy/compose
-cp .env.example .env            # DOMAIN=…; TAMX_IMAGE пустой — образ соберётся из Dockerfile,
-                                #   либо TAMX_IMAGE=ghcr.io/shidoh/tamx:<тег>
+cp .env.example .env            # DOMAIN=…; TAMX_IMAGE is empty, so the image is built from the Dockerfile,
+                                #   or set TAMX_IMAGE=ghcr.io/shidoh/tamx:<tag>
 $EDITOR server.toml             # team = "…"
-docker compose up -d            # сервер на 127.0.0.1:8443
-docker compose exec tamx /tamx init --config /etc/tamx/server.toml --admin <ваше-имя>
-#   токен администратора печатается один раз — сохраните
+docker compose up -d            # server on 127.0.0.1:8443
+docker compose exec tamx /tamx init --config /etc/tamx/server.toml --admin <your-name>
+#   the administrator token is printed once; save it
 docker compose --profile tls up -d   # Caddy: https://$DOMAIN
 ```
 
-Контейнер: процесс от uid 65532, корневая ФС только на чтение, без capabilities,
-`no-new-privileges`; пишет только в том `tamx-data` (`/data`). Healthcheck — `tamx healthcheck`
-(в distroless-образе нет шелла и curl). В compose-файлах и `.env` секретов нет: токены живут в базе.
+The container: the process runs as uid 65532, with a read-only root filesystem, no capabilities and
+`no-new-privileges`; it writes only to the `tamx-data` volume (`/data`). The healthcheck is
+`tamx healthcheck` (the distroless image has no shell or curl). There are no secrets in the compose
+files or `.env`: tokens live in the database.
 
 ## 5. Kubernetes (Helm)
 
@@ -62,69 +65,71 @@ helm install tamx deploy/helm/tamx -n tamx --create-namespace \
   --set image.tag=0.1.0 \
   --set ingress.enabled=true --set 'ingress.hosts[0].host=tamx.example.com' \
   --set 'ingress.tls[0].secretName=tamx-tls' --set 'ingress.tls[0].hosts[0]=tamx.example.com'
-kubectl -n tamx exec statefulset/tamx -- /tamx init --config /etc/tamx/server.toml --admin <ваше-имя>
+kubectl -n tamx exec statefulset/tamx -- /tamx init --config /etc/tamx/server.toml --admin <your-name>
 ```
 
-Образ `ghcr.io/shidoh/tamx:<тег>` (и `:latest`) публикует release-workflow на каждый тег `v*`;
-`image.repository` по умолчанию указывает на него, `image.tag` по умолчанию — `appVersion` чарта. Пока
-репозиторий закрытый, пакет тоже закрыт: добавьте `imagePullSecrets` с токеном GitHub (`read:packages`)
-или соберите `Dockerfile` и положите образ в свой реестр (`--set image.repository=…`).
+The image `ghcr.io/shidoh/tamx:<tag>` (and `:latest`) is published by the release workflow on every `v*`
+tag; `image.repository` points to it by default, and `image.tag` defaults to the chart's `appVersion`.
+While the repository is private, the package is private too: add `imagePullSecrets` with a GitHub token
+(`read:packages`), or build the `Dockerfile` and push the image to your own registry
+(`--set image.repository=…`).
 
-Имена объектов чарта — `<fullname>`: имя релиза, если в нём уже есть `tamx`, иначе `<релиз>-tamx`
-(или `fullnameOverride`). В примере выше релиз `tamx`, поэтому StatefulSet — `statefulset/tamx`. Точные
-имена печатает `helm status <релиз>` (NOTES).
+The chart's object names are `<fullname>`: the release name if it already contains `tamx`, otherwise
+`<release>-tamx` (or `fullnameOverride`). In the example above the release is `tamx`, so the StatefulSet
+is `statefulset/tamx`. `helm status <release>` (NOTES) prints the exact names.
 
-- `server.toml` собирается из `values.config` в ConfigMap; изменение конфига перезапускает под.
-- securityContext: `runAsNonRoot`, uid/gid/fsGroup 65532 (`fsGroupChangePolicy: OnRootMismatch` —
-  права тома не переписываются рекурсивно на каждом старте), `readOnlyRootFilesystem`, drop ALL,
-  seccomp `RuntimeDefault`; `/tmp` — emptyDir.
-- StatefulSet ссылается на обычный (не headless) Service: при одной реплике DNS-имена подов не нужны.
+- `server.toml` is rendered from `values.config` into a ConfigMap; changing the config restarts the pod.
+- securityContext: `runAsNonRoot`, uid/gid/fsGroup 65532 (`fsGroupChangePolicy: OnRootMismatch`, so
+  volume permissions are not rewritten recursively on every start), `readOnlyRootFilesystem`, drop ALL,
+  seccomp `RuntimeDefault`; `/tmp` is an emptyDir.
+- The StatefulSet refers to an ordinary (not headless) Service: with a single replica, pod DNS names are
+  not needed.
 - Probes: liveness `/healthz`, readiness `/readyz`.
-- `networkPolicy.enabled=true` пускает к серверу только из неймспейса ingress-контроллера
-  (`networkPolicy.ingressFrom`, по умолчанию `kubernetes.io/metadata.name: ingress-nginx`) и при
-  `networkPolicy.denyEgress=true` запрещает исходящие соединения — серверу они не нужны.
+- `networkPolicy.enabled=true` admits traffic to the server only from the ingress controller's namespace
+  (`networkPolicy.ingressFrom`, by default `kubernetes.io/metadata.name: ingress-nginx`) and, with
+  `networkPolicy.denyEgress=true`, forbids outgoing connections, which the server does not need.
 
-## 6. Бэкапы и восстановление
+## 6. Backups and restore
 
 `tamx backup --config server.toml --out DIR [--keep N]`:
 
-- снимок базы — `VACUUM INTO` в `DIR/tamx-<UTC YYYYMMDDTHHMMSSZ>.db` через отдельное соединение;
-  согласован и **делается при работающем сервере**, писать сервер не мешает;
-- вложения — в `DIR/blobs/<aa>/<sha256>`, копируются только отсутствующие, sha256 каждой копии
-  проверяется (бэкап инкрементальный: файл вложения не меняется никогда);
-- `--keep N` (по умолчанию 7) оставляет N последних снимков базы и удаляет старые; трогает только
-  файлы вида `tamx-*.db`. `--keep 0` — ничего не удалять. Вложения не удаляются.
+- a database snapshot: `VACUUM INTO` to `DIR/tamx-<UTC YYYYMMDDTHHMMSSZ>.db` over a separate
+  connection; it is consistent and **taken while the server is running**, and does not block writes;
+- attachments: to `DIR/blobs/<aa>/<sha256>`, only missing ones are copied, and the sha256 of each copy
+  is verified (the backup is incremental: an attachment file never changes);
+- `--keep N` (default 7) keeps the N latest database snapshots and deletes older ones; it touches only
+  files named `tamx-*.db`. `--keep 0` deletes nothing. Attachments are never deleted.
 
-Где запускать:
+Where to run it:
 
-- **systemd:** cron от пользователя `tamx`:
+- **systemd:** cron as user `tamx`:
   `15 3 * * * tamx backup --config /etc/tamx/server.toml --out /var/backups/tamx`.
-- **Compose:** `docker compose --profile backup run --rm backup` пишет в том `tamx-backup`;
-  расписание — cron на хосте (пример в `compose.yaml`).
-- **Helm:** CronJob (`backup.enabled`, по умолчанию включён, ежедневно в 03:15) пишет в отдельный PVC
-  `<fullname>-backup` (сохраняется при `helm uninstall`). Том данных `ReadWriteOnce`, поэтому
-  джоба ставится на узел сервера (podAffinity). Внеплановый запуск:
+- **Compose:** `docker compose --profile backup run --rm backup` writes to the `tamx-backup` volume;
+  the schedule is a cron job on the host (an example is in `compose.yaml`).
+- **Helm:** a CronJob (`backup.enabled`, on by default, daily at 03:15) writes to a separate PVC
+  `<fullname>-backup` (it survives `helm uninstall`). The data volume is `ReadWriteOnce`, so the job
+  is scheduled on the server's node (podAffinity). To run it out of schedule:
   `kubectl create job --from=cronjob/<fullname>-backup <fullname>-backup-manual`.
 
-Бэкап на том же диске защищает от ошибок, но не от потери диска: копируйте `DIR` за пределы
-машины (restic, rclone, снапшоты тома).
+A backup on the same disk protects against mistakes but not against losing the disk: copy `DIR` off the
+machine (restic, rclone, volume snapshots).
 
-**Восстановление:**
+**Restore:**
 
-1. Остановить сервер (`systemctl stop tamx` / `docker compose stop tamx` /
+1. Stop the server (`systemctl stop tamx` / `docker compose stop tamx` /
    `kubectl scale statefulset/<fullname> --replicas=0`).
-2. В `data_dir` удалить `tamx.db-wal` и `tamx.db-shm`, заменить `tamx.db` выбранным снимком
-   `tamx-….db`, докопировать в `data_dir/blobs/` всё из `DIR/blobs/` (без перезаписи).
-   Владелец файлов — пользователь сервера (в контейнерах uid 65532).
-3. Запустить сервер и проверить `/readyz`, затем `tamx inbox` у себя.
+2. In `data_dir`, delete `tamx.db-wal` and `tamx.db-shm`, replace `tamx.db` with the chosen
+   `tamx-….db` snapshot, and copy everything from `DIR/blobs/` into `data_dir/blobs/` (without
+   overwriting). The files must be owned by the server's user (uid 65532 in containers).
+3. Start the server and check `/readyz`, then run `tamx inbox` yourself.
 
-**Compose**, шаг 2 — тома `tamx-data` и `tamx-backup` (имена закреплены в `compose.yaml`), временный
-контейнер от uid сервера:
+**Compose**, step 2: the volumes are `tamx-data` and `tamx-backup` (the names are fixed in
+`compose.yaml`), using a temporary container running as the server's uid:
 
 ```bash
 cd deploy/compose
 docker compose stop tamx
-docker run --rm -v tamx-backup:/backup alpine:3.20 ls /backup        # выбрать снимок tamx-….db
+docker run --rm -v tamx-backup:/backup alpine:3.20 ls /backup        # pick a tamx-….db snapshot
 SNAP=tamx-20261201T031500Z.db
 docker run --rm -u 65532 -e SNAP="$SNAP" -v tamx-data:/data -v tamx-backup:/backup alpine:3.20 sh -c '
   set -e
@@ -136,56 +141,58 @@ docker run --rm -u 65532 -e SNAP="$SNAP" -v tamx-data:/data -v tamx-backup:/back
 docker compose start tamx
 ```
 
-В Kubernetes шаг 2 — временный под с томами данных и бэкапа (`runAsUser: 65532`). После
-восстановления вернуть `--replicas=1`.
+In Kubernetes, step 2 uses a temporary pod with the data and backup volumes (`runAsUser: 65532`). After
+the restore, set `--replicas=1` again.
 
-## 7. Обновления
+## 7. Upgrades
 
-1. Сделать бэкап (`tamx backup` / ручной запуск джобы).
-2. Поменять образ или бинарник: `TAMX_IMAGE` в `.env` и `docker compose up -d`;
-   `helm upgrade … --set image.tag=…`; для systemd — заменить `/usr/local/bin/tamx` и
+1. Take a backup (`tamx backup` / run the job manually).
+2. Change the image or binary: `TAMX_IMAGE` in `.env` and `docker compose up -d`;
+   `helm upgrade … --set image.tag=…`; for systemd, replace `/usr/local/bin/tamx` and run
    `systemctl restart tamx`.
-3. Миграции схемы применяются при старте автоматически. Откат версии после миграции — только
-   восстановлением бэкапа из шага 1.
-4. Внутри API v1 изменения совместимы: старые клиенты продолжают работать. Если клиент получает
-   «upgrade tamx client» — обновить клиент.
+3. Schema migrations are applied automatically at startup. Rolling back a version after a migration is
+   possible only by restoring the backup from step 1.
+4. Within API v1 changes are compatible: old clients keep working. If a client gets
+   "upgrade tamx client", upgrade the client.
 
-## 8. Мониторинг
+## 8. Monitoring
 
-- `GET /healthz` — процесс жив: всегда `200 {"status":"ok"}`.
-- `GET /readyz` — база отвечает (`SELECT 1`, 2 с) и каталог вложений доступен на запись:
-  `200 {"status":"ok"}` или `503 {"status":"not_ready","reason":"…"}`.
-- Обе проверки без авторизации и без заголовка версии API; успешные вызовы не пишутся в лог.
-- `tamx healthcheck [--url URL]` (по умолчанию `http://127.0.0.1:8443/readyz`, таймаут 3 с) —
-  код выхода 0 только при 200; для healthcheck в контейнере.
-- Логи — `log_format = "json"` в `server.toml`: JSON-строки в stdout (метод, путь, статус,
-  длительность в наносекундах). Токены, query-параметры и тела писем в лог не попадают.
-  По умолчанию `text`.
+- `GET /healthz`: the process is alive; always `200 {"status":"ok"}`.
+- `GET /readyz`: the database responds (`SELECT 1`, 2 s) and the attachments directory is writable:
+  `200 {"status":"ok"}` or `503 {"status":"not_ready","reason":"…"}`.
+- Both checks need no authorization and no API version header; successful calls are not logged.
+- `tamx healthcheck [--url URL]` (default `http://127.0.0.1:8443/readyz`, timeout 3 s): exit code 0
+  only on 200; intended for a container healthcheck.
+- Logs: `log_format = "json"` in `server.toml` gives JSON lines on stdout (method, path, status,
+  duration in nanoseconds). Tokens, query parameters and letter bodies never reach the log.
+  The default is `text`.
 
-## 9. Размеры томов
+## 9. Volume sizes
 
-- **Данные:** база — мегабайты (письма — текст до 64 KiB); основное место — вложения, хранятся
-  бессрочно, одинаковые файлы — один раз. Оценка: (вложений в день × средний размер × 365) на год
-  вперёд; по умолчанию в чарте 5Gi.
-- **Бэкап:** вложения один раз + N снимков базы; по умолчанию в чарте 10Gi. Если том бэкапа меньше
-  тома данных, он переполнится первым — следите за обоими.
+- **Data:** the database is megabytes (letters are text up to 64 KiB); most of the space goes to
+  attachments, which are kept indefinitely, with identical files stored once. Estimate:
+  (attachments per day × average size × 365) per year ahead; the chart default is 5Gi.
+- **Backup:** attachments once plus N database snapshots; the chart default is 10Gi. If the backup
+  volume is smaller than the data volume, it fills up first, so watch both.
 
-## 10. Ротация токенов
+## 10. Token rotation
 
-Токены хранятся только в виде SHA-256. Новый токен человеку: `tamx admin user token <имя>` — старый
-сразу перестаёт работать; передайте новый, человек выполняет `tamx login` заново. Делайте это при
-уходе человека из команды, утечке конфига клиента или потере машины. Токен администратора
-ротируется так же другим администратором (или им самим — новый токен печатается один раз).
+Tokens are stored only as SHA-256 hashes. To give a person a new token, run
+`tamx admin user token <name>`: the old one stops working immediately; hand over the new one, and the
+person runs `tamx login` again. Do this when someone leaves the team, a client config leaks, or a
+machine is lost. An administrator's token is rotated the same way by another administrator (or by
+themselves; the new token is printed once).
 
-## 11. Чек-лист перед выдачей пользователям
+## 11. Checklist before handing out to users
 
-- [ ] Снаружи сервер доступен только по HTTPS; порт 8443 не опубликован наружу
-      (compose публикует его на 127.0.0.1).
-- [ ] `team` в конфиге — окончательный (меняется адрес всех писем).
-- [ ] `/readyz` отвечает 200 через внешний адрес; `tamx login` с машины пользователя проходит.
-- [ ] Предел тела на прокси больше `max_attachment`; письмо с вложением ~10 MiB доходит.
-- [ ] Бэкап запущен вручную один раз, снимок открывается, расписание включено, каталог бэкапа
-      копируется за пределы машины.
-- [ ] Восстановление прорепетировано на копии (раздел 6).
-- [ ] Логи в JSON собираются; есть алерт на `/readyz` ≠ 200 и на заполнение томов.
-- [ ] Токен администратора сохранён в менеджере паролей; второй администратор заведён.
+- [ ] From outside, the server is reachable only over HTTPS; port 8443 is not published externally
+      (compose publishes it on 127.0.0.1).
+- [ ] `team` in the config is final (changing it changes the address of every letter).
+- [ ] `/readyz` returns 200 through the external address; `tamx login` from a user's machine succeeds.
+- [ ] The body limit on the proxy is larger than `max_attachment`; a letter with a ~10 MiB attachment
+      gets through.
+- [ ] A backup has been run manually once, the snapshot opens, the schedule is enabled, and the backup
+      directory is copied off the machine.
+- [ ] Restore has been rehearsed on a copy (section 6).
+- [ ] JSON logs are collected; there is an alert on `/readyz` != 200 and on volumes filling up.
+- [ ] The administrator token is saved in a password manager; a second administrator exists.

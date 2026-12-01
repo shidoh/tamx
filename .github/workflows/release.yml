@@ -20,15 +20,18 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go test ./...
+      - name: Release notes from CHANGELOG.md
+        run: scripts/release-notes.sh "${GITHUB_REF_NAME}" > "${RUNNER_TEMP}/release-notes.md"
       - uses: goreleaser/goreleaser-action@v6
         with:
           distribution: goreleaser
           version: "~> v2"
-          args: release --clean
+          args: release --clean --release-notes ${{ runner.temp }}/release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   image:
+    needs: binaries # publish the image only after tests and binaries succeeded
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -39,12 +42,16 @@ jobs:
         id: meta
         run: |
           tag="${GITHUB_REF_NAME}"
+          case "$tag" in
+            *+*) echo "tag $tag has build metadata (+), not a valid image tag" >&2; exit 1 ;;
+          esac
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
           {
             echo "tags<<EOF"
             echo "ghcr.io/shidoh/tamx:${tag}"
             echo "ghcr.io/shidoh/tamx:${tag#v}"
-            echo "ghcr.io/shidoh/tamx:latest"
+            # pre-releases (v1.2.0-rc1) never move :latest
+            case "$tag" in *-*) ;; *) echo "ghcr.io/shidoh/tamx:latest" ;; esac
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
