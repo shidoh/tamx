@@ -12,8 +12,8 @@ roles) and [deploy.md](deploy.md) (operations).
 
 Releases are built by the `.github/workflows/release.yml` workflow (GoReleaser) on every `v*` tag:
 `tamx_<version>_<os>_<arch>.tar.gz` archives (`.zip` for Windows) for darwin/linux/windows × amd64/arm64
-and a `SHA256SUMS` file are published in GitHub Releases. While the repository is private, downloading
-requires access to it (for example, `gh release download`). Or build it yourself: `go build -o tamx ./cmd/tamx`.
+and a `SHA256SUMS` file are published in GitHub Releases. Download them from the
+Releases page (or with `gh release download`), or build it yourself: `go build -o tamx ./cmd/tamx`.
 
 ```bash
 V=0.1.0; OS=linux; ARCH=amd64     # darwin | linux | windows; amd64 | arm64
@@ -29,7 +29,7 @@ tamx version
 A sample with all keys is in `deploy/server.example.toml`:
 
 ```toml
-listen   = "0.0.0.0:8443"    # address (required)
+listen   = "127.0.0.1:8443"  # address (required)
 data_dir = "/var/lib/tamx"   # tamx.db database and blobs/ attachments (required)
 team     = "corp"             # the part of the address after "@" (required)
 
@@ -44,6 +44,12 @@ team     = "corp"             # the part of the address after "@" (required)
 ```
 
 An unknown key in the config is a startup error.
+
+**Listen address.** The sample listens on loopback (`127.0.0.1:8443`): put a TLS-terminating reverse
+proxy in front, or set `tls_cert`/`tls_key`. Use `0.0.0.0:8443` only when the server must accept
+connections from other hosts and sits behind TLS or a proxy; plain HTTP on a public address exposes
+tokens and letters. Inside a container `0.0.0.0` is required (the runtime publishes the port), as in
+the Docker, compose and Helm examples.
 
 **TLS.** If both `tls_cert` and `tls_key` are set, the server serves HTTPS itself. Setting only one of
 them is not allowed. Without them the server speaks plain HTTP: do this only behind a reverse proxy that
@@ -80,8 +86,7 @@ be readable by user `tamx`.
 ### 1.5 Docker
 
 Image: `ghcr.io/shidoh/tamx:<tag>` (and `:latest`) is published by the same release workflow on every `v*`
-tag; while the repository is private, you need `docker login ghcr.io` with a `read:packages` token. Or
-build it yourself: `docker build -t tamx .` (in the image `/data` is a volume, the port is 8443, and the
+tag. Or build it yourself: `docker build -t tamx .` (in the image `/data` is a volume, the port is 8443, and the
 process does not run as root). Below the image is called `tamx`; substitute `ghcr.io/shidoh/tamx:<tag>`
 if you use the prebuilt one. The config is at `/data/server.toml`; inside the image
 `data_dir = "/data"` and `listen = "0.0.0.0:8443"`.

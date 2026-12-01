@@ -1,5 +1,7 @@
 # tamx server config for docker compose. Unknown keys are rejected at startup.
 # Plain HTTP inside the compose network: TLS is terminated by Caddy (profile "tls").
+# 0.0.0.0 is required here: it is the container's own interface, which Caddy and the published port
+# reach; compose publishes it on the host's 127.0.0.1 only. Do not use this outside a container.
 listen     = "0.0.0.0:8443"
 data_dir   = "/data"
 team       = "corp"         # change: the part after "@" in addresses

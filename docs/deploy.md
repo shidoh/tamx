@@ -70,9 +70,8 @@ kubectl -n tamx exec statefulset/tamx -- /tamx init --config /etc/tamx/server.to
 
 The image `ghcr.io/shidoh/tamx:<tag>` (and `:latest`) is published by the release workflow on every `v*`
 tag; `image.repository` points to it by default, and `image.tag` defaults to the chart's `appVersion`.
-While the repository is private, the package is private too: add `imagePullSecrets` with a GitHub token
-(`read:packages`), or build the `Dockerfile` and push the image to your own registry
-(`--set image.repository=…`).
+If you build your own image, push it to your registry and set `image.repository` (and
+`imagePullSecrets` if the registry needs credentials).
 
 The chart's object names are `<fullname>`: the release name if it already contains `tamx`, otherwise
 `<release>-tamx` (or `fullnameOverride`). In the example above the release is `tamx`, so the StatefulSet
