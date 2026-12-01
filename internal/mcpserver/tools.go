@@ -219,7 +219,7 @@ func (t *tools) inbox(ctx context.Context, _ *mcp.CallToolRequest, in inboxIn) (
 	if err != nil {
 		return apiFail(err), nil, nil
 	}
-	return text(formatHeaders(list.Messages)), nil, nil
+	return text(FormatHeaders(list.Messages)), nil, nil
 }
 
 type readIn struct {
@@ -244,7 +244,7 @@ func (t *tools) read(ctx context.Context, _ *mcp.CallToolRequest, in readIn) (*m
 	if err := t.c.MarkRead(markCtx, in.ID); err != nil {
 		return apiFail(err), nil, nil
 	}
-	return text(formatLetter(m, paths)), nil, nil
+	return text(FormatLetter(m, paths)), nil, nil
 }
 
 type moveIn struct {
@@ -286,7 +286,7 @@ func (t *tools) rules(ctx context.Context, _ *mcp.CallToolRequest, in rulesIn) (
 		if err != nil {
 			return apiFail(err), nil, nil
 		}
-		return text(formatRules(list.Rules)), nil, nil
+		return text(FormatRules(list.Rules)), nil, nil
 	case "add":
 		if in.Rule == nil {
 			return fail("action add needs a rule"), nil, nil
@@ -328,5 +328,5 @@ func (t *tools) directory(ctx context.Context, _ *mcp.CallToolRequest, _ noIn) (
 	if err != nil {
 		return apiFail(err), nil, nil
 	}
-	return text(formatDirectory(d)), nil, nil
+	return text(FormatDirectory(d)), nil, nil
 }

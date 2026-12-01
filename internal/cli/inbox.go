@@ -1,0 +1,40 @@
+package cli
+
+import (
+	"github.com/spf13/cobra"
+
+	"github.com/shidoh/tamx/internal/client"
+	"github.com/shidoh/tamx/internal/mcpserver"
+)
+
+const defaultInboxLimit = 20
+
+func newInboxCmd(deps Deps) *cobra.Command {
+	var folder, from string
+	var unread, awaiting bool
+	var limit int
+	cmd := &cobra.Command{
+		Use:   "inbox",
+		Short: "List letter headers",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			s, err := deps.open()
+			if err != nil {
+				return err
+			}
+			ctx, cancel := call(cmd)
+			defer cancel()
+			list, err := s.c.List(ctx, client.ListOptions{Folder: folder, Unread: unread, Awaiting: awaiting, From: from, Limit: limit})
+			if err != nil {
+				return err
+			}
+			return line(cmd, mcpserver.FormatHeaders(list.Messages))
+		},
+	}
+	cmd.Flags().StringVar(&folder, "folder", "Inbox", "folder to list (Sent shows letters you sent)")
+	cmd.Flags().BoolVar(&unread, "unread", false, "only unread letters")
+	cmd.Flags().StringVar(&from, "from", "", "only letters from this sender")
+	cmd.Flags().BoolVar(&awaiting, "awaiting", false, "only requests that have no answer yet")
+	cmd.Flags().IntVar(&limit, "limit", defaultInboxLimit, "maximum letters to show")
+	return cmd
+}

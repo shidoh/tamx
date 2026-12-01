@@ -53,7 +53,8 @@ func cleanAll(ss []string) string {
 	return strings.Join(out, ", ")
 }
 
-func formatHeaders(hs []api.Header) string {
+// FormatHeaders renders an inbox listing; other people's fields are sanitized.
+func FormatHeaders(hs []api.Header) string {
 	if len(hs) == 0 {
 		return "No messages."
 	}
@@ -69,7 +70,8 @@ func formatHeaders(hs []api.Header) string {
 	return strings.Join(lines, "\n")
 }
 
-func formatLetter(m api.Message, paths []string) string {
+// FormatLetter renders a letter with the untrusted-content warning and saved file paths.
+func FormatLetter(m api.Message, paths []string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, untrustedWarning+"\n", clean(m.From))
 	fmt.Fprintf(&b, "From: %s\nTo: %s\nSubject: %s\nKind: %s\n\n%s\n", clean(m.From), cleanAll(m.To), clean(m.Subject), clean(m.Kind), m.Body)
@@ -81,7 +83,8 @@ func formatLetter(m api.Message, paths []string) string {
 	return b.String()
 }
 
-func formatRules(rs []api.Rule) string {
+// FormatRules renders the rule list.
+func FormatRules(rs []api.Rule) string {
 	if len(rs) == 0 {
 		return "No rules."
 	}
@@ -116,7 +119,8 @@ func formatRules(rs []api.Rule) string {
 	return strings.Join(lines, "\n")
 }
 
-func formatDirectory(d api.Directory) string {
+// FormatDirectory renders users and groups.
+func FormatDirectory(d api.Directory) string {
 	groups := make([]string, 0, len(d.Groups))
 	for name, members := range d.Groups {
 		groups = append(groups, fmt.Sprintf("%s (%s)", name, strings.Join(members, ", ")))

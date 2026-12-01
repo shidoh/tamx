@@ -4,6 +4,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -13,14 +14,39 @@ import (
 var Version = "dev"
 
 // Deps are the external dependencies of the commands.
-type Deps struct{ Stdout, Stderr io.Writer }
+type Deps struct {
+	Stdout, Stderr io.Writer
+	// ConfigPath overrides the client config location; empty means config.Path().
+	ConfigPath string
+	// HTTP is the client used for API calls; nil means a client without a global timeout.
+	HTTP *http.Client
+}
 
 // NewRoot builds the root command.
 func NewRoot(deps Deps) *cobra.Command {
 	root := &cobra.Command{Use: "tamx", SilenceUsage: true, SilenceErrors: true}
 	root.SetOut(deps.Stdout)
 	root.SetErr(deps.Stderr)
-	root.AddCommand(&cobra.Command{
+	root.AddCommand(
+		newVersionCmd(),
+		newLoginCmd(deps),
+		newSendCmd(deps),
+		newReplyCmd(deps),
+		newInboxCmd(deps),
+		newReadCmd(deps),
+		newMoveCmd(deps),
+		newRulesCmd(deps),
+		newDirectoryCmd(deps),
+		newMCPCmd(deps),
+		newServeCmd(),
+		newInitCmd(),
+		newAdminCmd(deps),
+	)
+	return root
+}
+
+func newVersionCmd() *cobra.Command {
+	return &cobra.Command{
 		Use:   "version",
 		Short: "Print the tamx version",
 		Args:  cobra.NoArgs,
@@ -28,15 +54,14 @@ func NewRoot(deps Deps) *cobra.Command {
 			_, err := fmt.Fprintln(cmd.OutOrStdout(), Version)
 			return err
 		},
-	})
-	return root
+	}
 }
 
 // Execute runs the CLI and returns the process exit code.
 func Execute() int {
 	deps := Deps{Stdout: os.Stdout, Stderr: os.Stderr}
 	if err := NewRoot(deps).Execute(); err != nil {
-		fmt.Fprintln(deps.Stderr, "tamx:", err)
+		fmt.Fprintln(deps.Stderr, "error:", err)
 		return 1
 	}
 	return 0
