@@ -28,7 +28,7 @@ func newReplyCmd(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			s, err := deps.open()
+			s, err := deps.open(clientTag)
 			if err != nil {
 				return err
 			}

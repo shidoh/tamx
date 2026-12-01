@@ -21,7 +21,7 @@ func newRulesListCmd(deps Deps) *cobra.Command {
 		Short: "List rules",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			s, err := deps.open()
+			s, err := deps.open(clientTag)
 			if err != nil {
 				return err
 			}
@@ -43,7 +43,7 @@ func newRulesAddCmd(deps Deps) *cobra.Command {
 		Short: "Add a rule filing matching letters into a folder",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			s, err := deps.open()
+			s, err := deps.open(clientTag)
 			if err != nil {
 				return err
 			}
@@ -78,7 +78,7 @@ func newRulesDeleteCmd(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			s, err := deps.open()
+			s, err := deps.open(clientTag)
 			if err != nil {
 				return err
 			}

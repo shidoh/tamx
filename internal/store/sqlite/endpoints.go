@@ -1,0 +1,152 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+)
+
+// endpointSep separates a person's name from an endpoint in a stored address ("name+harness.machine").
+const endpointSep = "+"
+
+// TouchEndpoint records that the user is active at the endpoint (insert or refresh last_seen).
+func (d *DB) TouchEndpoint(ctx context.Context, userID int64, endpoint string) error {
+	_, err := d.sql.ExecContext(ctx,
+		`INSERT INTO endpoints(user_id, name, last_seen) VALUES (?,?,?)
+		 ON CONFLICT(user_id, name) DO UPDATE SET last_seen=excluded.last_seen`,
+		userID, endpoint, time.Now().UTC().Format(time.RFC3339))
+	return err
+}
+
+// Endpoints lists the known endpoints of every user that has any, sorted by name.
+func (d *DB) Endpoints(ctx context.Context) (map[string][]string, error) {
+	rows, err := d.sql.QueryContext(ctx,
+		`SELECT u.name, e.name FROM endpoints e JOIN users u ON u.id=e.user_id ORDER BY u.name, e.name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]string{}
+	for rows.Next() {
+		var user, ep string
+		if err := rows.Scan(&user, &ep); err != nil {
+			return nil, err
+		}
+		out[user] = append(out[user], ep)
+	}
+	return out, rows.Err()
+}
+
+// delivery is one copy of a message for one user; target is the endpoint it is meant for ("" = every endpoint).
+type delivery struct {
+	userID int64
+	target string
+}
+
+// reach records how a message addresses one user.
+type reach struct {
+	personal, group bool
+	endpoints       []string
+}
+
+// resolveDeliveries turns recipient addresses (name, group or name+endpoint) into deliveries, in first-seen order.
+// The sender gets a copy only when addressed personally or through one of his endpoints, never through a group.
+// A user addressed through exactly one endpoint, and in no other way, gets a copy targeted at it.
+func resolveDeliveries(ctx context.Context, q queryer, names []string, senderID int64) ([]delivery, []string, error) {
+	var (
+		order   []int64
+		unknown []string
+	)
+	reaches := map[int64]*reach{}
+	get := func(uid int64) *reach {
+		if reaches[uid] == nil {
+			reaches[uid] = &reach{}
+			order = append(order, uid)
+		}
+		return reaches[uid]
+	}
+	for _, name := range names {
+		base, endpoint, hasEndpoint := strings.Cut(name, endpointSep)
+		uid, isUser, err := userIDByName(ctx, q, base)
+		if err != nil {
+			return nil, nil, err
+		}
+		switch {
+		case hasEndpoint:
+			ok := isUser
+			if ok {
+				if ok, err = endpointExists(ctx, q, uid, endpoint); err != nil {
+					return nil, nil, err
+				}
+			}
+			if !ok {
+				unknown = append(unknown, name)
+				continue
+			}
+			r := get(uid)
+			if !slices.Contains(r.endpoints, endpoint) {
+				r.endpoints = append(r.endpoints, endpoint)
+			}
+		case isUser:
+			get(uid).personal = true
+		default:
+			members, found, err := groupMembersByName(ctx, q, base)
+			if err != nil {
+				return nil, nil, err
+			}
+			if !found {
+				unknown = append(unknown, name)
+				continue
+			}
+			for _, m := range members {
+				get(m).group = true
+			}
+		}
+	}
+	out := make([]delivery, 0, len(order))
+	for _, uid := range order {
+		r := reaches[uid]
+		broad := r.personal || (r.group && uid != senderID)
+		if uid == senderID && !r.personal && len(r.endpoints) == 0 {
+			continue
+		}
+		d := delivery{userID: uid}
+		if !broad && len(r.endpoints) == 1 {
+			d.target = r.endpoints[0]
+		}
+		out = append(out, d)
+	}
+	return out, unknown, nil
+}
+
+func userIDByName(ctx context.Context, q queryer, name string) (int64, bool, error) {
+	var uid int64
+	err := q.QueryRowContext(ctx, `SELECT id FROM users WHERE name=?`, name).Scan(&uid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	return uid, err == nil, err
+}
+
+func endpointExists(ctx context.Context, q queryer, uid int64, endpoint string) (bool, error) {
+	var ok bool
+	err := q.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM endpoints WHERE user_id=? AND name=?)`, uid, endpoint).Scan(&ok)
+	return ok, err
+}
+
+func groupMembersByName(ctx context.Context, q queryer, name string) ([]int64, bool, error) {
+	var gid int64
+	err := q.QueryRowContext(ctx, `SELECT id FROM groups WHERE name=?`, name).Scan(&gid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	members, err := groupMemberIDs(ctx, q, gid)
+	return members, true, err
+}

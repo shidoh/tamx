@@ -46,8 +46,11 @@ type NewMessage struct {
 }
 
 // ListQuery filters ListMessages. An empty Folder means Inbox; Awaiting ignores Folder.
+// With Endpoint set and All false, letters targeted at another endpoint of the user are hidden.
 type ListQuery struct {
 	Folder     string
+	Endpoint   string
+	All        bool
 	UnreadOnly bool
 	From       string
 	Awaiting   bool

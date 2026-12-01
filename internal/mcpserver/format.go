@@ -119,12 +119,19 @@ func FormatRules(rs []api.Rule) string {
 	return strings.Join(lines, "\n")
 }
 
-// FormatDirectory renders users and groups.
+// FormatDirectory renders users (with their endpoints) and groups.
 func FormatDirectory(d api.Directory) string {
+	users := make([]string, len(d.Users))
+	for i, u := range d.Users {
+		users[i] = u
+		if eps := d.Endpoints[u]; len(eps) > 0 {
+			users[i] = fmt.Sprintf("%s (%s)", u, strings.Join(eps, ", "))
+		}
+	}
 	groups := make([]string, 0, len(d.Groups))
 	for name, members := range d.Groups {
 		groups = append(groups, fmt.Sprintf("%s (%s)", name, strings.Join(members, ", ")))
 	}
 	sort.Strings(groups)
-	return fmt.Sprintf("Users: %s\nGroups: %s", strings.Join(d.Users, ", "), strings.Join(groups, ", "))
+	return fmt.Sprintf("Users: %s\nGroups: %s", strings.Join(users, ", "), strings.Join(groups, ", "))
 }

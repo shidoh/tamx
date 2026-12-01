@@ -47,5 +47,7 @@ type Store interface {
 	RulesFor(ctx context.Context, userID int64) ([]model.Rule, error)
 	GroupsOf(ctx context.Context, userName string) ([]string, error)
 	HasAttachmentAccess(ctx context.Context, userID int64, sha string) (bool, error)
+	TouchEndpoint(ctx context.Context, userID int64, endpoint string) error
+	Endpoints(ctx context.Context) (byUser map[string][]string, err error)
 	Close() error
 }

@@ -17,7 +17,7 @@ func newMoveCmd(deps Deps) *cobra.Command {
 				}
 				ids[i] = id
 			}
-			s, err := deps.open()
+			s, err := deps.open(clientTag)
 			if err != nil {
 				return err
 			}

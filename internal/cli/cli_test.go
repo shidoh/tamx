@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -74,7 +75,10 @@ func TestLoginSavesConfig(t *testing.T) {
 	require.Equal(t, "Logged in as me@acme.\n", out)
 	got, err := config.Load(cfgPath)
 	require.NoError(t, err)
-	require.Equal(t, config.Client{ServerURL: e.url, Token: e.tokens["me"], InboxDir: "/x/inbox", AllowedDirs: []string{"/a", "/b"}}, got)
+	host, err := os.Hostname()
+	require.NoError(t, err)
+	machine, _, _ := strings.Cut(strings.ToLower(host), ".")
+	require.Equal(t, config.Client{ServerURL: e.url, Token: e.tokens["me"], InboxDir: "/x/inbox", AllowedDirs: []string{"/a", "/b"}, Machine: machine}, got)
 }
 
 func TestLoginRejectsBadToken(t *testing.T) {
@@ -205,4 +209,27 @@ func TestInitPrintsAdminToken(t *testing.T) {
 	require.NotEmpty(t, bytes.TrimSpace([]byte(out)))
 	_, err = run(t, "", "init", "--config", cfgFile, "--admin", "root")
 	require.ErrorContains(t, err, "already initialised")
+}
+
+func TestCLIEndpointAndInboxAll(t *testing.T) {
+	e := newEnv(t)
+	cfgPath := filepath.Join(e.dir, "me-laptop.toml")
+	require.NoError(t, config.Save(cfgPath, config.Client{ServerURL: e.url, Token: e.tokens["me"], InboxDir: t.TempDir(), Machine: "laptop"}))
+
+	out, err := run(t, cfgPath, "directory")
+	require.NoError(t, err)
+	require.Contains(t, out, "me (cli.laptop)")
+
+	// a letter to another endpoint of mine is hidden unless --all
+	c := client.New(e.url, e.tokens["me"], nil).WithEndpoint("hermes.home")
+	_, err = c.Me(context.Background())
+	require.NoError(t, err)
+	_, err = run(t, cfgPath, "send", "--to", "me+hermes.home", "--subject", "for hermes", "--body", "b")
+	require.NoError(t, err)
+	out, err = run(t, cfgPath, "inbox")
+	require.NoError(t, err)
+	require.Equal(t, "No messages.\n", out)
+	out, err = run(t, cfgPath, "inbox", "--all")
+	require.NoError(t, err)
+	require.Contains(t, out, "for hermes")
 }

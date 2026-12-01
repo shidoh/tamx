@@ -32,11 +32,12 @@ type APIError struct {
 
 func (e *APIError) Error() string { return e.Code + ": " + e.Message }
 
-// Client talks to one tamx server as one user.
+// Client talks to one tamx server as one user, optionally from a named endpoint.
 type Client struct {
-	base  string
-	token string
-	hc    *http.Client
+	base     string
+	token    string
+	endpoint string
+	hc       *http.Client
 }
 
 // New builds a client; a nil hc means http.DefaultClient.
@@ -47,8 +48,17 @@ func New(baseURL, token string, hc *http.Client) *Client {
 	return &Client{base: strings.TrimRight(baseURL, "/") + apiPrefix, token: token, hc: hc}
 }
 
+// WithEndpoint returns a copy of the client that names endpoint ("<harness>.<machine>") on every request.
+func (c *Client) WithEndpoint(endpoint string) *Client {
+	cp := *c
+	cp.endpoint = endpoint
+	return &cp
+}
+
 // ListOptions filters List. Zero values are omitted from the query.
+// All shows letters targeted at the user's other endpoints too.
 type ListOptions struct {
+	All      bool
 	Folder   string
 	Unread   bool
 	Awaiting bool
@@ -64,6 +74,9 @@ func (o ListOptions) query() url.Values {
 	}
 	if o.Unread {
 		v.Set("unread", "true")
+	}
+	if o.All {
+		v.Set("all", "true")
 	}
 	if o.Awaiting {
 		v.Set("view", "awaiting")
@@ -87,6 +100,9 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body io.Re
 		return nil, fmt.Errorf("build request: %w", err)
 	}
 	req.Header.Set(api.VersionHeader, strconv.Itoa(api.Version))
+	if c.endpoint != "" {
+		req.Header.Set(api.EndpointHeader, c.endpoint)
+	}
 	if auth {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}

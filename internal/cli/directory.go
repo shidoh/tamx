@@ -12,7 +12,7 @@ func newDirectoryCmd(deps Deps) *cobra.Command {
 		Short: "List users and groups you can write to",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			s, err := deps.open()
+			s, err := deps.open(clientTag)
 			if err != nil {
 				return err
 			}

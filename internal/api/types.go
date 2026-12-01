@@ -9,6 +9,9 @@ const Version = 1
 // VersionHeader is the request header carrying the client's API version.
 const VersionHeader = "X-Tamx-Api"
 
+// EndpointHeader is the request header naming the client's endpoint, "<harness>.<machine>".
+const EndpointHeader = "X-Tamx-Endpoint"
+
 // Error codes returned in ErrorBody.Code.
 const (
 	CodeUnauthorized      = "unauthorized"
@@ -47,10 +50,11 @@ type Me struct {
 	Admin bool   `json:"admin"`
 }
 
-// Directory answers GET /api/v1/directory.
+// Directory answers GET /api/v1/directory. Endpoints lists each user's known endpoints.
 type Directory struct {
-	Users  []string            `json:"users"`
-	Groups map[string][]string `json:"groups"`
+	Users     []string            `json:"users"`
+	Groups    map[string][]string `json:"groups"`
+	Endpoints map[string][]string `json:"endpoints"`
 }
 
 // BlobRef answers POST /api/v1/blobs.

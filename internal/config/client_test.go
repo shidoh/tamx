@@ -303,3 +303,37 @@ func TestSaveFailsWhenTargetIsDirectory(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadDefaultsMachineToShortHostname(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := Save(path, Client{ServerURL: "https://x"}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	host, err := os.Hostname()
+	if err != nil {
+		t.Fatalf("Hostname: %v", err)
+	}
+	want, _, _ := strings.Cut(strings.ToLower(host), ".")
+	if got.Machine != want || want == "" {
+		t.Fatalf("Machine: got %q, want %q", got.Machine, want)
+	}
+
+	if err := Save(path, Client{ServerURL: "https://x", Machine: "laptop"}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if got, err = Load(path); err != nil || got.Machine != "laptop" {
+		t.Fatalf("Machine: got %q, %v; want laptop", got.Machine, err)
+	}
+}
+
+func TestDefaultMachine(t *testing.T) {
+	for host, want := range map[string]string{"MacBook-Pro.local": "macbook-pro", "srv": "srv", "": ""} {
+		if got := shortHost(host); got != want {
+			t.Fatalf("shortHost(%q) = %q, want %q", host, got, want)
+		}
+	}
+}

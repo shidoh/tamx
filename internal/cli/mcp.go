@@ -20,6 +20,16 @@ func resolveRepo(flag, cwd string) string {
 	return fileguard.FindRepoRoot(cwd)
 }
 
+// announce tells the server this endpoint exists, so others can write to it before the first tool call.
+// A failure is only logged: the server may be down now and reachable later.
+func announce(cmd *cobra.Command, s session) {
+	ctx, cancel := call(cmd)
+	defer cancel()
+	if _, err := s.c.Me(ctx); err != nil {
+		log.Printf("tamx: announcing the endpoint failed: %v", err)
+	}
+}
+
 func newMCPCmd(deps Deps) *cobra.Command {
 	var repo, clientName string
 	cmd := &cobra.Command{
@@ -27,10 +37,12 @@ func newMCPCmd(deps Deps) *cobra.Command {
 		Short: "Run the MCP server on stdio for an AI agent",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			s, err := deps.open()
+			s, err := deps.open(clientName)
 			if err != nil {
 				return err
 			}
+			log.SetOutput(os.Stderr) // stdout carries the MCP protocol only
+			announce(cmd, s)
 			cwd, err := os.Getwd()
 			if err != nil {
 				return err
@@ -39,12 +51,11 @@ func newMCPCmd(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			log.SetOutput(os.Stderr) // stdout carries the MCP protocol only
 			srv := mcpserver.New(s.c, guard, s.cfg.InboxDir, clientName)
 			return srv.Run(cmd.Context(), &mcp.StdioTransport{})
 		},
 	}
 	cmd.Flags().StringVar(&repo, "repo", "", "repository the agent may attach files from (default: git root of the current directory)")
-	cmd.Flags().StringVar(&clientName, "client", "mcp", "client name recorded on sent letters")
+	cmd.Flags().StringVar(&clientName, "client", "mcp", "harness name: recorded on sent letters and used in the endpoint <client>.<machine>")
 	return cmd
 }

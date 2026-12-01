@@ -154,7 +154,15 @@ func (s *server) routes(mux *http.ServeMux) {
 
 type userHandler func(w http.ResponseWriter, r *http.Request, u store.User)
 
-// authed resolves the Bearer token to a user before calling h.
+type endpointKey struct{}
+
+// endpointOf returns the endpoint the request came from ("" when the client named none).
+func endpointOf(r *http.Request) string {
+	ep, _ := r.Context().Value(endpointKey{}).(string)
+	return ep
+}
+
+// authed resolves the Bearer token to a user, records the endpoint named in the request, and calls h.
 func (s *server) authed(h userHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -166,6 +174,17 @@ func (s *server) authed(h userHandler) http.HandlerFunc {
 		if err != nil {
 			s.fail(w, err)
 			return
+		}
+		if ep := r.Header.Get(api.EndpointHeader); ep != "" {
+			if err := model.ValidateEndpoint(ep); err != nil {
+				badRequest(w, "header %s: %v", api.EndpointHeader, err)
+				return
+			}
+			if err := s.st.TouchEndpoint(r.Context(), u.ID, ep); err != nil {
+				s.fail(w, err)
+				return
+			}
+			r = r.WithContext(context.WithValue(r.Context(), endpointKey{}, ep))
 		}
 		h(w, r, u)
 	}
@@ -254,8 +273,8 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 
 func isBadRequest(err error) bool {
 	for _, target := range []error{
-		store.ErrConflict, store.ErrBadRule, store.ErrNoRecipients,
-		model.ErrBadName, model.ErrBadFolder, model.ErrReservedFolder,
+		store.ErrConflict, store.ErrBadRule, store.ErrNoRecipients, errBadParam,
+		model.ErrBadName, model.ErrBadEndpoint, model.ErrBadFolder, model.ErrReservedFolder,
 	} {
 		if errors.Is(err, target) {
 			return true

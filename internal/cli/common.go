@@ -9,6 +9,7 @@ import (
 
 	"github.com/shidoh/tamx/internal/client"
 	"github.com/shidoh/tamx/internal/config"
+	"github.com/shidoh/tamx/internal/model"
 )
 
 const (
@@ -29,7 +30,8 @@ type session struct {
 	cfg config.Client
 }
 
-func (d Deps) open() (session, error) {
+// open loads the config and builds a client speaking from the endpoint "<harness>.<machine>".
+func (d Deps) open(harness string) (session, error) {
 	path, err := d.configPath()
 	if err != nil {
 		return session{}, err
@@ -38,7 +40,11 @@ func (d Deps) open() (session, error) {
 	if err != nil {
 		return session{}, err
 	}
-	return session{c: client.New(cfg.ServerURL, cfg.Token, d.HTTP), cfg: cfg}, nil
+	endpoint, err := model.EndpointName(harness, cfg.Machine)
+	if err != nil {
+		return session{}, fmt.Errorf("endpoint of %q on machine %q (set machine in the config): %w", harness, cfg.Machine, err)
+	}
+	return session{c: client.New(cfg.ServerURL, cfg.Token, d.HTTP).WithEndpoint(endpoint), cfg: cfg}, nil
 }
 
 // call returns a context for one short API call, derived from the command's context.

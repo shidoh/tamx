@@ -170,7 +170,7 @@ func TestMoveAndReservedFolder(t *testing.T) {
 	unread := inbox(t, db, u["ivan"], store.ListQuery{Folder: model.FolderArchive, UnreadOnly: true})
 	require.Len(t, unread, 1)
 	require.Equal(t, m2.ID, unread[0].ID)
-	require.ErrorIs(t, db.MarkRead(ctx, u["me"], m1.ID), store.ErrNotFound)
+	require.NoError(t, db.MarkRead(ctx, u["me"], m1.ID)) // the sender reading his own letter: no-op
 
 	page := inbox(t, db, u["ivan"], store.ListQuery{Folder: model.FolderArchive, BeforeID: m2.ID, Limit: 1})
 	require.Len(t, page, 1)

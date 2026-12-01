@@ -21,7 +21,7 @@ func newAdminUserAddCmd(deps Deps) *cobra.Command {
 		Short: "Create a user; prints the token once",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			s, err := deps.open()
+			s, err := deps.open(clientTag)
 			if err != nil {
 				return err
 			}
@@ -44,7 +44,7 @@ func newAdminUserTokenCmd(deps Deps) *cobra.Command {
 		Short: "Issue a new token for a user (the old one stops working); prints it once",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			s, err := deps.open()
+			s, err := deps.open(clientTag)
 			if err != nil {
 				return err
 			}
@@ -65,7 +65,7 @@ func newAdminGroupAddCmd(deps Deps) *cobra.Command {
 		Short: "Create a group",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			s, err := deps.open()
+			s, err := deps.open(clientTag)
 			if err != nil {
 				return err
 			}
@@ -89,7 +89,7 @@ func newAdminMemberCmd(deps Deps, add bool) *cobra.Command {
 		Short: short,
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			s, err := deps.open()
+			s, err := deps.open(clientTag)
 			if err != nil {
 				return err
 			}

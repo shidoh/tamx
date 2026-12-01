@@ -27,12 +27,14 @@ const (
 // ErrNotConfigured is returned by Load when the config file does not exist.
 var ErrNotConfigured = errors.New(`tamx client is not configured: run "tamx login" first`)
 
-// Client is the tamx client configuration.
+// Client is the tamx client configuration. Machine names this computer in endpoints
+// ("<harness>.<machine>"); empty means the short host name.
 type Client struct {
 	ServerURL   string   `toml:"server_url"`
 	Token       string   `toml:"token"`
 	InboxDir    string   `toml:"inbox_dir"`
 	AllowedDirs []string `toml:"allowed_dirs"`
+	Machine     string   `toml:"machine,omitempty"`
 }
 
 // Path returns the config file location: $TAMX_CONFIG if set, otherwise
@@ -76,7 +78,20 @@ func Load(path string) (Client, error) {
 		dirs = append(dirs, expanded)
 	}
 	c.AllowedDirs = dirs
+	if c.Machine == "" {
+		host, err := os.Hostname()
+		if err != nil {
+			return Client{}, fmt.Errorf("machine is not set and the host name is unknown: %w", err)
+		}
+		c.Machine = shortHost(host)
+	}
 	return c, nil
+}
+
+// shortHost returns the host name up to its first dot, lowercased.
+func shortHost(host string) string {
+	short, _, _ := strings.Cut(strings.ToLower(host), ".")
+	return short
 }
 
 // Save writes c to path atomically: it creates the parent directory (0700),

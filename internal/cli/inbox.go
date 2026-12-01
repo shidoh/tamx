@@ -11,20 +11,20 @@ const defaultInboxLimit = 20
 
 func newInboxCmd(deps Deps) *cobra.Command {
 	var folder, from string
-	var unread, awaiting bool
+	var unread, awaiting, all bool
 	var limit int
 	cmd := &cobra.Command{
 		Use:   "inbox",
 		Short: "List letter headers",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			s, err := deps.open()
+			s, err := deps.open(clientTag)
 			if err != nil {
 				return err
 			}
 			ctx, cancel := call(cmd)
 			defer cancel()
-			list, err := s.c.List(ctx, client.ListOptions{Folder: folder, Unread: unread, Awaiting: awaiting, From: from, Limit: limit})
+			list, err := s.c.List(ctx, client.ListOptions{Folder: folder, Unread: unread, Awaiting: awaiting, From: from, Limit: limit, All: all})
 			if err != nil {
 				return err
 			}
@@ -35,6 +35,7 @@ func newInboxCmd(deps Deps) *cobra.Command {
 	cmd.Flags().BoolVar(&unread, "unread", false, "only unread letters")
 	cmd.Flags().StringVar(&from, "from", "", "only letters from this sender")
 	cmd.Flags().BoolVar(&awaiting, "awaiting", false, "only requests that have no answer yet")
+	cmd.Flags().BoolVar(&all, "all", false, "also show letters sent to your other endpoints")
 	cmd.Flags().IntVar(&limit, "limit", defaultInboxLimit, "maximum letters to show")
 	return cmd
 }

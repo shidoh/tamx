@@ -137,8 +137,14 @@ type session struct {
 
 func (u user) mcpSession(t *testing.T, repo string) *session {
 	t.Helper()
+	return u.mcpSessionWithConfig(t, repo, u.config)
+}
+
+// mcpSessionWithConfig starts `tamx mcp` for the user with another client config (e.g. another machine).
+func (u user) mcpSessionWithConfig(t *testing.T, repo, config string) *session {
+	t.Helper()
 	cmd := exec.Command(binPath, "mcp", "--repo", repo, "--client", "e2e")
-	cmd.Env = append(os.Environ(), "TAMX_CONFIG="+u.config)
+	cmd.Env = append(os.Environ(), "TAMX_CONFIG="+config)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "e2e", Version: "1"}, nil).
@@ -257,4 +263,29 @@ func TestAcceptance(t *testing.T) {
 	require.Equal(t, 1, strings.Count(b.tamx(t, "inbox", "--folder", "corp/billing"), "Release notes"))
 	require.Equal(t, "No messages.", sa.call("inbox", map[string]any{"awaiting": true}))
 	require.NotContains(t, a.tamx(t, "inbox"), "Release notes", "sender gets no copy")
+}
+
+// onMachine writes a copy of the user's client config with machine set and returns its path.
+func (u user) onMachine(t *testing.T, machine string) string {
+	t.Helper()
+	raw, err := os.ReadFile(u.config)
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "config.toml")
+	require.NoError(t, os.WriteFile(path, append([]byte(fmt.Sprintf("machine = %q\n", machine)), raw...), 0o600))
+	return path
+}
+
+func TestEndpointsAndLettersToSelf(t *testing.T) {
+	url, adminToken := startServer(t, "a")
+	a := newUser(t, "a")
+	a.login(t, url, adminToken)
+
+	m1 := a.mcpSessionWithConfig(t, t.TempDir(), a.onMachine(t, "m1"))
+	m2 := a.mcpSessionWithConfig(t, t.TempDir(), a.onMachine(t, "m2"))
+	require.Contains(t, m1.call("directory", map[string]any{}), "a (e2e.m1, e2e.m2)")
+
+	m1.call("send", map[string]any{"to": []string{"a+e2e.m2"}, "subject": "Note to m2", "body": "remember"})
+	require.Contains(t, m2.call("inbox", map[string]any{}), "Note to m2")
+	require.Equal(t, "No messages.", m1.call("inbox", map[string]any{}))
+	require.Contains(t, m1.call("inbox", map[string]any{"all": true}), "Note to m2")
 }

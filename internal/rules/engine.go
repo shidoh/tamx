@@ -37,14 +37,8 @@ func matches(c model.Condition, msg model.Message, recipient string, senderGroup
 	if c.From != "" && c.From != msg.From && !slices.Contains(senderGroups, c.From) {
 		return false
 	}
-	if c.To != "" {
-		want := c.To
-		if want == toMe {
-			want = recipient
-		}
-		if !slices.Contains(msg.To, want) {
-			return false
-		}
+	if c.To != "" && !addressedTo(msg.To, c.To, recipient) {
+		return false
 	}
 	if c.SubjectContains != "" &&
 		!strings.Contains(strings.ToLower(msg.Subject), strings.ToLower(c.SubjectContains)) {
@@ -57,4 +51,14 @@ func matches(c model.Condition, msg model.Message, recipient string, senderGroup
 		return false
 	}
 	return true
+}
+
+// addressedTo reports whether to contains want; "me" also matches the recipient's endpoints (name+endpoint).
+func addressedTo(to []string, want, recipient string) bool {
+	if want != toMe {
+		return slices.Contains(to, want)
+	}
+	return slices.ContainsFunc(to, func(a string) bool {
+		return a == recipient || strings.HasPrefix(a, recipient+"+")
+	})
 }

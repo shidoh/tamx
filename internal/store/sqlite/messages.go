@@ -41,12 +41,16 @@ func (d *DB) CreateMessage(ctx context.Context, m store.NewMessage, route store.
 	if len(to) == 0 {
 		return model.Message{}, store.ErrNoRecipients
 	}
-	ids, unknown, err := resolveRecipients(ctx, tx, to)
+	deliveries, unknown, err := resolveDeliveries(ctx, tx, to, m.SenderID)
 	if err != nil {
 		return model.Message{}, err
 	}
 	if len(unknown) > 0 {
 		return model.Message{}, store.NewUnknownRecipientsError(unknown)
+	}
+	if len(deliveries) == 0 {
+		// e.g. the only member of a group writes to it: nobody would ever see the letter.
+		return model.Message{}, store.ErrNoRecipients
 	}
 
 	msg := model.Message{
@@ -62,10 +66,8 @@ func (d *DB) CreateMessage(ctx context.Context, m store.NewMessage, route store.
 			return model.Message{}, err
 		}
 	}
-	for _, uid := range ids {
-		if uid == m.SenderID {
-			continue
-		}
+	for _, dl := range deliveries {
+		uid := dl.userID
 		act := model.Action{}
 		if route != nil {
 			var in store.RouteInput
@@ -80,8 +82,8 @@ func (d *DB) CreateMessage(ctx context.Context, m store.NewMessage, route store.
 			folder = model.FolderInbox
 		}
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO deliveries(message_id, user_id, folder, is_read) VALUES (?,?,?,?)`,
-			msg.ID, uid, folder, act.MarkRead); err != nil {
+			`INSERT INTO deliveries(message_id, user_id, folder, is_read, target_endpoint) VALUES (?,?,?,?,?)`,
+			msg.ID, uid, folder, act.MarkRead, sql.NullString{String: dl.target, Valid: dl.target != ""}); err != nil {
 			return model.Message{}, err
 		}
 	}
@@ -229,8 +231,11 @@ func (d *DB) ListMessages(ctx context.Context, userID int64, q store.ListQuery) 
 		sb.WriteString(`WHERE m.sender_id=?`)
 		args = append(args, userID)
 		if q.Awaiting {
+			// A request awaits an answer from someone else; letters only to oneself never do.
 			sb.WriteString(` AND m.kind='request' AND NOT EXISTS (
-				SELECT 1 FROM messages r WHERE r.thread_id=m.thread_id AND r.id>m.id AND r.sender_id<>m.sender_id)`)
+				SELECT 1 FROM messages r WHERE r.thread_id=m.thread_id AND r.id>m.id AND r.sender_id<>m.sender_id)
+				AND EXISTS (SELECT 1 FROM json_each(m.recipients_json) j
+					WHERE j.value<>su.name AND substr(j.value, 1, length(su.name)+1)<>su.name||'+')`)
 		}
 	} else {
 		fmt.Fprintf(&sb, cols, "dl.is_read", "dl.folder")
@@ -238,6 +243,10 @@ func (d *DB) ListMessages(ctx context.Context, userID int64, q store.ListQuery) 
 		args = append(args, userID, folder)
 		if q.UnreadOnly {
 			sb.WriteString(` AND dl.is_read=0`)
+		}
+		if q.Endpoint != "" && !q.All {
+			sb.WriteString(` AND (dl.target_endpoint IS NULL OR dl.target_endpoint=?)`)
+			args = append(args, q.Endpoint)
 		}
 	}
 	if q.From != "" {
@@ -276,7 +285,8 @@ func (d *DB) ListMessages(ctx context.Context, userID int64, q store.ListQuery) 
 	return out, rows.Err()
 }
 
-// MarkRead marks the user's delivery of a message as read.
+// MarkRead marks the user's delivery of a message as read. For the sender of a message
+// without a copy of his own it is a no-op; for anyone else without a copy it is ErrNotFound.
 func (d *DB) MarkRead(ctx context.Context, userID, id int64) error {
 	res, err := d.sql.ExecContext(ctx, `UPDATE deliveries SET is_read=1 WHERE message_id=? AND user_id=?`, id, userID)
 	if err != nil {
@@ -286,7 +296,15 @@ func (d *DB) MarkRead(ctx context.Context, userID, id int64) error {
 	if err != nil {
 		return err
 	}
-	if n == 0 {
+	if n > 0 {
+		return nil
+	}
+	var isSender bool
+	if err := d.sql.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM messages WHERE id=? AND sender_id=?)`, id, userID).Scan(&isSender); err != nil {
+		return err
+	}
+	if !isSender {
 		return fmt.Errorf("%w: message %d", store.ErrNotFound, id)
 	}
 	return nil

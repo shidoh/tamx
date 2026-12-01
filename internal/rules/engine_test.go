@@ -55,3 +55,9 @@ func TestRouteThreadAndSubjectCase(t *testing.T) {
 	require.Equal(t, "t", Route(rs, model.Message{ThreadID: 7, Subject: "billing"}, "me", nil).Folder)
 	require.Equal(t, model.FolderInbox, Route(rs, model.Message{ThreadID: 8, Subject: "billing"}, "me", nil).Folder)
 }
+
+func TestRouteToMeMatchesEndpoints(t *testing.T) {
+	personal := []model.Rule{{Position: 1, Cond: model.Condition{To: "me"}, Act: model.Action{Folder: "Личное"}}}
+	require.Equal(t, "Личное", Route(personal, model.Message{To: []string{"bob+hermes.home"}}, "bob", nil).Folder)
+	require.Equal(t, model.FolderInbox, Route(personal, model.Message{To: []string{"bobby+cli.pc"}}, "bob", nil).Folder)
+}

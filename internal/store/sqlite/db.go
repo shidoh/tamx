@@ -66,6 +66,13 @@ var migrations = []string{
 		action_json TEXT NOT NULL
 	);
 	CREATE INDEX rules_user ON rules(user_id, position, id);`,
+	`CREATE TABLE endpoints (
+		user_id   INTEGER NOT NULL REFERENCES users(id),
+		name      TEXT NOT NULL,
+		last_seen TEXT NOT NULL,
+		PRIMARY KEY (user_id, name)
+	);
+	ALTER TABLE deliveries ADD COLUMN target_endpoint TEXT;`,
 }
 
 // DB is the SQLite-backed store.

@@ -198,3 +198,24 @@ func TestRulesDirectoryMoveAdmin(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, list.Messages, 1)
 }
+
+func TestEndpointHeaderAndAll(t *testing.T) {
+	var gotEndpoint, gotQuery string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotEndpoint, gotQuery = r.Header.Get(api.EndpointHeader), r.URL.RawQuery
+		_, _ = w.Write([]byte(`{"messages":[]}`))
+	}))
+	t.Cleanup(srv.Close)
+	plain := client.New(srv.URL, "tok", nil)
+	withEP := plain.WithEndpoint("cli.laptop")
+
+	_, err := withEP.List(context.Background(), client.ListOptions{All: true})
+	require.NoError(t, err)
+	require.Equal(t, "cli.laptop", gotEndpoint)
+	require.Equal(t, "all=true", gotQuery)
+
+	_, err = plain.List(context.Background(), client.ListOptions{})
+	require.NoError(t, err)
+	require.Empty(t, gotEndpoint, "WithEndpoint must not change the original client")
+	require.Empty(t, gotQuery)
+}

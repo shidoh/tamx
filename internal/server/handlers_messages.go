@@ -1,8 +1,10 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"unicode/utf8"
 
@@ -12,21 +14,33 @@ import (
 	"github.com/shidoh/tamx/internal/store"
 )
 
+// errBadParam marks a malformed URL parameter (answered with 400).
+var errBadParam = errors.New("bad parameter")
+
 const (
 	unknownClient     = "unknown"
 	maxAttachmentName = 255
 	viewAwaiting      = "awaiting"
 )
 
-// parseNames turns addresses ("name" or "name@team") into bare names.
+// parseAddress parses "name[+endpoint][@team]" against this server's team.
+func (s *server) parseAddress(a string) (model.Address, error) {
+	addr, err := model.ParseAddress(a, s.cfg.Team)
+	if err != nil {
+		return model.Address{}, fmt.Errorf("address %q (this server's team is %q): %w", a, s.cfg.Team, err)
+	}
+	return addr, nil
+}
+
+// parseNames turns addresses into names without the team: "name" or "name+endpoint".
 func (s *server) parseNames(addrs []string) ([]string, error) {
 	names := make([]string, 0, len(addrs))
 	for _, a := range addrs {
-		addr, err := model.ParseAddress(a, s.cfg.Team)
+		addr, err := s.parseAddress(a)
 		if err != nil {
-			return nil, fmt.Errorf("address %q (this server's team is %q): %w", a, s.cfg.Team, err)
+			return nil, err
 		}
-		names = append(names, addr.Name)
+		names = append(names, addr.Local())
 	}
 	return names, nil
 }
@@ -91,38 +105,50 @@ func (s *server) handleSend(w http.ResponseWriter, r *http.Request, u store.User
 	writeJSON(w, http.StatusOK, api.MessageRef{ID: msg.ID, ThreadID: msg.ThreadID})
 }
 
-// listQuery builds a store.ListQuery from URL parameters.
+// boolParam parses an optional boolean URL parameter.
+func boolParam(v url.Values, name string) (bool, error) {
+	s := v.Get(name)
+	if s == "" {
+		return false, nil
+	}
+	b, err := strconv.ParseBool(s)
+	if err != nil {
+		return false, fmt.Errorf("%w: invalid %s %q", errBadParam, name, s)
+	}
+	return b, nil
+}
+
+// listQuery builds a store.ListQuery from URL parameters and the request's endpoint.
 func (s *server) listQuery(r *http.Request) (store.ListQuery, error) {
 	v := r.URL.Query()
-	q := store.ListQuery{Folder: v.Get("folder")}
-	if u := v.Get("unread"); u != "" {
-		b, err := strconv.ParseBool(u)
-		if err != nil {
-			return q, fmt.Errorf("invalid unread %q", u)
-		}
-		q.UnreadOnly = b
+	q := store.ListQuery{Folder: v.Get("folder"), Endpoint: endpointOf(r)}
+	var err error
+	if q.UnreadOnly, err = boolParam(v, "unread"); err != nil {
+		return q, err
+	}
+	if q.All, err = boolParam(v, "all"); err != nil {
+		return q, err
 	}
 	switch view := v.Get("view"); view {
 	case "":
 	case viewAwaiting:
 		q.Awaiting = true
 	default:
-		return q, fmt.Errorf("unknown view %q", view)
+		return q, fmt.Errorf("%w: unknown view %q", errBadParam, view)
 	}
 	if from := v.Get("from"); from != "" {
-		names, err := s.parseNames([]string{from})
+		addr, err := s.parseAddress(from)
 		if err != nil {
 			return q, err
 		}
-		q.From = names[0]
+		q.From = addr.Name // a letter's sender is a person; his endpoint is not recorded
 	}
-	var err error
 	if q.Limit, err = intParam(v.Get("limit")); err != nil {
-		return q, fmt.Errorf("invalid limit: %w", err)
+		return q, fmt.Errorf("%w: invalid limit: %v", errBadParam, err)
 	}
 	before, err := intParam(v.Get("before"))
 	if err != nil {
-		return q, fmt.Errorf("invalid before: %w", err)
+		return q, fmt.Errorf("%w: invalid before: %v", errBadParam, err)
 	}
 	q.BeforeID = int64(before)
 	return q, nil
