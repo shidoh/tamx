@@ -250,3 +250,21 @@ func TestHasAttachmentAccess(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, got)
 }
+
+func TestCanAttach(t *testing.T) {
+	db := openTest(t)
+	ctx := context.Background()
+	tok, err := db.CreateUser(ctx, 0, "sam", false)
+	require.NoError(t, err)
+	u, err := db.UserByToken(ctx, tok)
+	require.NoError(t, err)
+	sha := strings.Repeat("ab", 32)
+	ok, err := db.CanAttach(ctx, u.ID, sha)
+	require.NoError(t, err)
+	require.False(t, ok)
+	require.NoError(t, db.RecordBlobUpload(ctx, u.ID, sha))
+	require.NoError(t, db.RecordBlobUpload(ctx, u.ID, sha)) // idempotent
+	ok, err = db.CanAttach(ctx, u.ID, sha)
+	require.NoError(t, err)
+	require.True(t, ok)
+}

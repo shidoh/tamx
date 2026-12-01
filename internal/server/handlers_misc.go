@@ -47,13 +47,17 @@ func (s *server) handleDirectory(w http.ResponseWriter, r *http.Request, _ store
 	writeJSON(w, http.StatusOK, api.Directory{Users: users, Groups: groups, Endpoints: endpoints, GroupInfo: info})
 }
 
-func (s *server) handleBlobUpload(w http.ResponseWriter, r *http.Request, _ store.User) {
+func (s *server) handleBlobUpload(w http.ResponseWriter, r *http.Request, u store.User) {
 	if r.ContentLength > s.cfg.MaxAttachment {
 		s.fail(w, blob.ErrTooLarge)
 		return
 	}
 	sha, size, err := s.blobs.Put(r.Body)
 	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if err := s.st.RecordBlobUpload(r.Context(), u.ID, sha); err != nil {
 		s.fail(w, err)
 		return
 	}

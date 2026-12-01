@@ -90,6 +90,13 @@ var migrations = []string{
 		target   TEXT NOT NULL,
 		detail   TEXT NOT NULL DEFAULT ''
 	);`,
+	`CREATE TABLE blob_uploads (
+		user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		sha256     TEXT NOT NULL,
+		created_at TEXT NOT NULL,
+		PRIMARY KEY (user_id, sha256)
+	);
+	CREATE INDEX attachments_sha ON attachments(sha256);`,
 }
 
 // inTx runs fn in a transaction and commits it when fn succeeds.

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -62,25 +63,43 @@ func (s *server) parseNames(addrs []string) ([]string, error) {
 	return names, nil
 }
 
-// attachments checks the attachment list against the limits and the blob store.
-// Sizes come from the stored blob, never from the client.
-func (s *server) attachments(refs []api.AttachmentRef) ([]model.Attachment, error) {
+// attachments checks the attachment list against the limits, the blob store and the
+// sender's rights: he must have uploaded the blob or have it through a letter, so knowing
+// a hash is not enough to read a blob. A blob he may not attach is reported exactly like a
+// missing one (no existence oracle). Sizes come from the stored blob, never from the client.
+func (s *server) attachments(ctx context.Context, senderID int64, refs []api.AttachmentRef) ([]model.Attachment, error) {
 	if len(refs) > s.cfg.MaxAttachments {
-		return nil, fmt.Errorf("too many attachments: %d (max %d)", len(refs), s.cfg.MaxAttachments)
+		return nil, &badAttachment{msg: fmt.Sprintf("too many attachments: %d (max %d)", len(refs), s.cfg.MaxAttachments)}
 	}
 	out := make([]model.Attachment, 0, len(refs))
 	for _, ref := range refs {
 		if ref.Name == "" || utf8.RuneCountInString(ref.Name) > maxAttachmentName {
-			return nil, fmt.Errorf("attachment name must be 1-%d characters", maxAttachmentName)
+			return nil, &badAttachment{msg: fmt.Sprintf("attachment name must be 1-%d characters", maxAttachmentName)}
+		}
+		ok, err := s.st.CanAttach(ctx, senderID, ref.SHA256)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, unavailableAttachment(ref.Name)
 		}
 		f, size, err := s.blobs.Open(ref.SHA256)
 		if err != nil {
-			return nil, fmt.Errorf("attachment %q: blob %s is not uploaded", ref.Name, ref.SHA256)
+			return nil, unavailableAttachment(ref.Name)
 		}
 		_ = f.Close()
 		out = append(out, model.Attachment{Name: ref.Name, SHA256: ref.SHA256, Size: size})
 	}
 	return out, nil
+}
+
+// badAttachment is a client error in the attachment list (400).
+type badAttachment struct{ msg string }
+
+func (e *badAttachment) Error() string { return e.msg }
+
+func unavailableAttachment(name string) error {
+	return &badAttachment{msg: fmt.Sprintf("attachment %q is not available", name)}
 }
 
 func (s *server) handleSend(w http.ResponseWriter, r *http.Request, u store.User) {
@@ -110,9 +129,14 @@ func (s *server) handleSend(w http.ResponseWriter, r *http.Request, u store.User
 		s.fail(w, err)
 		return
 	}
-	atts, err := s.attachments(in.Attachments)
-	if err != nil {
+	atts, err := s.attachments(r.Context(), u.ID, in.Attachments)
+	var bad *badAttachment
+	if errors.As(err, &bad) {
 		badRequest(w, "%v", err)
+		return
+	}
+	if err != nil {
+		s.fail(w, err)
 		return
 	}
 	client := in.Client

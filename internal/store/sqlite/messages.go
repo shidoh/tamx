@@ -357,6 +357,28 @@ func (d *DB) HasAttachmentAccess(ctx context.Context, userID int64, sha string) 
 	return ok, err
 }
 
+// RecordBlobUpload remembers that the user uploaded the blob sha; repeated uploads are no-ops.
+func (d *DB) RecordBlobUpload(ctx context.Context, userID int64, sha string) error {
+	_, err := d.sql.ExecContext(ctx,
+		`INSERT OR IGNORE INTO blob_uploads (user_id, sha256, created_at) VALUES (?, ?, ?)`,
+		userID, sha, time.Now().UTC().Format(time.RFC3339))
+	if err != nil {
+		return fmt.Errorf("record blob upload: %w", err)
+	}
+	return nil
+}
+
+// CanAttach reports whether the user uploaded the blob sha or sent or received a letter carrying it.
+func (d *DB) CanAttach(ctx context.Context, userID int64, sha string) (bool, error) {
+	var uploaded bool
+	err := d.sql.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM blob_uploads WHERE user_id=? AND sha256=?)`, userID, sha).Scan(&uploaded)
+	if err != nil || uploaded {
+		return uploaded, err
+	}
+	return d.HasAttachmentAccess(ctx, userID, sha)
+}
+
 // fromExpr is the SQL of a message's From: the sender's name, plus "+endpoint" when he wrote from one.
 // users is the alias of the sender's users row; messages are always aliased m.
 func fromExpr(users string) string {
