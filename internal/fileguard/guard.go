@@ -133,6 +133,34 @@ func loadIgnore(root string) (gitignore.Matcher, error) {
 // Check returns the absolute, symlink-resolved path (spelled as on disk) if the
 // agent may read it, a *DeniedError if not, or a plain error if the file cannot be resolved.
 func (g *Guard) Check(path string) (string, error) {
+	real, _, err := g.CheckFile(path)
+	return real, err
+}
+
+// CheckFile is Check that also returns the checked file's info, so the caller can make sure
+// the file it opens afterwards is the same one (os.SameFile).
+func (g *Guard) CheckFile(path string) (string, os.FileInfo, error) {
+	real, err := g.resolve(path)
+	if err != nil {
+		return "", nil, err
+	}
+	// Lstat: a last segment swapped for a symlink after resolving is not a regular file.
+	info, err := os.Lstat(real)
+	if err != nil {
+		return "", nil, fmt.Errorf("stat %s: %w", path, err)
+	}
+	if !info.Mode().IsRegular() {
+		return "", nil, fmt.Errorf("%s: not a regular file", path)
+	}
+	// A hard link inside a root can be the same file as one outside every root.
+	if linkCount(info) > 1 {
+		return "", nil, &DeniedError{Path: path, Reason: ReasonBuiltin}
+	}
+	return real, info, nil
+}
+
+// resolve turns path into its on-disk spelling inside a root and applies the deny lists.
+func (g *Guard) resolve(path string) (string, error) {
 	abs := path
 	if !filepath.IsAbs(path) {
 		if g.repoRoot == "" {
@@ -169,13 +197,6 @@ func (g *Guard) Check(path string) (string, error) {
 	}
 	if root == g.repoRoot && g.ignored(segs) {
 		return "", &DeniedError{Path: path, Reason: ReasonTamxignore}
-	}
-	info, err := os.Stat(real)
-	if err != nil {
-		return "", fmt.Errorf("stat %s: %w", path, err)
-	}
-	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("%s: not a regular file", path)
 	}
 	return real, nil
 }
