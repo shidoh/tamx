@@ -346,7 +346,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
-	db, err := sqlite.Open(filepath.Join(cfg.DataDir, dbFileName))
+	db, err := openDB(cfg.DataDir)
 	if err != nil {
 		return err
 	}
@@ -378,6 +378,25 @@ func Run(ctx context.Context, cfg Config) error {
 	return nil
 }
 
+// dbFilePerm keeps the database (tokens hashes, every letter) from other local users.
+const dbFilePerm = 0o600
+
+// openDB opens the server database and makes it and its WAL files private.
+func openDB(dataDir string) (*sqlite.DB, error) {
+	path := filepath.Join(dataDir, dbFileName)
+	db, err := sqlite.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range []string{path, path + "-wal", path + "-shm"} {
+		if err := os.Chmod(p, dbFilePerm); err != nil && !errors.Is(err, os.ErrNotExist) {
+			_ = db.Close()
+			return nil, fmt.Errorf("chmod %s: %w", p, err)
+		}
+	}
+	return db, nil
+}
+
 // Init creates the data directory, the database and the first administrator, and returns his token.
 func Init(cfg Config, adminName string) (string, error) {
 	if err := cfg.validate(); err != nil {
@@ -386,7 +405,7 @@ func Init(cfg Config, adminName string) (string, error) {
 	if err := os.MkdirAll(cfg.DataDir, dataDirPerm); err != nil {
 		return "", fmt.Errorf("create data dir: %w", err)
 	}
-	db, err := sqlite.Open(filepath.Join(cfg.DataDir, dbFileName))
+	db, err := openDB(cfg.DataDir)
 	if err != nil {
 		return "", err
 	}

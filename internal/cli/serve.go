@@ -22,6 +22,7 @@ func newServeCmd() *cobra.Command {
 				return err
 			}
 			server.Version = Version
+			privateUmask()
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 			return server.Run(ctx, cfg)
@@ -44,6 +45,7 @@ func newInitCmd() *cobra.Command {
 				return err
 			}
 			server.Version = Version
+			privateUmask()
 			token, err := server.Init(cfg, admin)
 			if err != nil {
 				return err
