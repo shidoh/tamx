@@ -78,6 +78,9 @@ func (d *DB) CreateMessage(ctx context.Context, m store.NewMessage, route store.
 			}
 			act = route(in)
 		}
+		if act.Ignore {
+			continue // the sender is not told; the letter stays in their Sent
+		}
 		folder := act.Folder
 		if model.ValidateFolder(folder) != nil {
 			folder = model.FolderInbox

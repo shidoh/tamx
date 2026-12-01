@@ -238,3 +238,38 @@ func TestCLIEndpointAndInboxAll(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, out, "for hermes")
 }
+
+func TestMuteAndIgnore(t *testing.T) {
+	e := newEnv(t)
+	meCfg, _ := e.login(t, "me")
+	ivanCfg, _ := e.login(t, "ivan")
+	_, err := run(t, meCfg, "send", "--to", "ivan", "--subject", "first", "--body", "b")
+	require.NoError(t, err)
+
+	out, err := run(t, ivanCfg, "mute", "--thread", "acme#1")
+	require.NoError(t, err)
+	require.Equal(t, "Added rule 1.\n", out)
+	out, err = run(t, ivanCfg, "ignore", "--from", "petr")
+	require.NoError(t, err)
+	require.Equal(t, "Added rule 2.\n", out)
+	out, err = run(t, ivanCfg, "rules", "list")
+	require.NoError(t, err)
+	require.Equal(t, "1. if thread=1 → Muted, mark read\n2. if from=petr → ignore\n", out)
+
+	_, err = run(t, meCfg, "reply", "1", "--body", "again")
+	require.NoError(t, err)
+	_, err = run(t, ivanCfg, "inbox")
+	require.NoError(t, err)
+	out, err = run(t, ivanCfg, "inbox", "--folder", "Muted")
+	require.NoError(t, err)
+	require.Contains(t, out, "Re: first")
+
+	for _, args := range [][]string{
+		{"mute"},
+		{"mute", "--from", "me", "--group", "g"},
+		{"ignore", "--group", "g", "--thread", "acme#1"},
+	} {
+		_, err = run(t, ivanCfg, args...)
+		require.Error(t, err, args)
+	}
+}

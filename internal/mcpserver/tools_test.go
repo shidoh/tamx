@@ -302,3 +302,39 @@ func TestReadAttachmentNameCannotInjectLines(t *testing.T) {
 	require.Len(t, strings.Split(strings.TrimRight(files, "\n"), "\n"), 1, files)
 	require.NotContains(t, files, "#99")
 }
+
+func TestRulesMuteAndIgnore(t *testing.T) {
+	e := newEnv(t)
+	me, ivan := e.session(t, "me"), e.session(t, "ivan")
+
+	text, isErr := call(t, ivan, "rules", map[string]any{"action": "mute", "rule": map[string]any{"from": "me", "folder": "Archive", "subject_contains": "digest"}})
+	require.False(t, isErr, text)
+	require.Equal(t, "Added rule 1.", text, "folder input is ignored")
+	text, isErr = call(t, ivan, "rules", map[string]any{"action": "ignore", "rule": map[string]any{"from": "me", "kind": "info"}})
+	require.False(t, isErr, text)
+	require.Equal(t, "Added rule 2.", text)
+	text, _ = call(t, ivan, "rules", map[string]any{"action": "list"})
+	require.Equal(t, "1. if from=me and subject contains \"digest\" → Muted, mark read\n2. if from=me and kind=info → ignore", text)
+
+	_, _ = call(t, me, "send", map[string]any{"to": []string{"ivan"}, "subject": "daily digest", "body": "b"})
+	text, _ = call(t, ivan, "inbox", map[string]any{})
+	require.Equal(t, "No messages.", text)
+	text, _ = call(t, ivan, "inbox", map[string]any{"folder": "Muted"})
+	require.Contains(t, text, "daily digest")
+}
+
+func TestRulesMuteThreadByRef(t *testing.T) {
+	e := newEnv(t)
+	me, ivan := e.session(t, "me"), e.session(t, "ivan")
+	text, _ := call(t, me, "send", map[string]any{"to": []string{"ivan"}, "subject": "first", "body": "b"})
+	ref := sendID(t, text)
+
+	text, isErr := call(t, ivan, "rules", map[string]any{"action": "mute", "rule": map[string]any{"thread": ref}})
+	require.False(t, isErr, text)
+	require.Equal(t, "Added rule 1.", text)
+	text, _ = call(t, ivan, "rules", map[string]any{"action": "list"})
+	require.Equal(t, "1. if thread=1 → Muted, mark read", text)
+
+	text, isErr = call(t, ivan, "rules", map[string]any{"action": "mute", "rule": map[string]any{"thread": "ghost#9"}})
+	require.True(t, isErr, text)
+}

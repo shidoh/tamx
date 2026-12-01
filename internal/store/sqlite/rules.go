@@ -12,7 +12,11 @@ import (
 )
 
 func validateRule(r model.Rule) error {
-	if err := model.ValidateFolder(r.Act.Folder); err != nil {
+	if r.Act.Ignore {
+		if r.Act.Folder != "" || r.Act.MarkRead {
+			return fmt.Errorf("%w: ignore excludes folder and mark_read", store.ErrBadRule)
+		}
+	} else if err := model.ValidateFolder(r.Act.Folder); err != nil {
 		return err
 	}
 	if r.Cond.Kind != "" && !r.Cond.Kind.Valid() {

@@ -37,6 +37,8 @@ func NewRoot(deps Deps) *cobra.Command {
 		newReadCmd(deps),
 		newMoveCmd(deps),
 		newRulesCmd(deps),
+		newMuteCmd(deps),
+		newIgnoreCmd(deps),
 		newDirectoryCmd(deps),
 		newMCPCmd(deps),
 		newServeCmd(),

@@ -102,7 +102,7 @@ func toModelRule(r api.Rule) model.Rule {
 		ID: r.ID, Position: r.Position,
 		Cond: model.Condition{From: r.From, To: r.To, SubjectContains: r.SubjectContains,
 			Kind: model.Kind(r.Kind), ThreadID: r.ThreadID},
-		Act: model.Action{Folder: r.Folder, MarkRead: r.MarkRead},
+		Act: model.Action{Folder: r.Folder, MarkRead: r.MarkRead, Ignore: r.Ignore},
 	}
 }
 
@@ -111,7 +111,7 @@ func toAPIRule(r model.Rule) api.Rule {
 		ID: r.ID, Position: r.Position,
 		From: r.Cond.From, To: r.Cond.To, SubjectContains: r.Cond.SubjectContains,
 		Kind: string(r.Cond.Kind), ThreadID: r.Cond.ThreadID,
-		Folder: r.Act.Folder, MarkRead: r.Act.MarkRead,
+		Folder: r.Act.Folder, MarkRead: r.Act.MarkRead, Ignore: r.Act.Ignore,
 	}
 }
 

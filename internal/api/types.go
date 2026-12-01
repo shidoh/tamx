@@ -145,8 +145,9 @@ type Rule struct {
 	SubjectContains string `json:"subject_contains,omitempty"`
 	Kind            string `json:"kind,omitempty"`
 	ThreadID        int64  `json:"thread_id,omitempty"`
-	Folder          string `json:"folder"`
+	Folder          string `json:"folder,omitempty"`
 	MarkRead        bool   `json:"mark_read,omitempty"`
+	Ignore          bool   `json:"ignore,omitempty"`
 }
 
 // RuleList answers GET /api/v1/rules.

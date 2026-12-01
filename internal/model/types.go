@@ -24,6 +24,8 @@ const (
 	FolderInbox   = "Inbox"
 	FolderArchive = "Archive"
 	FolderSent    = "Sent"
+	// FolderMuted is an ordinary folder; mute rules file letters into it already read.
+	FolderMuted = "Muted"
 )
 
 const maxFolderLen = 100
@@ -84,9 +86,11 @@ type Condition struct {
 }
 
 // Action says what a rule does with a matching message.
+// Ignore drops the delivery altogether and excludes Folder and MarkRead.
 type Action struct {
 	Folder   string
 	MarkRead bool
+	Ignore   bool
 }
 
 // Rule is a filing rule of one user.

@@ -70,3 +70,80 @@ func TestCreateMessageAppliesRecipientRules(t *testing.T) {
 	require.Len(t, inbox(t, db, u["me"], store.ListQuery{Folder: "corp/billing"}), 1)
 	require.Empty(t, inbox(t, db, u["me"], store.ListQuery{Folder: model.FolderInbox}))
 }
+
+func sendRouted(t *testing.T, db *DB, from int64, to []string, subject string) model.Message {
+	t.Helper()
+	m, err := db.CreateMessage(context.Background(), store.NewMessage{SenderID: from, To: to, Subject: subject, Body: "b", Kind: model.KindInfo}, rules.Router())
+	require.NoError(t, err)
+	return m
+}
+
+func TestIgnoreDropsOnlyThatRecipientsDelivery(t *testing.T) {
+	ctx := context.Background()
+	db := openTest(t)
+	u := seedUsers(t, db, "me", "ivan", "petr")
+	_, err := db.AddRule(ctx, u["ivan"], model.Rule{Cond: model.Condition{From: "me"}, Act: model.Action{Ignore: true}})
+	require.NoError(t, err)
+
+	sendRouted(t, db, u["me"], []string{"ivan", "petr"}, "s")
+
+	require.Empty(t, inbox(t, db, u["ivan"], store.ListQuery{Folder: model.FolderInbox}))
+	require.Len(t, inbox(t, db, u["petr"], store.ListQuery{Folder: model.FolderInbox}), 1)
+	require.Len(t, inbox(t, db, u["me"], store.ListQuery{Folder: model.FolderSent}), 1)
+}
+
+func TestIgnoreByEveryRecipientStillSucceeds(t *testing.T) {
+	ctx := context.Background()
+	db := openTest(t)
+	u := seedUsers(t, db, "me", "ivan")
+	_, err := db.AddRule(ctx, u["ivan"], model.Rule{Cond: model.Condition{From: "me"}, Act: model.Action{Ignore: true}})
+	require.NoError(t, err)
+
+	sendRouted(t, db, u["me"], []string{"ivan"}, "s")
+
+	require.Empty(t, inbox(t, db, u["ivan"], store.ListQuery{Folder: model.FolderInbox}))
+	require.Len(t, inbox(t, db, u["me"], store.ListQuery{Folder: model.FolderSent}), 1)
+}
+
+func TestMuteFilesIntoMutedReadAndOutOfInbox(t *testing.T) {
+	ctx := context.Background()
+	db := openTest(t)
+	u := seedUsers(t, db, "me", "ivan")
+	_, err := db.AddRule(ctx, u["ivan"], model.Rule{Cond: model.Condition{From: "me"}, Act: model.Action{Folder: model.FolderMuted, MarkRead: true}})
+	require.NoError(t, err)
+
+	m := sendRouted(t, db, u["me"], []string{"ivan"}, "s")
+
+	require.Empty(t, inbox(t, db, u["ivan"], store.ListQuery{}), "default listing shows Inbox only")
+	muted := inbox(t, db, u["ivan"], store.ListQuery{Folder: model.FolderMuted})
+	require.Len(t, muted, 1)
+	require.Equal(t, m.ID, muted[0].ID)
+	require.True(t, muted[0].Read)
+}
+
+func TestMuteThreadRule(t *testing.T) {
+	ctx := context.Background()
+	db := openTest(t)
+	u := seedUsers(t, db, "me", "ivan")
+	first := sendRouted(t, db, u["me"], []string{"ivan"}, "first")
+	_, err := db.AddRule(ctx, u["ivan"], model.Rule{Cond: model.Condition{ThreadID: first.ThreadID}, Act: model.Action{Folder: model.FolderMuted, MarkRead: true}})
+	require.NoError(t, err)
+	_, err = db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], InReplyTo: &first.ID, Body: "again", Kind: model.KindInfo}, rules.Router())
+	require.NoError(t, err)
+	sendRouted(t, db, u["me"], []string{"ivan"}, "other thread")
+
+	require.Len(t, inbox(t, db, u["ivan"], store.ListQuery{Folder: model.FolderMuted}), 1)
+	require.Len(t, inbox(t, db, u["ivan"], store.ListQuery{Folder: model.FolderInbox}), 2)
+}
+
+func TestIgnoreRuleRejectsFolderOrMarkRead(t *testing.T) {
+	db := openTest(t)
+	u := seedUsers(t, db, "me")
+	for name, act := range map[string]model.Action{
+		"folder":    {Ignore: true, Folder: "A"},
+		"mark read": {Ignore: true, MarkRead: true},
+	} {
+		_, err := db.AddRule(context.Background(), u["me"], model.Rule{Cond: model.Condition{From: "a"}, Act: act})
+		require.ErrorIs(t, err, store.ErrBadRule, name)
+	}
+}

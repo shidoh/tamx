@@ -124,7 +124,11 @@ func FormatRules(rs []api.Rule) string {
 		if len(conds) > 0 {
 			cond = strings.Join(conds, " and ")
 		}
-		line := fmt.Sprintf("%d. if %s → %s", r.Position, cond, r.Folder)
+		act := r.Folder
+		if r.Ignore {
+			act = "ignore"
+		}
+		line := fmt.Sprintf("%d. if %s → %s", r.Position, cond, act)
 		if r.MarkRead {
 			line += ", mark read"
 		}

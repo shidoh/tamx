@@ -166,6 +166,19 @@ func (s *Set) ForRef(ref, explicit string) (*client.Client, config.Account, int6
 	return c, acc, r.ID, nil
 }
 
+// ThreadOf resolves a letter number "<team>#<id>" to the client of its account and the letter's thread id.
+func (s *Set) ThreadOf(ctx context.Context, ref, explicit string) (*client.Client, int64, error) {
+	c, _, id, err := s.ForRef(ref, explicit)
+	if err != nil {
+		return nil, 0, err
+	}
+	m, err := c.Get(ctx, id)
+	if err != nil {
+		return nil, 0, err
+	}
+	return c, m.ThreadID, nil
+}
+
 // Announce asks /me on every account at once: the server learns this endpoint, and the account
 // learns its team. It returns the error of each account that failed, by account name.
 func (s *Set) Announce(ctx context.Context) map[string]error { return s.me(ctx, false) }

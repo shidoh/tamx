@@ -328,3 +328,14 @@ func TestLoadConfigRejectsNegativeLimits(t *testing.T) {
 		require.ErrorContains(t, err, key, key)
 	}
 }
+
+func TestIgnoreRuleValidation(t *testing.T) {
+	e := newEnv(t)
+	requireError(t, e.postJSON(t, "ivan", "/api/v1/rules", api.Rule{From: "me", Ignore: true, Folder: "Muted"}), http.StatusBadRequest, "bad_request")
+	requireError(t, e.postJSON(t, "ivan", "/api/v1/rules", api.Rule{From: "me", Ignore: true, MarkRead: true}), http.StatusBadRequest, "bad_request")
+
+	r := decode[api.Rule](t, e.postJSON(t, "ivan", "/api/v1/rules", api.Rule{From: "me", Ignore: true}))
+	require.True(t, r.Ignore)
+	list := decode[api.RuleList](t, e.do(t, "ivan", http.MethodGet, "/api/v1/rules", nil))
+	require.Equal(t, []api.Rule{r}, list.Rules)
+}
