@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 
@@ -108,11 +109,20 @@ func (s *server) handleSend(w http.ResponseWriter, r *http.Request, u store.User
 		return
 	}
 	if int64(len(in.Body)) > s.cfg.MaxBody {
-		s.fail(w, &http.MaxBytesError{Limit: s.cfg.MaxBody})
+		writeError(w, http.StatusRequestEntityTooLarge, api.CodeTooLarge,
+			fmt.Sprintf("body is %d bytes, limit %d", len(in.Body), s.cfg.MaxBody))
 		return
 	}
 	if err := checkLine("subject", in.Subject, maxSubjectRunes); err != nil {
 		badRequest(w, "%v", err)
+		return
+	}
+	if in.InReplyTo == nil && strings.TrimSpace(in.Subject) == "" {
+		badRequest(w, "subject is required")
+		return
+	}
+	if strings.TrimSpace(in.Body) == "" && len(in.Attachments) == 0 {
+		writeError(w, http.StatusBadRequest, api.CodeEmptyLetter, "the letter is empty: write a body or attach a file")
 		return
 	}
 	if err := checkLine("client", in.Client, maxClientRunes); err != nil {

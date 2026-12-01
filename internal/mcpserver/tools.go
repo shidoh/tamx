@@ -103,6 +103,12 @@ func (t *tools) send(ctx context.Context, _ *mcp.CallToolRequest, in sendIn) (*m
 	if kind != kindRequest && kind != kindInfo {
 		return fail("kind must be %q or %q", kindRequest, kindInfo), nil, nil
 	}
+	if err := accounts.CheckRecipientTeams(in.To); err != nil {
+		return fail("%v", err), nil, nil
+	}
+	if err := CheckLetter(in.Subject, in.Body, len(in.Files), false); err != nil {
+		return fail("%v", err), nil, nil
+	}
 	t.fillTeams(ctx)
 	c, acc, err := t.set.ForRecipients(in.To, in.Account)
 	if err != nil {
@@ -131,6 +137,9 @@ type replyIn struct {
 }
 
 func (t *tools) reply(ctx context.Context, _ *mcp.CallToolRequest, in replyIn) (*mcp.CallToolResult, any, error) {
+	if err := CheckLetter("", in.Body, len(in.Files), true); err != nil {
+		return fail("%v", err), nil, nil
+	}
 	t.fillTeams(ctx)
 	c, acc, id, err := t.set.ForRef(in.ID, "")
 	if err != nil {
@@ -146,10 +155,7 @@ func (t *tools) reply(ctx context.Context, _ *mcp.CallToolRequest, in replyIn) (
 	if refusal != nil {
 		return refusal, nil, nil
 	}
-	subject := orig.Subject
-	if !strings.HasPrefix(strings.ToLower(subject), "re:") {
-		subject = "Re: " + subject
-	}
+	subject := ReplySubject(orig.Subject)
 	replyAll := in.All == nil || *in.All
 	sendCtx, cancelSend := apiCall(ctx)
 	defer cancelSend()
@@ -199,7 +205,7 @@ func (t *tools) attach(ctx context.Context, c *client.Client, acc config.Account
 	for i, p := range abs {
 		ref, err := c.UploadFileChecked(ctx, p, maxSize, infos[i])
 		if errors.Is(err, client.ErrFileTooLarge) {
-			return nil, fail("File %s is too large (limit %d bytes). Ask the user to send it with the tamx CLI.", files[i], maxSize)
+			return nil, fail("%v: too large to send. Ask the user to send it with the tamx CLI.", err)
 		}
 		if err != nil {
 			return nil, t.apiFail(acc.Name, err)

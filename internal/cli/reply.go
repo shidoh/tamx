@@ -2,7 +2,6 @@ package cli
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -29,6 +28,9 @@ func newReplyCmd(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if err := mcpserver.CheckLetter("", text, len(files), true); err != nil {
+				return err
+			}
 			s, err := deps.open(clientTag)
 			if err != nil {
 				return err
@@ -48,10 +50,7 @@ func newReplyCmd(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			subject := orig.Subject
-			if !strings.HasPrefix(strings.ToLower(subject), "re:") {
-				subject = "Re: " + subject
-			}
+			subject := mcpserver.ReplySubject(orig.Subject)
 			sendCtx, cancelSend := call(cmd)
 			defer cancelSend()
 			ref, err := c.Send(sendCtx, api.SendRequest{

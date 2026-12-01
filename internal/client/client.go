@@ -30,6 +30,18 @@ var hashRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
 // ErrFileTooLarge is returned by UploadFile when the file exceeds the server's attachment limit.
 var ErrFileTooLarge = errors.New("file too large")
 
+// tooLargeError names the attachment, its size and the limit; it is ErrFileTooLarge.
+type tooLargeError struct {
+	name        string
+	size, limit int64
+}
+
+func (e *tooLargeError) Error() string {
+	return fmt.Sprintf("attachment %s is %d bytes, limit %d", e.name, e.size, e.limit)
+}
+
+func (e *tooLargeError) Is(target error) bool { return target == ErrFileTooLarge }
+
 // APIError is a non-2xx answer of the server.
 type APIError struct {
 	Status  int
@@ -145,7 +157,7 @@ func (c *Client) UploadFileChecked(ctx context.Context, path string, maxSize int
 		return api.AttachmentRef{}, fmt.Errorf("%s is not a regular file", path)
 	}
 	if maxSize > 0 && st.Size() > maxSize {
-		return api.AttachmentRef{}, fmt.Errorf("file %s is %d bytes, limit is %d: %w", path, st.Size(), maxSize, ErrFileTooLarge)
+		return api.AttachmentRef{}, &tooLargeError{name: filepath.Base(path), size: st.Size(), limit: maxSize}
 	}
 	req, err := c.newRequest(ctx, http.MethodPost, "/blobs", f, true)
 	if err != nil {

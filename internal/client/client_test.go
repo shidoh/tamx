@@ -119,7 +119,7 @@ func TestFileTooLargeBeforeUpload(t *testing.T) {
 
 	_, err = me.UploadFile(ctx, path, ver.MaxAttachment)
 	require.ErrorIs(t, err, client.ErrFileTooLarge)
-	require.Contains(t, err.Error(), "is 2048 bytes, limit is 1024")
+	require.Contains(t, err.Error(), "attachment big.bin is 2048 bytes, limit 1024")
 	require.Zero(t, e.blobPosts.Load())
 }
 

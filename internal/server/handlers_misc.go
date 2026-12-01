@@ -50,7 +50,8 @@ func (s *server) handleDirectory(w http.ResponseWriter, r *http.Request, _ store
 
 func (s *server) handleBlobUpload(w http.ResponseWriter, r *http.Request, u store.User) {
 	if r.ContentLength > s.cfg.MaxAttachment {
-		s.fail(w, blob.ErrTooLarge)
+		writeError(w, http.StatusRequestEntityTooLarge, api.CodeTooLarge,
+			fmt.Sprintf("attachment is %d bytes, limit %d", r.ContentLength, s.cfg.MaxAttachment))
 		return
 	}
 	pending, err := s.st.PendingUploads(r.Context(), u.ID)
@@ -65,6 +66,11 @@ func (s *server) handleBlobUpload(w http.ResponseWriter, r *http.Request, u stor
 		return
 	}
 	sha, size, err := s.blobs.Put(r.Body)
+	if errors.Is(err, blob.ErrTooLarge) {
+		writeError(w, http.StatusRequestEntityTooLarge, api.CodeTooLarge,
+			fmt.Sprintf("attachment is over the limit of %d bytes", s.cfg.MaxAttachment))
+		return
+	}
 	if err != nil {
 		s.fail(w, err)
 		return

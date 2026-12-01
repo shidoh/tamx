@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/shidoh/tamx/internal/accounts"
 	"github.com/shidoh/tamx/internal/api"
 	"github.com/shidoh/tamx/internal/client"
 	"github.com/shidoh/tamx/internal/mcpserver"
@@ -48,15 +50,23 @@ func upload(cmd *cobra.Command, c *client.Client, files []string) ([]api.Attachm
 	refs := make([]api.AttachmentRef, 0, len(files))
 	for _, f := range files {
 		ref, err := c.UploadFile(ctx, f, v.MaxAttachment)
-		if errors.Is(err, client.ErrFileTooLarge) {
-			return nil, fmt.Errorf("%w (server limit %d bytes)", err, v.MaxAttachment)
-		}
 		if err != nil {
 			return nil, err
 		}
 		refs = append(refs, ref)
 	}
 	return refs, nil
+}
+
+// trimList trims every element and drops empty ones ("--to 'ivan, petr'").
+func trimList(ss []string) []string {
+	out := make([]string, 0, len(ss))
+	for _, s := range ss {
+		if s = strings.TrimSpace(s); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func newSendCmd(deps Deps) *cobra.Command {
@@ -70,8 +80,15 @@ func newSendCmd(deps Deps) *cobra.Command {
 			if kind != kindRequest && kind != kindInfo {
 				return fmt.Errorf("--kind must be %q or %q", kindRequest, kindInfo)
 			}
+			to = trimList(to)
+			if err := accounts.CheckRecipientTeams(to); err != nil {
+				return err
+			}
 			text, err := bodyText(body, bodyFile)
 			if err != nil {
+				return err
+			}
+			if err := mcpserver.CheckLetter(subject, text, len(files), false); err != nil {
 				return err
 			}
 			s, err := deps.open(clientTag)

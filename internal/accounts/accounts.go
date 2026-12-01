@@ -91,6 +91,9 @@ func (s *Set) ForRecipients(to []string, explicit string) (*client.Client, confi
 	if err != nil {
 		return nil, config.Account{}, err
 	}
+	if len(teams) > 1 {
+		return nil, config.Account{}, differentTeams(teams)
+	}
 	if explicit != "" {
 		c, acc, err := s.ForName(explicit)
 		if err != nil {
@@ -109,8 +112,25 @@ func (s *Set) ForRecipients(to []string, explicit string) (*client.Client, confi
 	case 1:
 		return s.ForTeam(teams[0])
 	default:
-		return nil, config.Account{}, fmt.Errorf("recipients belong to different teams (%s); send separate letters", strings.Join(teams, ", "))
+		return nil, config.Account{}, differentTeams(teams)
 	}
+}
+
+func differentTeams(teams []string) error {
+	return fmt.Errorf("recipients belong to different teams (%s); send separate letters", strings.Join(teams, ", "))
+}
+
+// CheckRecipientTeams fails when the addresses name more than one team (or an empty one);
+// it needs no account and no network, so callers run it before anything else.
+func CheckRecipientTeams(to []string) error {
+	teams, err := recipientTeams(to)
+	if err != nil {
+		return err
+	}
+	if len(teams) > 1 {
+		return differentTeams(teams)
+	}
+	return nil
 }
 
 // ForTeam returns the account of the team; the default account wins if several share it.

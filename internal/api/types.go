@@ -21,6 +21,7 @@ const (
 	CodeUnknownRecipients = "unknown_recipients"
 	CodeTooLarge          = "too_large"
 	CodeTooManyUploads    = "too_many_uploads"
+	CodeEmptyLetter       = "empty_letter"
 	CodeBadRequest        = "bad_request"
 	CodeUnknownTeam       = "unknown_team"
 	CodeAPIVersion        = "api_version"
