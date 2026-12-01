@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -42,6 +43,10 @@ const (
 	blobDirName       = "blobs"
 	shutdownTimeout   = 10 * time.Second
 	readHeaderTimeout = 10 * time.Second
+	// transferTimeout bounds reading a whole request and writing a whole answer. Attachments
+	// are up to 50 MiB by default, so it is long enough for that on a slow link (~60 KB/s)
+	// while still freeing connections of clients that stall forever.
+	transferTimeout = 15 * time.Minute
 	// staleTempAge is how old an unfinished upload file must be to be removed at start.
 	staleTempAge = time.Hour
 )
@@ -198,6 +203,9 @@ func (s *server) authed(h userHandler) http.HandlerFunc {
 			s.fail(w, err)
 			return
 		}
+		if slot, ok := r.Context().Value(logUserKey{}).(*string); ok {
+			*slot = u.Name
+		}
 		if ep := r.Header.Get(api.EndpointHeader); ep != "" {
 			if err := model.ValidateEndpoint(ep); err != nil {
 				badRequest(w, "header %s: %v", api.EndpointHeader, err)
@@ -251,19 +259,33 @@ func (r *statusRecorder) WriteHeader(code int) {
 	r.ResponseWriter.WriteHeader(code)
 }
 
-// logRequests logs method, path, status and duration; never headers, queries or bodies.
-// Successful probes are not logged: orchestrators call them every few seconds.
+// logUserKey holds a *string that authed fills with the caller's name for the request log.
+type logUserKey struct{}
+
+// logRequests logs method, path, status, duration, the authenticated user's name and the
+// remote address; never tokens, other headers, queries or bodies. Behind a reverse proxy the
+// remote address is the proxy's. Successful probes are not logged: orchestrators call them
+// every few seconds.
 func (s *server) logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
-		next.ServeHTTP(rec, r)
+		user := new(string)
+		next.ServeHTTP(rec, r.WithContext(context.WithValue(r.Context(), logUserKey{}, user)))
 		if rec.status == http.StatusOK && isProbe(r.URL.Path) {
 			return
 		}
 		s.log.Info("request", "method", r.Method, "path", r.URL.Path, "status", rec.status,
-			"duration", time.Since(start).Round(time.Microsecond))
+			"duration", time.Since(start).Round(time.Microsecond), "user", *user, "remote", remoteHost(r.RemoteAddr))
 	})
+}
+
+// remoteHost strips the port from a remote address.
+func remoteHost(addr string) string {
+	if host, _, err := net.SplitHostPort(addr); err == nil {
+		return host
+	}
+	return addr
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -357,6 +379,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
+	logStartup(log, cfg)
 	db, err := openDB(cfg.DataDir)
 	if err != nil {
 		return err
@@ -371,7 +394,7 @@ func Run(ctx context.Context, cfg Config) error {
 	} else if n > 0 {
 		log.Info("removed stale upload files", "count", n)
 	}
-	srv := &http.Server{Addr: cfg.Listen, Handler: newHandler(cfg, db, blobs, log), ReadHeaderTimeout: readHeaderTimeout, IdleTimeout: idleTimeout}
+	srv := newHTTPServer(cfg, newHandler(cfg, db, blobs, log))
 
 	errc := make(chan error, 1)
 	go func() {
@@ -411,6 +434,14 @@ func openDB(dataDir string) (*sqlite.DB, error) {
 		}
 	}
 	return db, nil
+}
+
+func newHTTPServer(cfg Config, h http.Handler) *http.Server {
+	return &http.Server{
+		Addr: cfg.Listen, Handler: h,
+		ReadHeaderTimeout: readHeaderTimeout, ReadTimeout: transferTimeout, WriteTimeout: transferTimeout,
+		IdleTimeout: idleTimeout,
+	}
 }
 
 // Init creates the data directory, the database and the first administrator, and returns his token.
