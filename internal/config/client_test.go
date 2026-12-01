@@ -1,0 +1,305 @@
+package config
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+func setHome(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	return home
+}
+
+func TestSaveLoadRoundTrip(t *testing.T) {
+	// Arrange
+	path := filepath.Join(t.TempDir(), "nested", "config.toml")
+	want := Client{
+		ServerURL:   "https://tamx.example.test",
+		Token:       "abc_DEF-123",
+		InboxDir:    "/var/tamx/inbox",
+		AllowedDirs: []string{"/work/a", "/work/b"},
+	}
+
+	// Act
+	if err := Save(path, want); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	got, err := Load(path)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got.ServerURL != want.ServerURL || got.Token != want.Token || got.InboxDir != want.InboxDir {
+		t.Fatalf("scalar fields: got %+v, want %+v", got, want)
+	}
+	if len(got.AllowedDirs) != len(want.AllowedDirs) {
+		t.Fatalf("AllowedDirs: got %v, want %v", got.AllowedDirs, want.AllowedDirs)
+	}
+	for i := range want.AllowedDirs {
+		if got.AllowedDirs[i] != want.AllowedDirs[i] {
+			t.Fatalf("AllowedDirs[%d]: got %q, want %q", i, got.AllowedDirs[i], want.AllowedDirs[i])
+		}
+	}
+}
+
+func TestSaveLeavesNoTempFilesBehind(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+
+	// Act
+	if err := Save(path, Client{ServerURL: "https://x"}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	// Assert
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("ReadDir: %v", err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "config.toml" {
+		names := make([]string, 0, len(entries))
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		t.Fatalf("dir contents: got %v, want only config.toml", names)
+	}
+}
+
+func TestSaveWritesFileWith0600(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("file permission bits are not enforced on Windows")
+	}
+	// Arrange
+	path := filepath.Join(t.TempDir(), "config.toml")
+
+	// Act
+	if err := Save(path, Client{Token: "secret"}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	// Assert
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("Stat: %v", err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o600 {
+		t.Fatalf("file perm: got %o, want 600", perm)
+	}
+}
+
+func TestSaveReplacesExistingFile(t *testing.T) {
+	// Arrange
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := Save(path, Client{Token: "old"}); err != nil {
+		t.Fatalf("first Save: %v", err)
+	}
+
+	// Act
+	if err := Save(path, Client{Token: "new"}); err != nil {
+		t.Fatalf("second Save: %v", err)
+	}
+
+	// Assert
+	got, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got.Token != "new" {
+		t.Fatalf("Token: got %q, want %q", got.Token, "new")
+	}
+}
+
+func TestLoadMissingFileReturnsErrNotConfigured(t *testing.T) {
+	// Arrange
+	path := filepath.Join(t.TempDir(), "absent.toml")
+
+	// Act
+	_, err := Load(path)
+
+	// Assert
+	if !errors.Is(err, ErrNotConfigured) {
+		t.Fatalf("error: got %v, want ErrNotConfigured", err)
+	}
+	if !strings.Contains(err.Error(), `run "tamx login" first`) {
+		t.Fatalf("message %q does not tell the user to run tamx login", err.Error())
+	}
+}
+
+func TestLoadExpandsTildeInPaths(t *testing.T) {
+	// Arrange
+	home := setHome(t)
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := Save(path, Client{
+		InboxDir:    "~/mail/in",
+		AllowedDirs: []string{"~/projects", "/abs/dir", "~"},
+	}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	// Act
+	got, err := Load(path)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if want := filepath.Join(home, "mail", "in"); got.InboxDir != want {
+		t.Fatalf("InboxDir: got %q, want %q", got.InboxDir, want)
+	}
+	wantDirs := []string{filepath.Join(home, "projects"), "/abs/dir", home}
+	for i, want := range wantDirs {
+		if got.AllowedDirs[i] != want {
+			t.Fatalf("AllowedDirs[%d]: got %q, want %q", i, got.AllowedDirs[i], want)
+		}
+	}
+}
+
+func TestLoadDefaultsInboxDirWhenEmpty(t *testing.T) {
+	// Arrange
+	home := setHome(t)
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := Save(path, Client{ServerURL: "https://x"}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	// Act
+	got, err := Load(path)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if want := filepath.Join(home, "tamx", "inbox"); got.InboxDir != want {
+		t.Fatalf("InboxDir: got %q, want %q", got.InboxDir, want)
+	}
+}
+
+func TestSaveStoresPathsAsGiven(t *testing.T) {
+	// Arrange
+	setHome(t)
+	path := filepath.Join(t.TempDir(), "config.toml")
+
+	// Act
+	if err := Save(path, Client{InboxDir: "~/inbox", AllowedDirs: []string{"~/p"}}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	// Assert
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	if !strings.Contains(string(raw), `"~/inbox"`) || !strings.Contains(string(raw), `"~/p"`) {
+		t.Fatalf("file does not keep ~ paths as given:\n%s", raw)
+	}
+}
+
+func TestPathUsesTamxConfigEnv(t *testing.T) {
+	// Arrange
+	want := filepath.Join(t.TempDir(), "custom.toml")
+	t.Setenv("TAMX_CONFIG", want)
+
+	// Act
+	got, err := Path()
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Path: %v", err)
+	}
+	if got != want {
+		t.Fatalf("Path: got %q, want %q", got, want)
+	}
+}
+
+func TestPathDefaultsToUserConfigDir(t *testing.T) {
+	// Arrange
+	t.Setenv("TAMX_CONFIG", "")
+	if err := os.Unsetenv("TAMX_CONFIG"); err != nil {
+		t.Fatalf("Unsetenv: %v", err)
+	}
+	base, err := os.UserConfigDir()
+	if err != nil {
+		t.Skipf("no user config dir on this system: %v", err)
+	}
+	want := filepath.Join(base, "tamx", "config.toml")
+
+	// Act
+	got, err := Path()
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Path: %v", err)
+	}
+	if got != want {
+		t.Fatalf("Path: got %q, want %q", got, want)
+	}
+}
+
+func TestLoadMalformedFileReturnsError(t *testing.T) {
+	// Arrange
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte("server_url = [unclosed"), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	// Act
+	_, err := Load(path)
+
+	// Assert
+	if err == nil {
+		t.Fatal("Load of malformed TOML: got nil error")
+	}
+	if errors.Is(err, ErrNotConfigured) {
+		t.Fatalf("malformed file reported as not configured: %v", err)
+	}
+}
+
+func TestSaveFailsWhenParentIsAFile(t *testing.T) {
+	// Arrange
+	blocker := filepath.Join(t.TempDir(), "blocker")
+	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	// Act
+	err := Save(filepath.Join(blocker, "config.toml"), Client{})
+
+	// Assert
+	if err == nil {
+		t.Fatal("Save under a regular file: got nil error")
+	}
+}
+
+func TestSaveFailsWhenTargetIsDirectory(t *testing.T) {
+	// Arrange
+	target := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.Mkdir(target, 0o700); err != nil {
+		t.Fatalf("Mkdir: %v", err)
+	}
+
+	// Act
+	err := Save(target, Client{Token: "x"})
+
+	// Assert
+	if err == nil {
+		t.Fatal("Save over a directory: got nil error")
+	}
+	entries, rerr := os.ReadDir(filepath.Dir(target))
+	if rerr != nil {
+		t.Fatalf("ReadDir: %v", rerr)
+	}
+	for _, e := range entries {
+		if e.Name() != "config.toml" {
+			t.Fatalf("temp file left behind after failed rename: %s", e.Name())
+		}
+	}
+}
