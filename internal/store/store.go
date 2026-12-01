@@ -15,6 +15,8 @@ var (
 	ErrConflict = errors.New("conflict")
 	// ErrUnauthorized means the token matches no user.
 	ErrUnauthorized = errors.New("unauthorized")
+	// ErrBadRule means a filing rule is malformed (for example, its condition is empty).
+	ErrBadRule = errors.New("bad_rule")
 )
 
 // User is an authenticated team member.
@@ -39,5 +41,10 @@ type Store interface {
 	GetMessage(ctx context.Context, userID, id int64) (model.Message, error)
 	MarkRead(ctx context.Context, userID, id int64) error
 	Move(ctx context.Context, userID int64, ids []int64, folder string) error
+	ListRules(ctx context.Context, userID int64) ([]model.Rule, error)
+	AddRule(ctx context.Context, userID int64, r model.Rule) (model.Rule, error)
+	DeleteRule(ctx context.Context, userID, id int64) error
+	RulesFor(ctx context.Context, userID int64) ([]model.Rule, error)
+	GroupsOf(ctx context.Context, userName string) ([]string, error)
 	Close() error
 }

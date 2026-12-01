@@ -58,6 +58,14 @@ var migrations = []string{
 		PRIMARY KEY (message_id, user_id)
 	);
 	CREATE INDEX deliveries_user_folder ON deliveries(user_id, folder, message_id);`,
+	`CREATE TABLE rules (
+		id          INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id     INTEGER NOT NULL REFERENCES users(id),
+		position    INTEGER NOT NULL,
+		cond_json   TEXT NOT NULL,
+		action_json TEXT NOT NULL
+	);
+	CREATE INDEX rules_user ON rules(user_id, position, id);`,
 }
 
 // DB is the SQLite-backed store.

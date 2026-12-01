@@ -1,0 +1,126 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/shidoh/tamx/internal/model"
+	"github.com/shidoh/tamx/internal/store"
+)
+
+func validateRule(r model.Rule) error {
+	if err := model.ValidateFolder(r.Act.Folder); err != nil {
+		return err
+	}
+	if r.Cond.Kind != "" && !r.Cond.Kind.Valid() {
+		return fmt.Errorf("%w: kind %q", store.ErrBadRule, r.Cond.Kind)
+	}
+	if r.Cond == (model.Condition{}) {
+		return fmt.Errorf("%w: empty condition", store.ErrBadRule)
+	}
+	return nil
+}
+
+// loadRules returns the user's filing rules ordered by position; it runs inside CreateMessage's transaction.
+func loadRules(ctx context.Context, q queryer, userID int64) ([]model.Rule, error) {
+	rows, err := q.QueryContext(ctx,
+		`SELECT id, position, cond_json, action_json FROM rules WHERE user_id=? ORDER BY position, id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []model.Rule
+	for rows.Next() {
+		var r model.Rule
+		var cond, act string
+		if err := rows.Scan(&r.ID, &r.Position, &cond, &act); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(cond), &r.Cond); err != nil {
+			return nil, fmt.Errorf("rule %d condition: %w", r.ID, err)
+		}
+		if err := json.Unmarshal([]byte(act), &r.Act); err != nil {
+			return nil, fmt.Errorf("rule %d action: %w", r.ID, err)
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// ListRules returns the user's rules in evaluation order.
+func (d *DB) ListRules(ctx context.Context, userID int64) ([]model.Rule, error) {
+	return loadRules(ctx, d.sql, userID)
+}
+
+// RulesFor is the public read of a user's rules (same as ListRules).
+func (d *DB) RulesFor(ctx context.Context, userID int64) ([]model.Rule, error) {
+	return loadRules(ctx, d.sql, userID)
+}
+
+// GroupsOf returns the names of the groups the named user belongs to.
+func (d *DB) GroupsOf(ctx context.Context, userName string) ([]string, error) {
+	var id int64
+	err := d.sql.QueryRowContext(ctx, `SELECT id FROM users WHERE name=?`, userName).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("%w: user %q", store.ErrNotFound, userName)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return groupNamesOf(ctx, d.sql, id)
+}
+
+// AddRule validates and stores a rule; Position 0 appends it after the existing ones.
+func (d *DB) AddRule(ctx context.Context, userID int64, r model.Rule) (model.Rule, error) {
+	if err := validateRule(r); err != nil {
+		return model.Rule{}, err
+	}
+	cond, err := json.Marshal(r.Cond)
+	if err != nil {
+		return model.Rule{}, err
+	}
+	act, err := json.Marshal(r.Act)
+	if err != nil {
+		return model.Rule{}, err
+	}
+	tx, err := d.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return model.Rule{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if r.Position == 0 {
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COALESCE(MAX(position),0)+1 FROM rules WHERE user_id=?`, userID).Scan(&r.Position); err != nil {
+			return model.Rule{}, err
+		}
+	}
+	res, err := tx.ExecContext(ctx,
+		`INSERT INTO rules(user_id, position, cond_json, action_json) VALUES(?,?,?,?)`,
+		userID, r.Position, string(cond), string(act))
+	if err != nil {
+		return model.Rule{}, err
+	}
+	if r.ID, err = res.LastInsertId(); err != nil {
+		return model.Rule{}, err
+	}
+	return r, tx.Commit()
+}
+
+// DeleteRule removes the user's rule; a missing or foreign rule is ErrNotFound.
+func (d *DB) DeleteRule(ctx context.Context, userID, id int64) error {
+	res, err := d.sql.ExecContext(ctx, `DELETE FROM rules WHERE id=? AND user_id=?`, id, userID)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return fmt.Errorf("%w: rule %d", store.ErrNotFound, id)
+	}
+	return nil
+}

@@ -330,9 +330,6 @@ func routeInput(ctx context.Context, q queryer, uid int64, senderGroups []string
 	return store.RouteInput{Recipient: name, Rules: rules, SenderGroups: senderGroups, Msg: msg}, nil
 }
 
-// loadRules returns the recipient's filing rules; the rules table arrives with Task 4.
-func loadRules(_ context.Context, _ queryer, _ int64) ([]model.Rule, error) { return nil, nil }
-
 func groupNamesOf(ctx context.Context, q queryer, userID int64) ([]string, error) {
 	rows, err := q.QueryContext(ctx,
 		`SELECT g.name FROM groups g JOIN group_members gm ON gm.group_id=g.id WHERE gm.user_id=? ORDER BY g.name`, userID)
