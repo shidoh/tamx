@@ -11,3 +11,4 @@ log_format = "json"
 # max_body        = 65536
 # max_attachment  = 52428800
 # max_attachments = 10
+# max_pending_uploads = 20

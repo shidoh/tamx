@@ -39,6 +39,7 @@ team     = "corp"             # the part of the address after "@" (required)
 # max_body        = 65536      # letter body, bytes (default 64 KiB)
 # max_attachment  = 52428800   # one attachment, bytes (default 50 MiB)
 # max_attachments = 10         # attachments per letter (default 10)
+# max_pending_uploads = 20     # uploads per user not yet sent in a letter (default 20)
 
 # log_format = "text"          # text | json (JSON lines on stdout)
 ```
@@ -51,8 +52,8 @@ connections from other hosts and sits behind TLS or a proxy; plain HTTP on a pub
 tokens and letters. Inside a container `0.0.0.0` is required (the runtime publishes the port), as in
 the Docker, compose and Helm examples.
 
-**TLS.** If both `tls_cert` and `tls_key` are set, the server serves HTTPS itself. Setting only one of
-them is not allowed. Without them the server speaks plain HTTP: do this only behind a reverse proxy that
+**TLS.** If both `tls_cert` and `tls_key` are set, the server serves HTTPS itself; `init` and `serve`
+check that the pair loads. Setting only one of them is not allowed. Without them the server speaks plain HTTP: do this only behind a reverse proxy that
 terminates TLS (nginx, Caddy) or on a closed network, because the token travels in clear text. The
 address for clients is `https://…` in the first case and the proxy's address in the second.
 
@@ -64,10 +65,11 @@ sudo mkdir -p /etc/tamx /var/lib/tamx && sudo chown tamx: /var/lib/tamx
 sudo cp deploy/server.example.toml /etc/tamx/server.toml   # edit team, TLS
 
 sudo -u tamx tamx init --config /etc/tamx/server.toml --admin sam
-# prints the administrator token once; save it
+# prints the administrator token once (alone on stdout; the label goes to stderr); save it
 ```
 
-`init` creates the database and the first administrator. The server stores only a hash of the token; a
+`init` creates the database and the first administrator. `init` and `serve` create files with umask
+0077, and the database (`tamx.db` with its `-wal`/`-shm` files) is set to mode 0600. The server stores only a hash of the token; a
 lost token is reissued with `tamx admin user token`; see [admin.md](admin.md#users).
 
 ### 1.4 systemd
@@ -82,6 +84,19 @@ journalctl -u tamx -f
 The unit runs `/usr/local/bin/tamx serve --config /etc/tamx/server.toml` as user `tamx`; data is written
 only to `/var/lib/tamx` (if your `data_dir` is different, adjust `ReadWritePaths`). The certificates must
 be readable by user `tamx`.
+
+The unit grants no capabilities (`CapabilityBoundingSet=` is empty), so `listen` must use a port of 1024
+or above. To listen on a port below 1024 (for example 443), add an override with
+`sudo systemctl edit tamx`:
+
+```ini
+[Service]
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+```
+
+At start the server logs one line with the listen address, team, TLS on/off, data directory and version.
+With TLS off on a non-loopback address it also logs a warning: put TLS or a reverse proxy in front.
 
 ### 1.5 Docker
 
@@ -158,7 +173,7 @@ and yields the endpoint `<client>.<machine>`, default `mcp`),
 ### Claude Code
 
 ```bash
-claude mcp add --scope user tamx -- tamx mcp
+claude mcp add --scope user tamx -- tamx mcp --client claude-code
 ```
 
 ### Hermes

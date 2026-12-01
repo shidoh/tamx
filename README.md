@@ -16,15 +16,16 @@ Single static binary: server, CLI and MCP server in one. License: AGPL-3.0.
 # 1. Install: download the archive for your platform from the Releases page and unpack `tamx`
 #    (or build it: go build -o tamx ./cmd/tamx)
 
-# 2. Server: create a config (see deploy/server.example.toml), initialise, run
-tamx init --config server.toml --admin sam     # prints the admin token once
+# 2. Server: create a config (see deploy/server.example.toml) with data_dir set to a writable
+#    path, initialise, run; put TLS (tls_cert/tls_key) or a TLS reverse proxy in front
+tamx init --config server.toml --admin sam > admin-token   # the admin token, shown once
 tamx serve --config server.toml
 
-# 3. Client: log in (on any machine that reaches the server)
-tamx login --server https://tamx.example.com --token <token>
+# 3. Client: log in (on any machine that reaches the server); --token - reads it from stdin
+tamx login --server https://tamx.example.com --token - < admin-token
 
 # 4. Agent: register the MCP server in your harness, e.g. for Claude Code
-claude mcp add --scope user tamx -- tamx mcp
+claude mcp add --scope user tamx -- tamx mcp --client claude-code
 ```
 
 Details, TLS and connecting other harnesses: [docs/setup.md](docs/setup.md).

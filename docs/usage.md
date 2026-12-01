@@ -84,7 +84,10 @@ To a person:
 tamx send --to ivan --subject "Staging deploy" --body "Done; please check the billing login." --kind request
 ```
 
-To a group, or several recipients (comma-separated):
+A new letter needs a subject, and every letter needs a body or at least one file (`empty_letter`
+otherwise).
+
+To a group, or several recipients (comma-separated; spaces around the names are ignored):
 
 > "Write to the backend group and ask when we can roll out."
 
@@ -119,7 +122,14 @@ To a person on another team (another server you have an account on), write `name
 tamx send --to ivan@fam --subject "Hello" --body "…"
 ```
 
-Recipients from different teams in one letter are an error; send separate letters.
+Recipients from different teams in one letter are an error (`recipients belong to different teams`),
+reported before anything is read or uploaded, even with `--account`; send separate letters.
+
+**Timeouts.** Every send carries a random idempotency key. If the answer does not arrive in time, the
+client retries once with the same key: the server returns the letter it already stored instead of
+storing a second one (keys are remembered for 24 hours). If the retry fails too, the error ends with
+`delivery status unknown; retrying with the same key is safe`; check `tamx inbox --folder Sent` before
+sending again.
 
 ### Attach files
 
@@ -130,7 +140,10 @@ tamx send --to backend --subject "Report" --body "See the file." --file docs/rep
 ```
 
 `--file` is repeatable. The size limit is set by the server (50 MiB per file and 10 files per letter by
-default).
+default); a file over it is refused before upload with `attachment <name> is N bytes, limit L`. A letter
+may consist of files alone. Uploaded files that you have not sent yet count against a per-user limit
+(20 by default): past it, uploads fail with `too_many_uploads` until you send them or the administrator
+cleans them up.
 
 **What the agent may attach.** The check is made by the client, not the model. Through MCP the agent can
 attach a file only if the real path (after resolving symlinks and `..`) is inside:
@@ -142,7 +155,9 @@ attach a file only if the real path (after resolving symlinks and `..`) is insid
 Even then these are refused:
 
 - **built-in denies**, matched against every path segment, case-insensitively: `.env*`, `*.pem`,
-  `*.key`, `id_*`, `.git/`, `.ssh/`;
+  `*.key`, `id_*`, `.git/`, `.ssh/` and other credential stores;
+- **hard-linked files** (link count above 1): a hard link inside the repository can be the same file as
+  one outside it;
 - anything matched by **`.tamxignore`** in the repository root (`.gitignore` syntax):
 
   ```gitignore
@@ -168,6 +183,8 @@ tamx inbox --folder Muted
 tamx inbox --all --limit 50         # include letters addressed to your other endpoints
 ```
 
+`--limit` is 1 to 200. `--from` with a name that is not a user is an `unknown_recipients` error.
+
 ### Read a letter
 
 > "Read letter corp#12."
@@ -192,7 +209,8 @@ tamx reply corp#12 --body "Rolled out, details attached." --file docs/plan.md
 tamx reply corp#12 --body "Thanks, will do." --only-sender
 ```
 
-By default a reply goes to everyone on the letter, in the same thread, with `Re: ` added to the subject.
+A reply needs a body or a file. By default it goes to everyone on the letter, in the same thread, with
+`Re: ` added to the subject (cut to the 300-character subject limit).
 `--only-sender` answers only the sender. For the agent this is the `all` option of `reply`
 (true by default). Your own endpoint and bare name are removed from the recipients; if nobody is left,
 the reply comes to you.
@@ -228,7 +246,9 @@ tamx rules delete 2
 ```
 
 `rules add` flags: `--folder` (required), `--from`, `--to` (`me` means addressed to you personally),
-`--subject-contains`, `--kind` (`request` or `info`), `--thread` (thread id), `--mark-read`. Conditions
+`--subject-contains`, `--kind` (`request` or `info`), `--thread` (a letter number such as `corp#12`;
+the rule matches that letter's thread, as in `mute`), `--mark-read`. Folder names are segments
+separated by `/`; `.` and `..` are not allowed as segments. Conditions
 are combined with AND and the first matching rule wins; rule numbers are those of `tamx rules list`.
 `--from` and `--to` take a person or group name; `ivan@corp` is stored as `ivan`.
 
@@ -328,9 +348,14 @@ tamx login --server https://tamx.home.example --token <token> --account home --d
 | `unknown_team: …` | The address has `@team` that is not the team of the server it was sent to. With several accounts, check the team of each in the config; without `@team`, the letter goes through the default account. |
 | `File <path> refused: outside_allowed` | The file is not in the repository or an allowed folder. Add the folder with `tamx login … --allow DIR` (list all folders), or send the file with the CLI. |
 | `File <path> refused: tamxignore` | The path matches `.tamxignore` in the repository. Edit that file if it is a mistake, or use the CLI. |
-| `File <path> refused: builtin` | The path has a segment like `.env*`, `*.pem`, `*.key`, `id_*`, `.git`, `.ssh`. Not overridable for the agent; use the CLI if you really mean it. |
-| `File <path> is too large (limit N bytes)` | Over the server's `max_attachment`. Split or compress the file, or ask the administrator to raise the limit. |
+| `File <path> refused: builtin` | The path has a segment like `.env*`, `*.pem`, `*.key`, `id_*`, `.git`, `.ssh`, or the file is a hard link. Not overridable for the agent; use the CLI if you really mean it. |
+| `attachment <name> is N bytes, limit L` | Over the server's `max_attachment`. Split or compress the file, or ask the administrator to raise the limit. |
+| `too_large: body is N bytes, limit L` | The letter text is over the server's `max_body`. Put the text in a file and attach it. |
+| `empty_letter: …` | No body and no file. Write a body or attach a file. |
+| `too_many_uploads: …` | You uploaded files that were never sent, up to the server's limit. Send them, or ask the administrator to run `tamx admin blobs gc`. |
+| `too_many_endpoints: …` | Your user already has 20 endpoints (harness and machine pairs). Ask an administrator to remove old ones with `tamx admin user endpoint-remove`. |
+| `… delivery status unknown; retrying with the same key is safe` | The server did not answer in time, twice. The letter may or may not have been stored: check `tamx inbox --folder Sent` before sending it again. |
 | `[tamx] account <name> unavailable: <error>` | That server did not answer; other accounts' letters are still shown. Check the network and the `server_url` in the config. |
 | `accounts X and Y both use team T` (config does not load) | Two accounts have the same team. Remove one from the config, or keep two configs and choose between them with `TAMX_CONFIG`. |
 | `account X already uses team T` (on `login`) | You tried to add a second account of a team that you already have. Same fix. |
-| `unauthorized: …` on any command | The token is wrong or was rotated, or the user is disabled. Run `tamx login` with a current token or ask an administrator. |
+| `unauthorized: token rejected: user is disabled or token is invalid` | The token is wrong or was rotated, or the user is disabled. Run `tamx login` with a current token or ask an administrator. |

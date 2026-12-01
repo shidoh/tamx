@@ -24,9 +24,13 @@ Names of users and groups share one namespace: `^[a-z0-9][a-z0-9._-]{0,31}$`.
 only its hash.
 
 ```bash
-tamx init --config /etc/tamx/server.toml --admin sam
-tamx login --server https://tamx.example.com:8443 --token <token>
+tamx init --config /etc/tamx/server.toml --admin sam > admin-token
+tamx login --server https://tamx.example.com:8443 --token - < admin-token && rm admin-token
 ```
+
+`init` prints the token alone on stdout (the label `Admin token (shown once):` goes to stderr), so it
+can be redirected to a file or a secret store. It refuses a `tls_cert`/`tls_key` pair that does not
+load.
 
 Under Docker, Compose or Helm, `init` is run inside the container; see
 [setup.md](setup.md#13-first-run) and [deploy.md](deploy.md). Save the token in a password manager and
@@ -43,14 +47,24 @@ tamx admin user enable ivan
 tamx admin user admin petya               # grant administrator rights
 tamx admin user unadmin petya             # revoke them
 tamx admin user token ivan                # issue a new token
+tamx admin user endpoints ivan            # endpoints and when each was last seen
+tamx admin user endpoint-remove ivan cli.old-laptop
 ```
+
+**Endpoints.** Each harness on each machine is an endpoint of its user (`ivan+cli.laptop`). A user can
+have at most 20; a new one beyond that is refused with `too_many_endpoints`. Remove endpoints of
+retired machines with `endpoint-remove`; letters already sent to them stay. `last_seen` is updated at
+most once a minute.
 
 **Handing over a token.** The token is shown once and cannot be recovered. Give it to the person through a
 channel that is not a group chat or an email thread kept for years (a password manager share, or a
 one-time secret link), and have them run `tamx login` right away. Do not paste it into a ticket.
 
+**Name conflicts.** Users and groups share one namespace; adding a taken name fails with
+`conflict: name ivan is already taken by a user` (or `by a group`).
+
 **Disabled users.** `disable` takes effect immediately: the token is no longer accepted
-(`unauthorized`), letters to the user fail with `unknown_recipients`, and they drop out of group
+(`unauthorized: token rejected: user is disabled or token is invalid`), letters to the user fail with `unknown_recipients`, and they drop out of group
 deliveries. Their existing letters, folders and rules are kept, and `enable` restores everything.
 `list` marks them `[disabled]`.
 
@@ -153,3 +167,20 @@ included the server's data directory or backups, also review `tamx admin audit` 
 
 Backups (`tamx backup`), restore, upgrades, TLS, health checks and monitoring are covered in
 [deploy.md](deploy.md).
+
+### Attachment cleanup
+
+An uploaded file is kept until a letter carries it. Files uploaded but never sent (an agent that gave
+up, a send that failed) are removed by
+
+```bash
+tamx admin blobs gc --config /etc/tamx/server.toml                    # older than 24 h
+tamx admin blobs gc --config /etc/tamx/server.toml --older-than 72h
+```
+
+Like `backup`, it runs on the server host against the data directory, is safe while the server runs and
+needs no token. It removes only files that no letter references and that nobody uploaded within
+`--older-than`, together with their upload records. Run it daily (cron or a systemd timer). Each user
+may hold at most `max_pending_uploads` (default 20) uploads not yet sent; past that, uploads get
+`too_many_uploads` until they are sent or cleaned up. Unfinished upload files (`blobs/.put-*`) older
+than an hour are removed when the server starts.

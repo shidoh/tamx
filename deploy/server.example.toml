@@ -24,3 +24,4 @@ team = "corp"
 max_body        = 65536      # letter body, 64 KiB
 max_attachment  = 52428800   # one attachment, 50 MiB
 max_attachments = 10         # attachments per letter
+max_pending_uploads = 20     # uploads per user not yet sent in a letter

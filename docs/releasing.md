@@ -34,6 +34,11 @@ Releases are cut by pushing a `v*` tag. The `release` workflow
    GitHub Release is published, fix the cause, delete the tag locally and on the
    remote, and tag again.
 
+## First release: vulnerability reporting
+
+`SECURITY.md` points reporters to GitHub private vulnerability reporting. Enable it once:
+Settings, then Code security, then Private vulnerability reporting, then Enable.
+
 ## First release: image visibility
 
 A package pushed to GHCR is private by default. After the first release, make it public:

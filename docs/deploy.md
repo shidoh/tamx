@@ -62,14 +62,15 @@ files or `.env`: tokens live in the database.
 ```bash
 helm install tamx deploy/helm/tamx -n tamx --create-namespace \
   --set config.team=corp \
-  --set image.tag=0.1.0 \
+  --set image.tag=<version> \
   --set ingress.enabled=true --set 'ingress.hosts[0].host=tamx.example.com' \
   --set 'ingress.tls[0].secretName=tamx-tls' --set 'ingress.tls[0].hosts[0]=tamx.example.com'
 kubectl -n tamx exec statefulset/tamx -- /tamx init --config /etc/tamx/server.toml --admin <your-name>
 ```
 
 The image `ghcr.io/shidoh/tamx:<tag>` (and `:latest`) is published by the release workflow on every `v*`
-tag; `image.repository` points to it by default, and `image.tag` defaults to the chart's `appVersion`.
+tag; `image.repository` points to it by default, and `image.tag` defaults to the chart's `appVersion`
+(omit `--set image.tag` to run the version the chart was released with).
 If you build your own image, push it to your registry and set `image.repository` (and
 `imagePullSecrets` if the registry needs credentials).
 
@@ -96,8 +97,10 @@ is `statefulset/tamx`. `helm status <release>` (NOTES) prints the exact names.
   connection; it is consistent and **taken while the server is running**, and does not block writes;
 - attachments: to `DIR/blobs/<aa>/<sha256>`, only missing ones are copied, and the sha256 of each copy
   is verified (the backup is incremental: an attachment file never changes);
-- `--keep N` (default 7) keeps the N latest database snapshots and deletes older ones; it touches only
-  files named `tamx-*.db`. `--keep 0` deletes nothing. Attachments are never deleted.
+- `--keep N` (default 7) keeps the N latest database snapshots, by the time in their names, and deletes
+  older ones; the snapshot just written always stays. It touches only files named `tamx-*.db`.
+  `--keep 0` deletes nothing. Attachments are never deleted. A snapshot dated in the future (a clock
+  that was wrong once) is reported on stderr: it counts as one of the newest until you delete it.
 
 Where to run it:
 
@@ -109,6 +112,12 @@ Where to run it:
   `<fullname>-backup` (it survives `helm uninstall`). The data volume is `ReadWriteOnce`, so the job
   is scheduled on the server's node (podAffinity). To run it out of schedule:
   `kubectl create job --from=cronjob/<fullname>-backup <fullname>-backup-manual`.
+
+**Attachment cleanup.** Files uploaded but never sent in a letter are removed by
+`tamx admin blobs gc --config server.toml [--older-than 24h]`, run like `backup` (same host or
+container, same schedule; safe while the server runs). See [admin.md](admin.md#attachment-cleanup).
+Under systemd: `30 3 * * * tamx admin blobs gc --config /etc/tamx/server.toml`. In Compose and
+Kubernetes run it with `exec` in the server container from the host's cron.
 
 A backup on the same disk protects against mistakes but not against losing the disk: copy `DIR` off the
 machine (restic, rclone, volume snapshots).
@@ -160,11 +169,15 @@ the restore, set `--replicas=1` again.
 - `GET /readyz`: the database responds (`SELECT 1`, 2 s) and the attachments directory is writable:
   `200 {"status":"ok"}` or `503 {"status":"not_ready","reason":"…"}`.
 - Both checks need no authorization and no API version header; successful calls are not logged.
-- `tamx healthcheck [--url URL]` (default `http://127.0.0.1:8443/readyz`, timeout 3 s): exit code 0
-  only on 200; intended for a container healthcheck.
+- `tamx healthcheck [URL]` or `tamx healthcheck --url URL` (default `http://127.0.0.1:8443/readyz`,
+  timeout 3 s): exit code 0 only on 200; intended for a container healthcheck.
 - Logs: `log_format = "json"` in `server.toml` gives JSON lines on stdout (method, path, status,
-  duration in nanoseconds). Tokens, query parameters and letter bodies never reach the log.
-  The default is `text`.
+  duration in nanoseconds, the user's name and the remote address; behind a proxy that is the proxy's
+  address). Tokens, query parameters and letter bodies never reach the log. The default is `text`.
+  At start the server logs its listen address, team, TLS state, data directory and version, and warns
+  when it serves plain HTTP on a non-loopback address.
+- Timeouts: a request must be read, and its answer written, within 15 minutes (enough for a 50 MiB
+  attachment on a slow link); headers within 10 seconds.
 
 ## 9. Volume sizes
 
