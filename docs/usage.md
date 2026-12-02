@@ -42,7 +42,7 @@ The agent handles mail only when you ask; it does not check mail on its own.
    `--token -` reads the token from stdin, so it stays out of the shell history and the process
    list; `TAMX_TOKEN=<token> tamx login --server …` works too. `--token <token>` is still accepted.
 
-   Useful flags: `--inbox-dir DIR` (where `read` saves letters, default `~/tamx/inbox`),
+   Useful flags: `--inbox-dir DIR` (where `read` saves letters, default `~/.local/share/tamx/inbox`),
    `--allow DIR` (a folder outside the repository the agent may attach files from; repeatable),
    `--account NAME`, `--default`.
 
@@ -222,7 +222,7 @@ tamx read corp#12           # by letter number
 ```
 
 `read` shows the text with a `Date:` line (when the letter arrived), saves the letter and its files locally and marks it read. Files go to
-`<inbox_dir>/<team>/<date>-<id>-<subject>/` (default `~/tamx/inbox/…`): `message.md` plus the
+`<inbox_dir>/<team>/<date>-<id>-<subject>/` (default `~/.local/share/tamx/inbox/…`, `%LocalAppData%\tamx\inbox\…` on Windows): `message.md` plus the
 attachments. The agent gets the absolute paths of the files. Some file names are changed on save so a
 harness does not mistake them for instructions or an operating system rejects them; see
 [Safety](#safety).

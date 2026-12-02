@@ -7,6 +7,13 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+### Changed
+
+- Letters are saved to `~/.local/share/tamx/inbox` by default (`$XDG_DATA_HOME/tamx/inbox` when set,
+  `%LocalAppData%\tamx\inbox` on Windows) instead of a `tamx` folder in your home directory. If you
+  already have `~/tamx/inbox`, tamx keeps using it; move it to the new place (or set `inbox_dir` in
+  the config) to switch.
+
 ## [0.3.0] - 2026-12-02
 
 Updating made easy: tamx tells you when your server runs a newer version, and

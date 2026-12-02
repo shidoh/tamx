@@ -146,7 +146,9 @@ and the process list; `--token <token>` also works.
 `login` verifies the token and saves the account to the config (account `default` if `--account` is not
 given). Additional flags:
 
-- `--inbox-dir DIR`: where `read` saves letters and attachments (default `~/tamx/inbox`);
+- `--inbox-dir DIR`: where `read` saves letters and attachments (default `~/.local/share/tamx/inbox`, or
+  `$XDG_DATA_HOME/tamx/inbox`; `%LocalAppData%\tamx\inbox` on Windows). An existing `~/tamx/inbox`
+  from tamx 0.3.0 and older stays in use until you move it or set `inbox_dir`;
 - `--allow DIR`: a folder the agent is allowed to attach files from (repeatable);
 - `--account NAME`, `--default`: several servers, see [usage.md](usage.md#multiple-accounts).
 
@@ -155,7 +157,7 @@ The config is `<os.UserConfigDir()>/tamx/config.toml` (`~/Library/Application Su
 
 ```toml
 machine         = "laptop"        # this machine's name in endpoints; defaults to the short hostname
-inbox_dir       = "~/tamx/inbox"
+inbox_dir       = "~/.local/share/tamx/inbox"   # omit for the default
 allowed_dirs    = ["~/Documents/notes/team"]
 default_account = "default"
 
@@ -231,7 +233,7 @@ from the repository and `allowed_dirs`; set the extra folders at login with `--a
 - **Client:** remove the MCP server from each harness (`claude mcp remove tamx`, the `tamx` block in
   `~/.hermes/config.yaml` and the like), delete the binary, the config directory
   (`~/Library/Application Support/tamx/` on macOS, `~/.config/tamx/` on Linux) and, if you do not need
-  the saved letters, `~/tamx/inbox`.
+  the saved letters, the inbox directory (`~/.local/share/tamx/inbox`, or `~/tamx/inbox` from older versions).
 - **systemd:** `systemctl disable --now tamx`, remove the unit, the binary, `/etc/tamx` and, to drop the
   data, `/var/lib/tamx` and the backup directory; `userdel tamx`.
 - **Compose:** `docker compose down`; `docker volume rm tamx-data tamx-backup` deletes the data.

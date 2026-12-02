@@ -83,7 +83,7 @@ func newLoginCmd(deps Deps) *cobra.Command {
 	f.StringVar(&o.token, "token", "", "your token; - reads it from stdin (default: $"+envToken+")")
 	f.StringVar(&o.account, "account", defaultAccountName, "name of the account to add or update")
 	f.BoolVar(&o.makeDefault, "default", false, "make this account the default one")
-	f.StringVar(&o.inboxDir, "inbox-dir", "", "where letters and files are saved (default ~/tamx/inbox)")
+	f.StringVar(&o.inboxDir, "inbox-dir", "", "where letters and files are saved (default ~/.local/share/tamx/inbox, %LocalAppData%\\tamx\\inbox on Windows)")
 	f.StringArrayVar(&o.allow, "allow", nil, "extra folder the agent may attach files from (repeatable; replaces the saved list)")
 	_ = cmd.MarkFlagRequired("server")
 	return cmd

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -19,7 +20,10 @@ const (
 	envConfigPath   = "TAMX_CONFIG"
 	configDirName   = "tamx"
 	configFileName  = "config.toml"
-	defaultInboxDir = "~/tamx/inbox"
+	legacyInboxDir  = "~/tamx/inbox"
+	inboxSubdir     = "inbox"
+	envXDGDataHome  = "XDG_DATA_HOME"
+	envLocalAppData = "LocalAppData"
 	configDirPerm   = 0o700
 	configFilePerm  = 0o600
 	tempFilePattern = "config-*.toml.tmp"
@@ -178,7 +182,7 @@ func (c *Client) validate() error {
 }
 
 // Load reads the config at path for use: the default account defaults to the first one, an empty
-// InboxDir becomes the default inbox, a leading ~ in InboxDir and AllowedDirs is expanded to the
+// InboxDir becomes the default inbox (see DefaultInboxDir), a leading ~ in InboxDir and AllowedDirs is expanded to the
 // home directory, and an empty Machine becomes the short host name.
 func Load(path string) (Client, error) {
 	c, err := Read(path)
@@ -188,10 +192,7 @@ func Load(path string) (Client, error) {
 	if c.DefaultAccount == "" && len(c.Accounts) > 0 {
 		c.DefaultAccount = c.Accounts[0].Name
 	}
-	if c.InboxDir == "" {
-		c.InboxDir = defaultInboxDir
-	}
-	inbox, err := expandHome(c.InboxDir)
+	inbox, err := resolveInboxDir(c.InboxDir)
 	if err != nil {
 		return Client{}, err
 	}
@@ -277,6 +278,40 @@ func writeTemp(f *os.File, c Client) error {
 		return fmt.Errorf("close temp config: %w", err)
 	}
 	return nil
+}
+
+// resolveInboxDir expands a configured inbox_dir, or picks the default when it is empty.
+func resolveInboxDir(configured string) (string, error) {
+	if configured != "" {
+		return expandHome(configured)
+	}
+	legacy, err := expandHome(legacyInboxDir)
+	if err != nil {
+		return "", err
+	}
+	if fi, err := os.Stat(legacy); err == nil && fi.IsDir() {
+		return legacy, nil
+	}
+	return DefaultInboxDir()
+}
+
+// DefaultInboxDir is where letters are saved when inbox_dir is not set: <data dir>/tamx/inbox,
+// with the data dir $XDG_DATA_HOME or ~/.local/share, and %LocalAppData% on Windows. The path is
+// under the home directory and has no spaces, so agents read it without quoting trouble or macOS
+// privacy prompts. An older ~/tamx/inbox that already exists is kept instead (see Load).
+func DefaultInboxDir() (string, error) {
+	env, fallback := envXDGDataHome, filepath.Join(".local", "share")
+	if runtime.GOOS == "windows" {
+		env, fallback = envLocalAppData, filepath.Join("AppData", "Local")
+	}
+	if base := os.Getenv(env); filepath.IsAbs(base) {
+		return filepath.Join(base, configDirName, inboxSubdir), nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("resolve home dir: %w", err)
+	}
+	return filepath.Join(home, fallback, configDirName, inboxSubdir), nil
 }
 
 // expandHome replaces a leading "~" or "~/" with the user's home directory.

@@ -14,6 +14,8 @@ func setHome(t *testing.T) string {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_DATA_HOME", "")
+	t.Setenv("LocalAppData", "")
 	return home
 }
 
@@ -177,8 +179,88 @@ func TestLoadDefaultsInboxDirWhenEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if want := filepath.Join(home, "tamx", "inbox"); got.InboxDir != want {
+	if want := defaultInboxFor(home); got.InboxDir != want {
 		t.Fatalf("InboxDir: got %q, want %q", got.InboxDir, want)
+	}
+	if _, err := os.Stat(filepath.Join(home, "tamx")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("Load must not create ~/tamx: stat err %v", err)
+	}
+}
+
+// defaultInboxFor is the expected default inbox under home with no XDG_DATA_HOME or LocalAppData.
+func defaultInboxFor(home string) string {
+	if runtime.GOOS == "windows" {
+		return filepath.Join(home, "AppData", "Local", "tamx", "inbox")
+	}
+	return filepath.Join(home, ".local", "share", "tamx", "inbox")
+}
+
+func TestLoadDefaultInboxFollowsDataDirEnv(t *testing.T) {
+	// Arrange
+	setHome(t)
+	data := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", data)
+	t.Setenv("LocalAppData", data)
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := Save(path, one("https://x", "")); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	// Act
+	got, err := Load(path)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if want := filepath.Join(data, "tamx", "inbox"); got.InboxDir != want {
+		t.Fatalf("InboxDir: got %q, want %q", got.InboxDir, want)
+	}
+}
+
+func TestLoadIgnoresRelativeDataDirEnv(t *testing.T) {
+	// Arrange
+	home := setHome(t)
+	t.Setenv("XDG_DATA_HOME", "rel/data")
+	t.Setenv("LocalAppData", "rel/data")
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := Save(path, one("https://x", "")); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	// Act
+	got, err := Load(path)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if want := defaultInboxFor(home); got.InboxDir != want {
+		t.Fatalf("InboxDir: got %q, want %q", got.InboxDir, want)
+	}
+}
+
+func TestLoadKeepsLegacyInboxWhenItExists(t *testing.T) {
+	// Arrange
+	home := setHome(t)
+	legacy := filepath.Join(home, "tamx", "inbox")
+	if err := os.MkdirAll(legacy, 0o700); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := Save(path, one("https://x", "")); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	// Act
+	got, err := Load(path)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got.InboxDir != legacy {
+		t.Fatalf("InboxDir: got %q, want the existing %q", got.InboxDir, legacy)
 	}
 }
 
