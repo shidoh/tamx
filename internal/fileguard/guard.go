@@ -152,6 +152,9 @@ func (g *Guard) CheckFile(path string) (string, os.FileInfo, error) {
 	if !info.Mode().IsRegular() {
 		return "", nil, fmt.Errorf("%s: not a regular file", path)
 	}
+	if !pinIdentity(info) {
+		return "", nil, fmt.Errorf("%s: cannot identify the file", path)
+	}
 	// A hard link inside a root can be the same file as one outside every root.
 	if linkCount(info) > 1 {
 		return "", nil, &DeniedError{Path: path, Reason: ReasonBuiltin}
