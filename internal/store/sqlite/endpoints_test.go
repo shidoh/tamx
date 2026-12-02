@@ -73,12 +73,12 @@ func TestEndpointTargeting(t *testing.T) {
 	require.Equal(t, []int64{m.ID}, ids(inbox(t, db, u["me"], store.ListQuery{})), "no endpoint means everything")
 
 	// another person writes to an endpoint
-	fromIvan := send(t, db, u["jack"], model.KindInfo, "me+cli.laptop")
-	require.Equal(t, []int64{fromIvan.ID}, ids(inbox(t, db, u["me"], store.ListQuery{Endpoint: "cli.laptop"})))
+	fromJack := send(t, db, u["jack"], model.KindInfo, "me+cli.laptop")
+	require.Equal(t, []int64{fromJack.ID}, ids(inbox(t, db, u["me"], store.ListQuery{Endpoint: "cli.laptop"})))
 
 	// personally and through an endpoint: one copy, visible everywhere
 	both := send(t, db, u["jack"], model.KindInfo, "me+hermes.home", "me")
-	require.Equal(t, []int64{both.ID, fromIvan.ID}, ids(inbox(t, db, u["me"], store.ListQuery{Endpoint: "cli.laptop"})))
+	require.Equal(t, []int64{both.ID, fromJack.ID}, ids(inbox(t, db, u["me"], store.ListQuery{Endpoint: "cli.laptop"})))
 
 	// an untargeted letter is visible in every endpoint
 	plain := send(t, db, u["jack"], model.KindInfo, "me")
@@ -171,8 +171,8 @@ func TestReplyReturnsToSenderEndpoint(t *testing.T) {
 	require.Equal(t, []string{"me"}, rep.To)
 
 	// another person's reply is targeted at my writing endpoint
-	toIvan := sendFrom(t, db, u["me"], "cli.laptop", "jack")
-	rep, err = replyFrom(t, db, u["jack"], "", toIvan.ID, false)
+	toJack := sendFrom(t, db, u["me"], "cli.laptop", "jack")
+	rep, err = replyFrom(t, db, u["jack"], "", toJack.ID, false)
 	require.NoError(t, err)
 	require.Equal(t, []string{"me+cli.laptop"}, rep.To)
 	require.Contains(t, ids("cli.laptop"), rep.ID)

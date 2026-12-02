@@ -40,13 +40,13 @@ create a second administrator as soon as possible (see below).
 
 ```bash
 tamx admin user add jack                  # prints the token once
-tamx admin user add petya --admin         # an administrator
+tamx admin user add pete --admin          # an administrator
 tamx admin user list                      # rights, state, last visit per endpoint
 tamx admin user disable jack
 tamx admin user enable jack
 tamx admin user delete jack               # for good; asks first (--yes without a terminal)
-tamx admin user admin petya               # grant administrator rights
-tamx admin user unadmin petya             # revoke them
+tamx admin user admin pete                # grant administrator rights
+tamx admin user unadmin pete              # revoke them
 tamx admin user token jack                # issue a new token
 tamx admin user endpoints jack            # endpoints and when each was last seen
 tamx admin user endpoint-remove jack cli.old-laptop

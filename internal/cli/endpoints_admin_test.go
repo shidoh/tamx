@@ -9,8 +9,8 @@ import (
 func TestAdminUserEndpoints(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
-	ivanCfg, _ := e.login(t, "jack")
-	_, err := run(t, ivanCfg, "inbox") // registers cli.laptop for jack
+	jackCfg, _ := e.login(t, "jack")
+	_, err := run(t, jackCfg, "inbox") // registers cli.laptop for jack
 	require.NoError(t, err)
 
 	out, err := run(t, meCfg, "admin", "user", "endpoints", "jack")

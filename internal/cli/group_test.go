@@ -17,11 +17,11 @@ func mustRun(t *testing.T, cfgPath string, args ...string) string {
 func TestAdminUsersAndAudit(t *testing.T) {
 	e := newEnv(t)
 	adminCfg, _ := e.login(t, "me")
-	ivanCfg, _ := e.login(t, "jack")
-	mustRun(t, ivanCfg, "inbox") // jack gets an endpoint
+	jackCfg, _ := e.login(t, "jack")
+	mustRun(t, jackCfg, "inbox") // jack gets an endpoint
 
 	require.Equal(t, "Disabled jack.\n", mustRun(t, adminCfg, "admin", "user", "disable", "jack"))
-	_, err := run(t, ivanCfg, "inbox")
+	_, err := run(t, jackCfg, "inbox")
 	require.ErrorContains(t, err, "unauthorized")
 
 	list := mustRun(t, adminCfg, "admin", "user", "list")
@@ -44,29 +44,29 @@ func TestAdminUsersAndAudit(t *testing.T) {
 func TestGroupCommands(t *testing.T) {
 	e := newEnv(t)
 	adminCfg, _ := e.login(t, "me")
-	ivanCfg, _ := e.login(t, "jack")
+	jackCfg, _ := e.login(t, "jack")
 	mustRun(t, adminCfg, "admin", "group", "add", "backend")
 	mustRun(t, adminCfg, "admin", "group", "add", "ops")
 	require.Equal(t, "jack now manages backend.\n", mustRun(t, adminCfg, "admin", "group", "manager", "add", "backend", "jack"))
 	require.Equal(t, "Group ops is open.\n", mustRun(t, adminCfg, "admin", "group", "open", "ops"))
 
-	require.Equal(t, "Added me to backend.\n", mustRun(t, ivanCfg, "group", "add", "backend", "me"))
-	_, err := run(t, ivanCfg, "group", "add", "ops", "me")
+	require.Equal(t, "Added me to backend.\n", mustRun(t, jackCfg, "group", "add", "backend", "me"))
+	_, err := run(t, jackCfg, "group", "add", "ops", "me")
 	require.ErrorContains(t, err, "forbidden")
-	require.Equal(t, "Joined ops.\n", mustRun(t, ivanCfg, "group", "join", "ops"))
+	require.Equal(t, "Joined ops.\n", mustRun(t, jackCfg, "group", "join", "ops"))
 
 	require.Equal(t,
 		"backend managers: jack; members: 1; you: manager\n"+
 			"ops [open] managers: -; members: 1; you: member\n",
-		mustRun(t, ivanCfg, "group", "list"))
-	require.Equal(t, "Left ops.\n", mustRun(t, ivanCfg, "group", "leave", "ops"))
-	require.Equal(t, "Removed me from backend.\n", mustRun(t, ivanCfg, "group", "remove", "backend", "me"))
+		mustRun(t, jackCfg, "group", "list"))
+	require.Equal(t, "Left ops.\n", mustRun(t, jackCfg, "group", "leave", "ops"))
+	require.Equal(t, "Removed me from backend.\n", mustRun(t, jackCfg, "group", "remove", "backend", "me"))
 
 	require.Equal(t, "Group ops is closed.\n", mustRun(t, adminCfg, "admin", "group", "close", "ops"))
-	_, err = run(t, ivanCfg, "group", "join", "ops")
+	_, err = run(t, jackCfg, "group", "join", "ops")
 	require.ErrorContains(t, err, "forbidden")
 	require.Equal(t, "jack no longer manages backend.\n", mustRun(t, adminCfg, "admin", "group", "manager", "remove", "backend", "jack"))
 	require.Equal(t, "Group ops deleted.\n", mustRun(t, adminCfg, "admin", "group", "delete", "ops"))
-	require.Contains(t, mustRun(t, ivanCfg, "directory"), "Groups: backend ()")
-	require.Equal(t, "backend managers: -; members: 0; you: -\n", mustRun(t, ivanCfg, "group", "list"))
+	require.Contains(t, mustRun(t, jackCfg, "directory"), "Groups: backend ()")
+	require.Equal(t, "backend managers: -; members: 0; you: -\n", mustRun(t, jackCfg, "group", "list"))
 }

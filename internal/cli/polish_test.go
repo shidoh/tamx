@@ -38,10 +38,10 @@ func TestNameTakenErrors(t *testing.T) {
 func TestDisabledUserError(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
-	ivanCfg, _ := e.login(t, "jack")
+	jackCfg, _ := e.login(t, "jack")
 	_, err := run(t, meCfg, "admin", "user", "disable", "jack")
 	require.NoError(t, err)
-	_, err = run(t, ivanCfg, "inbox")
+	_, err = run(t, jackCfg, "inbox")
 	require.EqualError(t, err, "unauthorized: token rejected: user is disabled or token is invalid")
 }
 

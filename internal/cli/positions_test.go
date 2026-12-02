@@ -16,12 +16,12 @@ import (
 func TestCommandsTakePositionsOfTheLastList(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
-	ivanCfg, _ := e.login(t, "jack")
+	jackCfg, _ := e.login(t, "jack")
 	for _, s := range []string{"a", "b", "c"} {
 		mustRun(t, meCfg, "send", "--to", "jack", "--subject", s, "--body", "body "+s)
 	}
 
-	out := mustRun(t, ivanCfg, "inbox")
+	out := mustRun(t, jackCfg, "inbox")
 	require.NotContains(t, out, "acme#")
 	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
 	require.Len(t, lines, 5)
@@ -31,15 +31,15 @@ func TestCommandsTakePositionsOfTheLastList(t *testing.T) {
 	require.Equal(t, "No messages.\n", mustRun(t, meCfg, "inbox"), "another user's listing is kept apart")
 	mustRun(t, meCfg, "send", "--to", "jack", "--subject", "d", "--body", "late")
 
-	out = mustRun(t, ivanCfg, "read", "3")
+	out = mustRun(t, jackCfg, "read", "3")
 	require.Contains(t, out, "Subject: a\n")
 	require.Contains(t, out, "Ref: acme#1\n")
 
-	require.Equal(t, "Deleted 1 letter(s): acme#3.\n", mustRun(t, ivanCfg, "delete", "1"), "position 1 is still c, not the later d")
-	require.Contains(t, mustRun(t, ivanCfg, "reply", "2", "--body", "ok"), "Replied acme#5")
-	require.Equal(t, "Moved 2 message(s) to Archive.\n", mustRun(t, ivanCfg, "move", "--to-folder", "Archive", "2-3"))
+	require.Equal(t, "Deleted 1 letter(s): acme#3.\n", mustRun(t, jackCfg, "delete", "1"), "position 1 is still c, not the later d")
+	require.Contains(t, mustRun(t, jackCfg, "reply", "2", "--body", "ok"), "Replied acme#5")
+	require.Equal(t, "Moved 2 message(s) to Archive.\n", mustRun(t, jackCfg, "move", "--to-folder", "Archive", "2-3"))
 
-	out = mustRun(t, ivanCfg, "inbox")
+	out = mustRun(t, jackCfg, "inbox")
 	require.Contains(t, out, ": d (0 files)")
 	require.NotContains(t, out, ": a (0 files)")
 	require.Contains(t, mustRun(t, meCfg, "inbox"), "Re: b")
@@ -48,23 +48,23 @@ func TestCommandsTakePositionsOfTheLastList(t *testing.T) {
 func TestPositionsNeedAList(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
-	ivanCfg, _ := e.login(t, "jack")
+	jackCfg, _ := e.login(t, "jack")
 	mustRun(t, meCfg, "send", "--to", "jack", "--subject", "s", "--body", "b")
 
-	_, err := run(t, ivanCfg, "read", "1")
+	_, err := run(t, jackCfg, "read", "1")
 	require.ErrorContains(t, err, "run tamx inbox first")
-	require.Contains(t, mustRun(t, ivanCfg, "read", "acme#1"), "Subject: s\n", "letter numbers work without a list")
-	require.Contains(t, mustRun(t, ivanCfg, "read", "#1"), "Subject: s\n", "so does a bare letter number with one account")
+	require.Contains(t, mustRun(t, jackCfg, "read", "acme#1"), "Subject: s\n", "letter numbers work without a list")
+	require.Contains(t, mustRun(t, jackCfg, "read", "#1"), "Subject: s\n", "so does a bare letter number with one account")
 
-	mustRun(t, ivanCfg, "inbox")
+	mustRun(t, jackCfg, "inbox")
 	for _, args := range [][]string{{"read", "2"}, {"delete", "1-2"}, {"move", "--to-folder", "Archive", "0"}} {
-		_, err = run(t, ivanCfg, args...)
+		_, err = run(t, jackCfg, args...)
 		require.Error(t, err, args)
 		require.Contains(t, err.Error(), "position", args)
 	}
-	_, err = run(t, ivanCfg, "read", "1-1")
+	_, err = run(t, jackCfg, "read", "1-1")
 	require.ErrorContains(t, err, "one letter")
-	_, err = run(t, ivanCfg, "delete", "2-1")
+	_, err = run(t, jackCfg, "delete", "2-1")
 	require.ErrorContains(t, err, "bad position range")
 }
 
@@ -72,15 +72,15 @@ func TestPositionsNeedAList(t *testing.T) {
 func TestDeleteLongPositionRange(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
-	ivanCfg, _ := e.login(t, "jack")
+	jackCfg, _ := e.login(t, "jack")
 	const n = 105
 	for i := 0; i < n; i++ {
 		mustRun(t, meCfg, "send", "--to", "jack", "--subject", fmt.Sprint(i), "--body", "b")
 	}
-	mustRun(t, ivanCfg, "inbox", "--limit", "200")
-	out := mustRun(t, ivanCfg, "delete", fmt.Sprintf("1-%d", n))
+	mustRun(t, jackCfg, "inbox", "--limit", "200")
+	out := mustRun(t, jackCfg, "delete", fmt.Sprintf("1-%d", n))
 	require.True(t, strings.HasPrefix(out, fmt.Sprintf("Deleted %d letter(s): ", n)), out)
-	require.Equal(t, "No messages.\n", mustRun(t, ivanCfg, "inbox"))
+	require.Equal(t, "No messages.\n", mustRun(t, jackCfg, "inbox"))
 }
 
 // With several accounts the positions run across them, so no letter needs its team spelled out.
@@ -94,10 +94,10 @@ func TestPositionsAcrossAccounts(t *testing.T) {
 			{Name: "home", ServerURL: home.url, Token: home.tokens["me"], Team: "fam"},
 		},
 	}))
-	ivanWork, _ := work.login(t, "jack")
-	ivanHome, _ := home.login(t, "jack")
-	mustRun(t, ivanWork, "send", "--to", "me", "--subject", "from work", "--body", "w")
-	mustRun(t, ivanHome, "send", "--to", "me", "--subject", "from home", "--body", "h")
+	jackWork, _ := work.login(t, "jack")
+	jackHome, _ := home.login(t, "jack")
+	mustRun(t, jackWork, "send", "--to", "me", "--subject", "from work", "--body", "w")
+	mustRun(t, jackHome, "send", "--to", "me", "--subject", "from home", "--body", "h")
 
 	out := mustRun(t, cfgPath, "inbox")
 	require.Regexp(t, `\n1  .*: from home .*\n2  .*: from work `, out)
@@ -112,25 +112,25 @@ func TestPositionsAcrossAccounts(t *testing.T) {
 func TestEmptyListingKeepsThePositions(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
-	ivanCfg, _ := e.login(t, "jack")
+	jackCfg, _ := e.login(t, "jack")
 	mustRun(t, meCfg, "send", "--to", "jack", "--subject", "question", "--body", "b", "--kind", "request")
-	mustRun(t, ivanCfg, "inbox")
-	mustRun(t, ivanCfg, "read", "1")
-	require.Equal(t, "No messages.\n", mustRun(t, ivanCfg, "inbox", "--unread"))
-	require.Contains(t, mustRun(t, ivanCfg, "reply", "1", "--body", "answer"), "Replied acme#2")
+	mustRun(t, jackCfg, "inbox")
+	mustRun(t, jackCfg, "read", "1")
+	require.Equal(t, "No messages.\n", mustRun(t, jackCfg, "inbox", "--unread"))
+	require.Contains(t, mustRun(t, jackCfg, "reply", "1", "--body", "answer"), "Replied acme#2")
 }
 
 // --thread of rules, mute and ignore takes a position like every other letter argument.
 func TestThreadTakesAPosition(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
-	ivanCfg, _ := e.login(t, "jack")
+	jackCfg, _ := e.login(t, "jack")
 	mustRun(t, meCfg, "send", "--to", "jack", "--subject", "noisy", "--body", "b")
 	mustRun(t, meCfg, "send", "--to", "jack", "--subject", "other", "--body", "b")
-	mustRun(t, ivanCfg, "inbox")
-	require.Equal(t, "Added rule 1.\n", mustRun(t, ivanCfg, "mute", "--thread", "2"))
-	require.Equal(t, "Added rule 2.\n", mustRun(t, ivanCfg, "rules", "add", "--thread", "1", "--folder", "Other"))
-	out := mustRun(t, ivanCfg, "rules", "list")
+	mustRun(t, jackCfg, "inbox")
+	require.Equal(t, "Added rule 1.\n", mustRun(t, jackCfg, "mute", "--thread", "2"))
+	require.Equal(t, "Added rule 2.\n", mustRun(t, jackCfg, "rules", "add", "--thread", "1", "--folder", "Other"))
+	out := mustRun(t, jackCfg, "rules", "list")
 	require.Contains(t, out, "1. if thread=1 → Muted")
 	require.Contains(t, out, "2. if thread=2 → Other")
 }
@@ -164,8 +164,8 @@ func TestMoveReportsPartialFailure(t *testing.T) {
 			{Name: "home", ServerURL: home.url, Token: home.tokens["me"], Team: "fam"},
 		},
 	}))
-	ivanWork, _ := work.login(t, "jack")
-	mustRun(t, ivanWork, "send", "--to", "me", "--subject", "s", "--body", "b")
+	jackWork, _ := work.login(t, "jack")
+	mustRun(t, jackWork, "send", "--to", "me", "--subject", "s", "--body", "b")
 
 	_, err := run(t, cfgPath, "move", "--to-folder", "Archive", "acme#1", "fam#99")
 	require.ErrorContains(t, err, "not_found")

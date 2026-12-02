@@ -54,16 +54,16 @@ func TestCLIAccountsSendInboxRead(t *testing.T) {
 			{Name: "home", ServerURL: home.url, Token: home.tokens["me"], Team: "fam"},
 		},
 	}))
-	ivanHome, _ := home.login(t, "jack")
+	jackHome, _ := home.login(t, "jack")
 
 	out, err := run(t, cfgPath, "send", "--to", "jack@fam", "--subject", "hi fam", "--body", "b")
 	require.NoError(t, err)
 	require.Contains(t, out, "Sent fam#1")
-	out, err = run(t, ivanHome, "inbox")
+	out, err = run(t, jackHome, "inbox")
 	require.NoError(t, err)
 	require.Regexp(t, `\n1  \S+ \S+ \[info\] me\+cli\.laptop: hi fam`, out)
 
-	_, err = run(t, ivanHome, "send", "--to", "me", "--subject", "back", "--body", "b")
+	_, err = run(t, jackHome, "send", "--to", "me", "--subject", "back", "--body", "b")
 	require.NoError(t, err)
 	out, err = run(t, cfgPath, "inbox")
 	require.NoError(t, err)
