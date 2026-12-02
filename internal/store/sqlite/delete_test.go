@@ -159,3 +159,66 @@ func TestDeleteDuplicateListedID(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []int64{m.ID}, res.Deleted)
 }
+
+func TestDeleteForEveryoneManagerOnlyHisGroups(t *testing.T) {
+	f := newDeleteFixture(t)
+	touch(t, f.db, f.u["jack"], "cli.box")
+	withPerson := send(t, f.db, f.u["me"], model.KindInfo, "ops", "jack")
+	withHimself := send(t, f.db, f.u["me"], model.KindInfo, "ops", "pete")
+	withEndpoint := send(t, f.db, f.u["me"], model.KindInfo, "ops", "jack+cli.box")
+
+	_, err := f.del(t, f.user("pete"), store.Selection{IDs: []int64{withPerson.ID}}, true)
+	require.ErrorIs(t, err, store.ErrForbidden)
+	require.ErrorContains(t, err, "was also sent to jack; only an administrator deletes it for everyone")
+
+	res, err := f.del(t, f.user("pete"), store.Selection{Ranges: []store.IDRange{{From: withPerson.ID, To: withEndpoint.ID}}}, true)
+	require.NoError(t, err)
+	require.Equal(t, []int64{withHimself.ID}, res.Deleted, "a letter to his group and to himself is his to delete")
+}
+
+func TestDeleteForEveryoneManagerUnmanagedGroupNamed(t *testing.T) {
+	f := newDeleteFixture(t)
+	both := send(t, f.db, f.u["me"], model.KindInfo, "ops", "backend")
+	_, err := f.del(t, f.user("pete"), store.Selection{IDs: []int64{both.ID}}, true)
+	require.ErrorIs(t, err, store.ErrForbidden)
+	require.ErrorContains(t, err, "was also sent to backend, a group you do not manage")
+}
+
+func TestDeleteForEveryoneManagerMustHaveTheLetter(t *testing.T) {
+	ctx := context.Background()
+	f := newDeleteFixture(t)
+	require.NoError(t, f.db.AddManager(ctx, 0, "ops", "me")) // manages ops but is not a member
+	fromJack := send(t, f.db, f.u["jack"], model.KindInfo, "ops")
+	fromMe := send(t, f.db, f.u["me"], model.KindInfo, "ops")
+
+	_, err := f.del(t, f.user("me"), store.Selection{IDs: []int64{fromJack.ID}}, true)
+	require.ErrorIs(t, err, store.ErrForbidden)
+	require.ErrorContains(t, err, "did not reach you")
+
+	res, err := f.del(t, f.user("me"), store.Selection{Ranges: []store.IDRange{{From: fromJack.ID, To: fromMe.ID}}}, true)
+	require.NoError(t, err)
+	require.Equal(t, []int64{fromMe.ID}, res.Deleted, "the sender has the letter in Sent")
+}
+
+func TestDeleteForEveryoneRecreatedGroupKeepsNoOldLetters(t *testing.T) {
+	ctx := context.Background()
+	f := newDeleteFixture(t)
+	old := send(t, f.db, f.u["me"], model.KindInfo, "ops")
+	require.NoError(t, f.db.DeleteGroup(ctx, 0, "ops"))
+	require.NoError(t, f.db.CreateGroup(ctx, 0, "ops"))
+	require.NoError(t, f.db.AddMember(ctx, 0, "ops", "pete"))
+	require.NoError(t, f.db.AddManager(ctx, 0, "ops", "pete"))
+	fresh := send(t, f.db, f.u["me"], model.KindInfo, "ops")
+
+	_, err := f.del(t, f.user("pete"), store.Selection{IDs: []int64{old.ID}}, true)
+	require.ErrorIs(t, err, store.ErrForbidden)
+	require.ErrorContains(t, err, "was written to an earlier group named ops")
+
+	res, err := f.del(t, f.user("pete"), store.Selection{Ranges: []store.IDRange{{From: old.ID, To: fresh.ID}}}, true)
+	require.NoError(t, err)
+	require.Equal(t, []int64{fresh.ID}, res.Deleted)
+
+	res, err = f.del(t, f.admin, store.Selection{IDs: []int64{old.ID}}, true)
+	require.NoError(t, err)
+	require.Equal(t, []int64{old.ID}, res.Deleted, "the administrator still can")
+}

@@ -286,8 +286,11 @@ tamx delete --everyone 2               # for everyone: administrators and group 
   (`tamx move --to-folder Archive …`). Listed, it is a `group_letter` error; in a range it is skipped
   and listed with the archive command to use.
 - **`--everyone`** deletes the letter for everyone, the sender's `Sent` included. An administrator can
-  do it with any letter; a group manager with letters written to groups they manage (all of them, if
-  the letter went to several groups). It is recorded in the audit log.
+  do it with any letter. A group manager can do it with a letter they received or sent that was
+  written only to groups they manage (and perhaps to themselves): a letter also sent to another person
+  or to a group they do not manage is the administrator's, and so is a letter written to an earlier
+  group of the same name that was deleted and created again. The error says which recipient stands in
+  the way. It is recorded in the audit log.
 - Ranges and single letters work as in `move`. The answer names the deleted letters by letter
   number. The agent's `delete` tool deletes only your own copies and asks you first.
 

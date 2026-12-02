@@ -18,7 +18,8 @@ func (d *DB) CreateGroup(ctx context.Context, actor int64, name string) error {
 		if err := nameFree(ctx, tx, name); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO groups(name) VALUES (?)`, name); err != nil {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO groups(name, since_message_id) VALUES (?, (SELECT COALESCE(MAX(id), 0) FROM messages))`, name); err != nil {
 			return err
 		}
 		return writeAudit(ctx, tx, actor, "group.create", name, "")

@@ -20,8 +20,8 @@ func newDeleteCmd(deps Deps) *cobra.Command {
 		Use:   "delete [--everyone] POSITION|FROM-TO|TEAM#ID|TEAM#FROM-TO...",
 		Short: "Delete letters",
 		Long: "Delete your copies of letters addressed to you personally; group letters are archived instead " +
-			"(tamx move --to-folder Archive). With --everyone an administrator, or a manager of every group a letter " +
-			"was written to, deletes it for everyone. A range covers the letters in it you may delete and " +
+			"(tamx move --to-folder Archive). With --everyone an administrator deletes any letter for everyone; a group " +
+			"manager only a letter they have that was written just to groups they manage (and to themselves). A range covers the letters in it you may delete and " +
 			"skips the rest; single letters must all be deletable or nothing is deleted; " + refHelp + ".",
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

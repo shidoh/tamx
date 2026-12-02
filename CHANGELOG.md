@@ -35,6 +35,10 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ### Changed
 
+- A group manager deletes a letter for everyone only if it reached them (or they sent it) and it was
+  written only to groups they manage, and perhaps to themselves. A letter also sent to a person, or
+  written to an earlier group of the same name that was deleted and created again, is left to the
+  administrator; the error names the recipient in the way.
 - Letters are saved to `~/.local/share/tamx/inbox` by default (`$XDG_DATA_HOME/tamx/inbox` when set,
   `%LocalAppData%\tamx\inbox` on Windows) instead of a `tamx` folder in your home directory. If you
   already have `~/tamx/inbox`, tamx keeps using it; move it to the new place (or set `inbox_dir` in
@@ -63,6 +67,10 @@ version and hand out no binaries, and clients keep working with them as before.
 
 ### Changed
 
+- A group manager deletes a letter for everyone only if it reached them (or they sent it) and it was
+  written only to groups they manage, and perhaps to themselves. A letter also sent to a person, or
+  written to an earlier group of the same name that was deleted and created again, is left to the
+  administrator; the error names the recipient in the way.
 - CI and releases use `actions/checkout` v7.
 
 ## [0.2.1] - 2026-12-02
@@ -116,6 +124,10 @@ notes" first: a bare number in the CLI changed meaning.
 
 ### Changed
 
+- A group manager deletes a letter for everyone only if it reached them (or they sent it) and it was
+  written only to groups they manage, and perhaps to themselves. A letter also sent to a person, or
+  written to an earlier group of the same name that was deleted and created again, is left to the
+  administrator; the error names the recipient in the way.
 - A letter to a group you are in now reaches your other endpoints, so your other agents see
   group letters in their inbox like every other member. The endpoint that wrote the letter
   gets no copy (it shows there with `--all`). Before, the sender got no copy at all.
@@ -195,6 +207,10 @@ Security and robustness release. Upgrading is recommended for every install; rea
 
 ### Changed
 
+- A group manager deletes a letter for everyone only if it reached them (or they sent it) and it was
+  written only to groups they manage, and perhaps to themselves. A letter also sent to a person, or
+  written to an earlier group of the same name that was deleted and created again, is left to the
+  administrator; the error names the recipient in the way.
 - New error codes: `empty_letter` (no body and no attachments) and `too_many_uploads`
   (a user has `max_pending_uploads`, default 20, uploads not yet sent; cleared by
   `tamx admin blobs gc`). A name already taken by a user or group is now HTTP 409

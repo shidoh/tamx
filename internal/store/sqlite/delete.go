@@ -124,7 +124,7 @@ func dropCopy(ctx context.Context, tx *sql.Tx, userID, id int64) error {
 
 func deleteForEveryone(ctx context.Context, tx *sql.Tx, actor store.User, sel store.Selection) (store.DeleteResult, error) {
 	var res store.DeleteResult
-	groups, err := groupNames(ctx, tx)
+	scope, err := loadDeleteScope(ctx, tx, actor)
 	if err != nil {
 		return res, err
 	}
@@ -136,12 +136,12 @@ func deleteForEveryone(ctx context.Context, tx *sql.Tx, actor store.User, sel st
 		if len(ls) == 0 {
 			return res, fmt.Errorf("%w: message %d", store.ErrNotFound, id)
 		}
-		ok, err := mayDeleteForEveryone(ctx, tx, actor, ls[0].to, groups)
+		why, err := scope.whyNot(ctx, tx, ls[0])
 		if err != nil {
 			return res, err
 		}
-		if !ok {
-			return res, fmt.Errorf("%w: only an administrator, or a manager of every group it was written to, deletes message %d for everyone", store.ErrForbidden, id)
+		if why != "" {
+			return res, fmt.Errorf("%w: message %d %s; only an administrator deletes it for everyone", store.ErrForbidden, id, why)
 		}
 		if err := purgeLetter(ctx, tx, actor.ID, ls[0]); err != nil {
 			return res, err
@@ -154,11 +154,11 @@ func deleteForEveryone(ctx context.Context, tx *sql.Tx, actor store.User, sel st
 			return res, err
 		}
 		for _, l := range ls {
-			ok, err := mayDeleteForEveryone(ctx, tx, actor, l.to, groups)
+			why, err := scope.whyNot(ctx, tx, l)
 			if err != nil {
 				return res, err
 			}
-			if !ok {
+			if why != "" {
 				continue
 			}
 			if err := purgeLetter(ctx, tx, actor.ID, l); err != nil {
@@ -170,29 +170,102 @@ func deleteForEveryone(ctx context.Context, tx *sql.Tx, actor store.User, sel st
 	return res, nil
 }
 
-// mayDeleteForEveryone: administrators always; others only letters written to at least one
-// group, all of which they manage.
-func mayDeleteForEveryone(ctx context.Context, q queryer, actor store.User, to []string, groups map[string]bool) (bool, error) {
+// deleteScope is what deciding "may the actor delete this letter for everyone" needs.
+type deleteScope struct {
+	actor   store.User
+	groups  map[string]bool  // every group name
+	managed map[string]int64 // groups the actor manages: name -> since_message_id
+}
+
+func loadDeleteScope(ctx context.Context, q queryer, actor store.User) (deleteScope, error) {
+	sc := deleteScope{actor: actor}
 	if actor.Admin {
+		return sc, nil
+	}
+	var err error
+	if sc.groups, err = groupNames(ctx, q); err != nil {
+		return sc, fmt.Errorf("load groups: %w", err)
+	}
+	if sc.managed, err = managedGroups(ctx, q, actor.ID); err != nil {
+		return sc, fmt.Errorf("load managed groups: %w", err)
+	}
+	return sc, nil
+}
+
+func managedGroups(ctx context.Context, q queryer, userID int64) (map[string]int64, error) {
+	rows, err := q.QueryContext(ctx, `SELECT g.name, g.since_message_id FROM groups g
+		JOIN group_managers gm ON gm.group_id=g.id WHERE gm.user_id=?`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int64{}
+	for rows.Next() {
+		var (
+			name  string
+			since int64
+		)
+		if err := rows.Scan(&name, &since); err != nil {
+			return nil, err
+		}
+		out[name] = since
+	}
+	return out, rows.Err()
+}
+
+// whyNot says why the actor may not delete the letter for everyone, or "" when they may.
+// Administrators delete any letter. A manager deletes a letter that reached them (or that they
+// sent) and that was written only to groups they manage, as those groups are now, and to themselves.
+func (sc deleteScope) whyNot(ctx context.Context, q queryer, l letterRow) (string, error) {
+	if sc.actor.Admin {
+		return "", nil
+	}
+	if why := sc.foreignRecipient(l); why != "" {
+		return why, nil
+	}
+	has, err := holdsLetter(ctx, q, sc.actor, l)
+	if err != nil {
+		return "", fmt.Errorf("check copy of message %d: %w", l.id, err)
+	}
+	if !has {
+		return "did not reach you", nil
+	}
+	return "", nil
+}
+
+// foreignRecipient names the first recipient outside the actor's authority, or "" if none.
+func (sc deleteScope) foreignRecipient(l letterRow) string {
+	toGroup := false
+	for _, r := range l.to {
+		since, manages := sc.managed[r]
+		switch {
+		case manages && l.id <= since:
+			return "was written to an earlier group named " + r
+		case manages:
+			toGroup = true
+		case sc.groups[r]:
+			return "was also sent to " + r + ", a group you do not manage"
+		case namesUser([]string{r}, sc.actor.Name):
+			// a letter to the manager himself does not widen whom deleting affects
+		default:
+			return "was also sent to " + r
+		}
+	}
+	if !toGroup {
+		return "was not written to a group you manage"
+	}
+	return ""
+}
+
+// holdsLetter reports whether the user sent the letter or has a copy of it.
+func holdsLetter(ctx context.Context, q queryer, u store.User, l letterRow) (bool, error) {
+	if l.sender == u.Name {
 		return true, nil
 	}
-	namedGroup := false
-	for _, r := range to {
-		if !groups[r] {
-			continue
-		}
-		namedGroup = true
-		var manages bool
-		err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM group_managers gm JOIN groups g ON g.id=gm.group_id
-			WHERE g.name=? AND gm.user_id=?)`, r, actor.ID).Scan(&manages)
-		if err != nil {
-			return false, err
-		}
-		if !manages {
-			return false, nil
-		}
-	}
-	return namedGroup, nil
+	var has bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM deliveries WHERE message_id=? AND user_id=?)`,
+		l.id, u.ID).Scan(&has)
+	return has, err
 }
 
 // purgeLetter removes a letter for everyone and records it in the audit log. Replies stay and

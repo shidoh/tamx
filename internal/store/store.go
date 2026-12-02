@@ -65,8 +65,9 @@ type Store interface {
 	Move(ctx context.Context, userID int64, sel Selection, folder string) (moved []int64, err error)
 	// DeleteMessages deletes the actor's own copies of the selected letters, or with everyone the
 	// letters themselves for everyone. Own copies: only of letters naming the actor; a listed
-	// group-only letter is ErrGroupLetter. Everyone: administrators, and managers of every group
-	// the letter was written to; a listed letter the actor may not delete is ErrForbidden.
+	// group-only letter is ErrGroupLetter. Everyone: administrators any letter; a manager a letter
+	// they sent or received that was written only to groups they manage (created before the letter)
+	// and to themselves. A listed letter the actor may not delete is ErrForbidden.
 	DeleteMessages(ctx context.Context, actor User, sel Selection, everyone bool) (DeleteResult, error)
 	ListRules(ctx context.Context, userID int64) ([]model.Rule, error)
 	AddRule(ctx context.Context, userID int64, r model.Rule) (model.Rule, error)

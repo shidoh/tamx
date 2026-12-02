@@ -13,7 +13,7 @@ administrator rights, so run `tamx login` with it first.
 | Role | Can |
 | --- | --- |
 | **Administrator** | Everything: create and manage users, tokens and admin rights; create, delete, open and close groups; appoint managers; change members of any group; delete any letter for everyone (`tamx delete --everyone`); read the audit log. |
-| **Group manager** (of a given group) | Add and remove members of that group (`tamx group add`, `tamx group remove`); delete letters written to that group for everyone (`tamx delete --everyone`; a letter to several groups needs all of them managed). Nothing else on the group. |
+| **Group manager** (of a given group) | Add and remove members of that group (`tamx group add`, `tamx group remove`); delete letters for everyone (`tamx delete --everyone`) that reached them and were written only to groups they manage (and to themselves); a letter written to an earlier group of the same name is not theirs. Nothing else on the group. |
 | **Member / regular user** | Send and read mail, manage their own folders and rules, join open groups, leave any group (`tamx group join`, `tamx group leave`, `tamx group list`). |
 
 Names of users and groups share one namespace: `^[a-z0-9][a-z0-9._-]{0,31}$`.

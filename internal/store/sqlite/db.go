@@ -112,6 +112,9 @@ var migrations = []string{
 	`ALTER TABLE deliveries ADD COLUMN except_endpoint TEXT;`,
 	// size counts pending uploads against the storage quota; older records count as 0 until gc drops them.
 	`ALTER TABLE blob_uploads ADD COLUMN size INTEGER NOT NULL DEFAULT 0;`,
+	// since_message_id tells a group from an earlier one of the same name: letters with a greater id
+	// were written after it was created. Existing groups get 0 and keep all their letters.
+	`ALTER TABLE groups ADD COLUMN since_message_id INTEGER NOT NULL DEFAULT 0;`,
 }
 
 // inTx runs fn in a transaction and commits it when fn succeeds.
