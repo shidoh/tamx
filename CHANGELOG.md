@@ -7,6 +7,18 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+### Changed
+
+- A letter to a group you are in now reaches your other endpoints, so your other agents see
+  group letters in their inbox like every other member. The endpoint that wrote the letter
+  gets no copy (it shows there with `--all`). Before, the sender got no copy at all.
+
+### Fixed
+
+- Windows: a file swapped after the file guard checked it is refused again before sending.
+- Windows: uploading an attachment the server already holds no longer fails while someone
+  is downloading it.
+
 ## [0.1.1] - 2026-12-01
 
 Security and robustness release. Upgrading is recommended for every install; read

@@ -108,6 +108,8 @@ var migrations = []string{
 		PRIMARY KEY (user_id, key)
 	);
 	CREATE INDEX send_keys_created ON send_keys(created_at);`,
+	// except_endpoint hides a copy at one endpoint: the sender's own, for a group letter.
+	`ALTER TABLE deliveries ADD COLUMN except_endpoint TEXT;`,
 }
 
 // inTx runs fn in a transaction and commits it when fn succeeds.

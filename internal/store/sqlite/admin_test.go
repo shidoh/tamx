@@ -121,7 +121,7 @@ func TestDisabledUserSkippedInDeliveryAndDirectory(t *testing.T) {
 	require.NoError(t, db.AddMember(ctx, root, "backend", "petr"))
 	require.NoError(t, db.SetDisabled(ctx, root, "petr", true))
 
-	out, unknown, err := resolveDeliveries(ctx, db.sql, []string{"backend", "petr"}, root)
+	out, unknown, err := resolveDeliveries(ctx, db.sql, []string{"backend", "petr"}, root, "")
 	require.NoError(t, err)
 	require.Equal(t, []string{"petr"}, unknown)
 	require.Len(t, out, 1)

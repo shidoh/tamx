@@ -113,10 +113,12 @@ func (d *DB) Endpoints(ctx context.Context) (map[string][]string, error) {
 	return out, rows.Err()
 }
 
-// delivery is one copy of a message for one user; target is the endpoint it is meant for ("" = every endpoint).
+// delivery is one copy of a message for one user; target is the endpoint it is meant for ("" = every endpoint),
+// except is an endpoint it is hidden at ("" = none).
 type delivery struct {
 	userID int64
 	target string
+	except string
 }
 
 // reach records how a message addresses one user.
@@ -126,9 +128,10 @@ type reach struct {
 }
 
 // resolveDeliveries turns recipient addresses (name, group or name+endpoint) into deliveries, in first-seen order.
-// The sender gets a copy only when addressed personally or through one of his endpoints, never through a group.
 // A user addressed through exactly one endpoint, and in no other way, gets a copy targeted at it.
-func resolveDeliveries(ctx context.Context, q queryer, names []string, senderID int64) ([]delivery, []string, error) {
+// The sender gets a copy when addressed personally or through one of his endpoints. Through a group he
+// gets one for his other endpoints only, hidden at senderEndpoint, and only if he has another endpoint.
+func resolveDeliveries(ctx context.Context, q queryer, names []string, senderID int64, senderEndpoint string) ([]delivery, []string, error) {
 	var (
 		order   []int64
 		unknown []string
@@ -182,17 +185,41 @@ func resolveDeliveries(ctx context.Context, q queryer, names []string, senderID 
 	out := make([]delivery, 0, len(order))
 	for _, uid := range order {
 		r := reaches[uid]
-		broad := r.personal || (r.group && uid != senderID)
-		if uid == senderID && !r.personal && len(r.endpoints) == 0 {
+		d := delivery{userID: uid}
+		if uid == senderID && r.group && !r.personal && !slices.Contains(r.endpoints, senderEndpoint) {
+			others, err := hasOtherEndpoint(ctx, q, uid, senderEndpoint)
+			if err != nil {
+				return nil, nil, err
+			}
+			if others {
+				d.except = senderEndpoint
+				r = &reach{personal: true}
+			} else {
+				r = &reach{endpoints: r.endpoints}
+			}
+		}
+		broad := r.personal || r.group
+		if !broad && len(r.endpoints) == 0 {
 			continue
 		}
-		d := delivery{userID: uid}
 		if !broad && len(r.endpoints) == 1 {
 			d.target = r.endpoints[0]
 		}
 		out = append(out, d)
 	}
 	return out, unknown, nil
+}
+
+// hasOtherEndpoint reports whether the user has an endpoint besides except; an empty except
+// (a client that names no endpoint) never counts, so its group letters give the sender no copy.
+func hasOtherEndpoint(ctx context.Context, q queryer, uid int64, except string) (bool, error) {
+	if except == "" {
+		return false, nil
+	}
+	var ok bool
+	err := q.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM endpoints WHERE user_id=? AND name<>?)`, uid, except).Scan(&ok)
+	return ok, err
 }
 
 // userIDByName finds an enabled user; a disabled one counts as unknown.
