@@ -55,6 +55,7 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+adminPrefix+"{$}", s.web(handleLanding))
 	s.webUserRoutes(mux)
 	s.webGroupRoutes(mux)
+	s.webAuditRoutes(mux)
 }
 
 // web resolves the session cookie to a user who still administers something, checks that a
