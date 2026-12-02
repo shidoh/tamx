@@ -179,6 +179,18 @@ To check: `tamx directory` lists the users and groups you can write to.
 
 ### Updating the client
 
+`tamx version` prints the version of this client and of the server of every account (only
+`--account`'s with `--account`); `tamx version --client` prints only the client's and needs no
+network:
+
+```
+Client Version: 0.3.0
+Server Version: 0.3.0
+```
+
+With several accounts each server gets its own line, `Server Version (<account>): …`. An unreachable
+server is reported on stderr and the command exits with status 1.
+
 When the server runs a newer tamx, every CLI command ends with a line on stderr, and the agent
 mentions it once per session:
 

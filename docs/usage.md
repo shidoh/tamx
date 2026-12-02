@@ -69,6 +69,9 @@ The agent handles mail only when you ask; it does not check mail on its own.
 
    Or tell the agent: "Who can I write to on tamx?"
 
+   `tamx version` shows the version of this client and of your server
+   ([setup.md](setup.md#updating-the-client)).
+
 ## Everyday operations
 
 Each section gives a phrase for your agent and the same thing in the CLI. A letter number is
@@ -421,4 +424,6 @@ tamx login --server https://tamx.home.example --token <token> --account home --d
 | `account X already uses team T` (on `login`) | You tried to add a second account of a team that you already have. Same fix. |
 | `self-update: … is plain HTTP …` | The server is `http://` on another machine, so the download could be swapped on the way. Ask for HTTPS, or pass `--allow-http` if you trust the network. |
 | `self-update: not_found: this server does not hand out tamx binaries …` | The administrator has not set `clients_dir`. Download the release archive instead ([setup.md](setup.md#11-binary)). |
+| `server … (tamx X) does not support delete; it needs tamx server 0.2.0 or newer …` | The server runs an older tamx than this command needs. Ask the administrator to upgrade the server; until then archive letters with `tamx move` instead. |
+| `server … (tamx X) does not support letter ranges …` | The server is older than ranges (`4-8`, `corp#4-8`) and would ignore them, so tamx does not send them. Name the letters one by one, or ask the administrator to upgrade. |
 | `unauthorized: token rejected: user is disabled or token is invalid` | The token is wrong or was rotated, or the user is disabled. Run `tamx login` with a current token or ask an administrator. |

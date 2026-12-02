@@ -7,6 +7,19 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+### Added
+
+- `tamx version` prints the version of the client and of the server, one line per account
+  (`Server Version (<account>): …`) when you have several, or only `--account`'s. `--client` prints
+  only the client's, without the network. An unreachable server is reported and the command exits
+  with status 1.
+
+### Fixed
+
+- A newer client talking to an older server says so: `delete` on a server older than 0.2.0 names
+  the server's version and the version it needs instead of a bare `http_405`, and letter ranges
+  (`4-8`, `corp#4-8`) are refused before sending instead of being silently ignored by such a server.
+
 ### Changed
 
 - Letters are saved to `~/.local/share/tamx/inbox` by default (`$XDG_DATA_HOME/tamx/inbox` when set,

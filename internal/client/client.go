@@ -63,10 +63,11 @@ type Client struct {
 	limits   *serverLimits // shared by copies from WithEndpoint
 }
 
+// serverLimits caches the server's /version answer.
 type serverLimits struct {
-	mu            sync.Mutex
-	known         bool
-	maxAttachment int64
+	mu    sync.Mutex
+	known bool
+	info  api.VersionInfo
 }
 
 // New builds a client; a nil hc means http.DefaultClient. The client never follows
@@ -224,17 +225,23 @@ func (c *Client) Download(ctx context.Context, sha string, size int64, w io.Writ
 
 // maxAttachment asks the server for its attachment limit once per client (and its copies).
 func (c *Client) maxAttachment(ctx context.Context) (int64, error) {
+	v, err := c.info(ctx)
+	return v.MaxAttachment, err
+}
+
+// info asks the server for its /version answer once per client (and its copies).
+func (c *Client) info(ctx context.Context) (api.VersionInfo, error) {
 	c.limits.mu.Lock()
 	defer c.limits.mu.Unlock()
 	if c.limits.known {
-		return c.limits.maxAttachment, nil
+		return c.limits.info, nil
 	}
 	v, err := c.Version(ctx)
 	if err != nil {
-		return 0, err
+		return api.VersionInfo{}, err
 	}
-	c.limits.maxAttachment, c.limits.known = v.MaxAttachment, true
-	return v.MaxAttachment, nil
+	c.limits.info, c.limits.known = v, true
+	return v, nil
 }
 
 // Send posts a message once, with a fresh idempotency key.
@@ -332,20 +339,27 @@ func (c *Client) MarkRead(ctx context.Context, id int64) error {
 	return c.do(ctx, http.MethodPost, "/messages/"+strconv.FormatInt(id, 10)+"/read", nil, nil)
 }
 
-// Move moves messages into a folder.
 // Move files letters into folder: listed ids strictly, ranges leniently (see api.MoveRequest).
-// A server older than ranges answers without a list: the result is then empty.
+// A server older than ranges would ignore them, so ranges are refused for it before sending;
+// listed ids work there, and it answers without a list: the result is then empty.
 func (c *Client) Move(ctx context.Context, ids []int64, ranges []api.IDRange, folder string) (api.MoveResult, error) {
+	if len(ranges) > 0 {
+		if err := c.requireSince(ctx, featureRanges, RangesSince); err != nil {
+			return api.MoveResult{}, err
+		}
+	}
 	var res api.MoveResult
 	err := c.do(ctx, http.MethodPost, "/messages/move", api.MoveRequest{IDs: ids, Ranges: ranges, Folder: folder}, &res)
 	return res, err
 }
 
-// Delete deletes letters (see api.DeleteRequest).
+// Delete deletes letters (see api.DeleteRequest); a server older than delete is named as such.
 func (c *Client) Delete(ctx context.Context, req api.DeleteRequest) (api.DeleteResult, error) {
 	var res api.DeleteResult
-	err := c.do(ctx, http.MethodPost, "/messages/delete", req, &res)
-	return res, err
+	if err := c.do(ctx, http.MethodPost, "/messages/delete", req, &res); err != nil {
+		return api.DeleteResult{}, c.explainMissing(ctx, err, featureDelete, DeleteSince)
+	}
+	return res, nil
 }
 
 // Rules lists the caller's filing rules, at most maxListItems of them.

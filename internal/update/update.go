@@ -116,6 +116,9 @@ func Stage(exe string, write func(*os.File) error) (string, error) {
 	return path, nil
 }
 
+// IsStaged reports whether exe is a binary self-update downloaded and has not installed yet.
+func IsStaged(exe string) bool { return strings.HasPrefix(filepath.Base(exe), stagePrefix) }
+
 const (
 	// stagePrefix names a binary being downloaded next to the one it replaces.
 	stagePrefix = ".tamx-update-"

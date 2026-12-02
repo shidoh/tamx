@@ -42,7 +42,7 @@ func NewRoot(deps Deps) *cobra.Command {
 	}
 	root.PersistentFlags().String(accountFlag, "", "account from the client config (default: default_account)")
 	root.AddCommand(
-		newVersionCmd(),
+		newVersionCmd(deps),
 		newLoginCmd(deps),
 		newSendCmd(deps),
 		newReplyCmd(deps),
@@ -64,18 +64,6 @@ func NewRoot(deps Deps) *cobra.Command {
 		newSelfUpdateCmd(deps),
 	)
 	return root
-}
-
-func newVersionCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "version",
-		Short: "Print the tamx version",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			_, err := fmt.Fprintln(cmd.OutOrStdout(), Version)
-			return err
-		},
-	}
 }
 
 // maxErrorRunes caps the error line: it may quote server text.

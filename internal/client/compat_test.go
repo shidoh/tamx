@@ -1,0 +1,86 @@
+package client_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/shidoh/tamx/internal/api"
+	"github.com/shidoh/tamx/internal/client"
+)
+
+// oldServer imitates a tamx server of version srv (empty: it names none) from before delete
+// and ranges: POST /messages/delete is answered like Go's mux answers an unknown method,
+// a move is accepted without a body. moves counts the move requests that reached it.
+func oldServer(t *testing.T, srv string, moves *atomic.Int32) *client.Client {
+	t.Helper()
+	return serve(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/version"):
+			_ = json.NewEncoder(w).Encode(api.VersionInfo{API: 1, Server: srv, MaxAttachment: 1 << 20})
+		case strings.HasSuffix(r.URL.Path, "/messages/delete"):
+			http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		case strings.HasSuffix(r.URL.Path, "/messages/move"):
+			moves.Add(1)
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+func TestDeleteOnOldServerSaysTheServerIsOld(t *testing.T) {
+	for _, tc := range []struct{ srv, want string }{
+		{"0.1.1", "(tamx 0.1.1)"},
+		{"", "(tamx version unknown)"},
+	} {
+		c := oldServer(t, tc.srv, &atomic.Int32{})
+		_, err := c.Delete(context.Background(), api.DeleteRequest{IDs: []int64{1}})
+		require.ErrorContains(t, err, tc.want)
+		require.ErrorContains(t, err, "does not support delete")
+		require.ErrorContains(t, err, "needs tamx server 0.2.0 or newer")
+		require.ErrorContains(t, err, "ask the administrator to upgrade")
+		var old *client.OldServerError
+		require.ErrorAs(t, err, &old)
+	}
+}
+
+func TestDeleteNotFoundOnNewServerKeepsTheServerError(t *testing.T) {
+	c := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/version") {
+			_ = json.NewEncoder(w).Encode(api.VersionInfo{API: 1, Server: "0.3.0"})
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"error":{"code":"not_found","message":"no such letter"}}`))
+	})
+	_, err := c.Delete(context.Background(), api.DeleteRequest{IDs: []int64{9}})
+	require.ErrorContains(t, err, "not_found: no such letter")
+	require.NotContains(t, err.Error(), "administrator")
+}
+
+func TestMoveRangesRefusedBeforeSendingToOldServer(t *testing.T) {
+	var moves atomic.Int32
+	c := oldServer(t, "0.1.1", &moves)
+	_, err := c.Move(context.Background(), []int64{1}, []api.IDRange{{From: 4, To: 8}}, "Archive")
+	require.ErrorContains(t, err, "(tamx 0.1.1) does not support letter ranges")
+	require.ErrorContains(t, err, "needs tamx server 0.2.0 or newer")
+	require.Zero(t, moves.Load(), "the move must not reach a server that would ignore the ranges")
+
+	_, err = c.Move(context.Background(), []int64{1, 2}, nil, "Archive")
+	require.NoError(t, err, "single letters work on an old server")
+	require.Equal(t, int32(1), moves.Load())
+}
+
+func TestMoveRangesSentToServerOfUnknownVersion(t *testing.T) {
+	var moves atomic.Int32
+	c := oldServer(t, "dev", &moves)
+	_, err := c.Move(context.Background(), nil, []api.IDRange{{From: 4, To: 8}}, "Archive")
+	require.NoError(t, err, "a development build is not refused")
+	require.Equal(t, int32(1), moves.Load())
+}
