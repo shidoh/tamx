@@ -42,6 +42,9 @@ func New(o Options) tea.Model {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
+	if o.Context == nil {
+		o.Context = context.Background()
+	}
 	return app{opts: o}
 }
 
@@ -50,6 +53,7 @@ func Run(ctx context.Context, o Options) error {
 	if len(o.Accounts) == 0 {
 		return errors.New("no accounts configured")
 	}
+	o.Context = ctx
 	_, err := tea.NewProgram(New(o), tea.WithContext(ctx)).Run()
 	return err
 }
@@ -60,11 +64,16 @@ func (a app) Init() tea.Cmd {
 	}
 	mail := a.opts.Accounts[0].Mail
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), apiTimeout)
+		ctx, cancel := a.call()
 		defer cancel()
 		me, err := mail.Me(ctx)
 		return meMsg{me: me, err: err}
 	}
+}
+
+// call returns the context of one API call: bounded by apiTimeout, ended with Options.Context.
+func (a app) call() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(a.opts.Context, apiTimeout)
 }
 
 func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {

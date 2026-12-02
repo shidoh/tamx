@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"time"
 
@@ -17,8 +18,13 @@ var (
 	_ tui.Admin   = (*client.Client)(nil)
 )
 
-// minPoll keeps a forgotten TUI from hammering the server.
-const minPoll = 5 * time.Second
+const (
+	// minPoll keeps a forgotten TUI from hammering the server.
+	minPoll = 5 * time.Second
+	// tuiStartupTimeout bounds team learning before the screen opens: an unreachable server
+	// must not keep the TUI from starting.
+	tuiStartupTimeout = 5 * time.Second
+)
 
 func newTUICmd(deps Deps) *cobra.Command {
 	var poll time.Duration
@@ -37,7 +43,7 @@ func newTUICmd(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			s.fillTeams(cmd)
+			learnTeamsWithin(cmd.Context(), s, tuiStartupTimeout)
 			accs, err := tuiAccounts(s, account(cmd))
 			if err != nil {
 				return err
@@ -47,6 +53,14 @@ func newTUICmd(deps Deps) *cobra.Command {
 	}
 	cmd.Flags().DurationVar(&poll, "poll", tui.DefaultPoll, "how often to check for new letters (at least 5s)")
 	return cmd
+}
+
+// learnTeamsWithin asks the servers of team-less accounts for their teams, giving up after d;
+// a failure shows up later in the TUI's own calls, as with fillTeams.
+func learnTeamsWithin(ctx context.Context, s session, d time.Duration) {
+	ctx, cancel := context.WithTimeout(ctx, d)
+	defer cancel()
+	s.set.FillTeams(ctx)
 }
 
 // tuiAccounts lists the usable accounts in config order with the chosen one (default: the

@@ -1,8 +1,12 @@
 package cli
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -53,4 +57,20 @@ func TestTUIAccountsDefaultFirstThenConfigOrder(t *testing.T) {
 func TestTUIAccountsUnknownName(t *testing.T) {
 	_, err := tuiAccounts(tuiSession(t), "nope")
 	require.ErrorContains(t, err, `no account "nope"`)
+}
+
+func TestTUITeamLearningGivesUpOnAHangingServer(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+	t.Cleanup(srv.Close)
+	t.Cleanup(func() { close(release) })
+	cfg := config.Client{Machine: "laptop", InboxDir: "/inbox",
+		Accounts: []config.Account{{Name: "work", ServerURL: srv.URL, Token: "t"}}}
+	set, err := accounts.New(cfg, nil, "cli.laptop")
+	require.NoError(t, err)
+
+	start := time.Now()
+	learnTeamsWithin(context.Background(), session{set: set, cfg: cfg}, 100*time.Millisecond)
+	require.Less(t, time.Since(start), 5*time.Second)
+	require.LessOrEqual(t, tuiStartupTimeout, 5*time.Second)
 }

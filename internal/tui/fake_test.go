@@ -9,13 +9,21 @@ import (
 	"github.com/shidoh/tamx/internal/client"
 )
 
-// fakeMailbox answers Me with me (or meErr); every other call returns zero values.
+// fakeMailbox answers Me with me (or meErr); with hang, Me waits for its context to end.
+// Every other call returns zero values.
 type fakeMailbox struct {
 	me    api.Me
 	meErr error
+	hang  bool
 }
 
-func (f *fakeMailbox) Me(context.Context) (api.Me, error) { return f.me, f.meErr }
+func (f *fakeMailbox) Me(ctx context.Context) (api.Me, error) {
+	if f.hang {
+		<-ctx.Done()
+		return api.Me{}, ctx.Err()
+	}
+	return f.me, f.meErr
+}
 
 func (f *fakeMailbox) List(context.Context, client.ListOptions) (api.MessageList, error) {
 	return api.MessageList{}, nil

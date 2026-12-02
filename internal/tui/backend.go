@@ -58,6 +58,9 @@ type Account struct {
 
 // Options configure the TUI.
 type Options struct {
+	// Context ends every API call of the TUI when it is done; nil means context.Background().
+	// Run sets it to its own context.
+	Context context.Context
 	// Accounts in config order, the one to open first at the front.
 	Accounts []Account
 	// Poll is how often the open view is reloaded; zero means DefaultPoll.
