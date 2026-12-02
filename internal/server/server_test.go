@@ -347,3 +347,21 @@ func TestIgnoreRuleValidation(t *testing.T) {
 	list := decode[api.RuleList](t, e.do(t, "jack", http.MethodGet, "/api/v1/rules", nil))
 	require.Equal(t, []api.Rule{r}, list.Rules)
 }
+
+func TestListResponseHasTo(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	pete, err := e.db.UserByToken(ctx, e.tokens["pete"])
+	require.NoError(t, err)
+	_, err = e.db.TouchEndpoint(ctx, pete.ID, "cli.laptop")
+	require.NoError(t, err)
+	require.NoError(t, e.db.CreateGroup(ctx, 0, "dev"))
+	require.NoError(t, e.db.AddMember(ctx, 0, "dev", "jack"))
+	e.sendAs(t, "me", "jack", "pete+cli.laptop", "dev")
+
+	resp := e.do(t, "jack", http.MethodGet, "/api/v1/messages", nil)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	raw, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	require.Contains(t, string(raw), `"to":["jack","pete+cli.laptop","dev"]`)
+}

@@ -362,15 +362,16 @@ func listMessages(ctx context.Context, db queryer, userID int64, q store.ListQue
 			h       store.Header
 			kind    string
 			created string
-			to      string
+			toJSON  string
 		)
 		if err := rows.Scan(&h.ID, &h.ThreadID, &h.From, &h.Subject, &kind, &h.Read, &h.Folder,
-			&h.AttachmentCount, &created, &to); err != nil {
+			&h.AttachmentCount, &created, &toJSON); err != nil {
 			return nil, err
 		}
-		if h.Groups, err = groupsAmong(to, groups); err != nil {
+		if err := json.Unmarshal([]byte(toJSON), &h.To); err != nil {
 			return nil, fmt.Errorf("recipients of message %d: %w", h.ID, err)
 		}
+		h.Groups = groupsAmong(h.To, groups)
 		h.Kind = model.Kind(kind)
 		if h.CreatedAt, err = time.Parse(timeLayout, created); err != nil {
 			return nil, fmt.Errorf("parse created_at of message %d: %w", h.ID, err)
@@ -699,17 +700,13 @@ func groupNames(ctx context.Context, q queryer) (map[string]bool, error) {
 	return out, rows.Err()
 }
 
-// groupsAmong returns the recipients (a JSON array) that are groups, in their order; nil if none.
-func groupsAmong(recipientsJSON string, groups map[string]bool) ([]string, error) {
-	var to []string
-	if err := json.Unmarshal([]byte(recipientsJSON), &to); err != nil {
-		return nil, err
-	}
+// groupsAmong returns the recipients that are groups, in their order; nil if none.
+func groupsAmong(to []string, groups map[string]bool) []string {
 	var out []string
 	for _, n := range to {
 		if groups[n] {
 			out = append(out, n)
 		}
 	}
-	return out, nil
+	return out
 }

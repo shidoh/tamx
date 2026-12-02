@@ -245,7 +245,7 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request, u store.User
 		out = append(out, api.Header{
 			ID: h.ID, ThreadID: h.ThreadID, From: h.From, Subject: h.Subject, Kind: string(h.Kind),
 			Read: h.Read, Folder: h.Folder, AttachmentCount: h.AttachmentCount, CreatedAt: h.CreatedAt,
-			Groups: h.Groups,
+			Groups: h.Groups, To: h.To,
 		})
 	}
 	writeJSON(w, http.StatusOK, api.MessageList{Messages: out, Total: total, Unread: unread})

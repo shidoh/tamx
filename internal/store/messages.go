@@ -104,6 +104,7 @@ type Header struct {
 	Folder          string
 	AttachmentCount int
 	CreatedAt       time.Time
+	To              []string // the recipients as the sender wrote them, in his order
 	Groups          []string // the groups among the recipients, in the order the sender listed them
 }
 

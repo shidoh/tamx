@@ -92,3 +92,20 @@ func TestHeaderNamesRecipientGroups(t *testing.T) {
 	sent := inbox(t, db, u["me"], store.ListQuery{Folder: model.FolderSent})
 	require.Equal(t, []string{"ops", "backend"}, sent[0].Groups)
 }
+
+// A header carries the recipients as the sender wrote them, groups and endpoint
+// addresses included, in the order he listed them: for a recipient and for the sender.
+func TestListHeadersCarryRecipients(t *testing.T) {
+	ctx := context.Background()
+	db := openTest(t)
+	u := seedUsers(t, db, "sam", "jack", "pete")
+	touch(t, db, u["pete"], "cli.laptop")
+	require.NoError(t, db.CreateGroup(ctx, 0, "dev"))
+	require.NoError(t, db.AddMember(ctx, 0, "dev", "jack"))
+
+	send(t, db, u["sam"], model.KindInfo, "jack", "pete+cli.laptop", "dev")
+
+	want := []string{"jack", "pete+cli.laptop", "dev"}
+	require.Equal(t, want, inbox(t, db, u["jack"], store.ListQuery{})[0].To)
+	require.Equal(t, want, inbox(t, db, u["sam"], store.ListQuery{Folder: model.FolderSent})[0].To)
+}

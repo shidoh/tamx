@@ -136,6 +136,7 @@ type Header struct {
 	Folder          string    `json:"folder"`
 	AttachmentCount int       `json:"attachment_count"`
 	CreatedAt       time.Time `json:"created_at"`
+	To              []string  `json:"to,omitempty"`     // recipients as the sender wrote them
 	Groups          []string  `json:"groups,omitempty"` // groups among the recipients
 }
 
