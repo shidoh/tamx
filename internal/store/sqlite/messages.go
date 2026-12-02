@@ -47,7 +47,7 @@ func (d *DB) CreateMessage(ctx context.Context, m store.NewMessage, route store.
 	if len(to) == 0 {
 		return model.Message{}, store.ErrNoRecipients
 	}
-	deliveries, unknown, err := resolveDeliveries(ctx, tx, to, m.SenderID)
+	deliveries, unknown, err := resolveDeliveries(ctx, tx, to, m.SenderID, m.SenderEndpoint)
 	if err != nil {
 		return model.Message{}, err
 	}
@@ -97,8 +97,8 @@ func (d *DB) CreateMessage(ctx context.Context, m store.NewMessage, route store.
 			folder = model.FolderInbox
 		}
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO deliveries(message_id, user_id, folder, is_read, target_endpoint) VALUES (?,?,?,?,?)`,
-			msg.ID, uid, folder, act.MarkRead, nullString(dl.target)); err != nil {
+			`INSERT INTO deliveries(message_id, user_id, folder, is_read, target_endpoint, except_endpoint) VALUES (?,?,?,?,?,?)`,
+			msg.ID, uid, folder, act.MarkRead, nullString(dl.target), nullString(dl.except)); err != nil {
 			return model.Message{}, err
 		}
 	}
@@ -270,8 +270,9 @@ func listSQL(userID int64, q store.ListQuery) (string, []any) {
 			sb.WriteString(` AND dl.is_read=0`)
 		}
 		if q.Endpoint != "" && !q.All {
-			sb.WriteString(` AND (dl.target_endpoint IS NULL OR dl.target_endpoint=?)`)
-			args = append(args, q.Endpoint)
+			sb.WriteString(` AND (dl.target_endpoint IS NULL OR dl.target_endpoint=?)
+				AND (dl.except_endpoint IS NULL OR dl.except_endpoint<>?)`)
+			args = append(args, q.Endpoint, q.Endpoint)
 		}
 	}
 	if q.From != "" {
