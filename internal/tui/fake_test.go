@@ -23,6 +23,9 @@ type fakeMailbox struct {
 	unread   map[string]int
 	listErr  error
 	countErr map[string]error
+	// oldServer makes SupportsFeed answer false; feedChecks counts its calls.
+	oldServer  bool
+	feedChecks int
 
 	mu    sync.Mutex
 	calls []client.ListOptions
@@ -95,6 +98,11 @@ func (f *fakeMailbox) SendRetry(context.Context, time.Duration, api.SendRequest)
 }
 
 func (f *fakeMailbox) Download(context.Context, string, int64, io.Writer) error { return nil }
-func (f *fakeMailbox) SupportsFeed(context.Context) bool                        { return true }
+func (f *fakeMailbox) SupportsFeed(context.Context) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.feedChecks++
+	return !f.oldServer
+}
 
 var _ Mailbox = (*fakeMailbox)(nil)

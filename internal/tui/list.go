@@ -41,7 +41,7 @@ func (a app) listPane(rows, w int) []string {
 	for i := top; i < len(letters) && len(out) < rows; i++ {
 		h := letters[i]
 		mark := cursorMark(a.focus == focusList && i == a.cursor)
-		row := fit(mark+letterRow(h, now, w-ansi.StringWidth(mark)), w)
+		row := fit(mark+letterRow(h, now, w-ansi.StringWidth(mark), a.folder == feedView), w)
 		if a.fresh[h.ID] {
 			row = newLetterStyle.Render(row)
 		}
@@ -51,13 +51,17 @@ func (a app) listPane(rows, w int) []string {
 }
 
 // letterRow is one letter in a list w cells wide: unread mark, time, sender, → recipients,
-// subject.
-func letterRow(h api.Header, now time.Time, w int) string {
+// subject; a Feed row (withFolder) names the folder after the time.
+func letterRow(h api.Header, now time.Time, w int, withFolder bool) string {
 	mark := " "
 	if !h.Read {
 		mark = unreadMark
 	}
-	return mark + " " + fit(rowTime(h.CreatedAt, now), len("Jan 02")) + " " +
+	folder := ""
+	if withFolder {
+		folder = fit(safeLine(h.Folder), min(folderColumnWidth, w/6)) + " "
+	}
+	return mark + " " + fit(rowTime(h.CreatedAt, now), len("Jan 02")) + " " + folder +
 		fit(safeLine(h.From), min(senderWidth, w/5)) + " → " + fit(recipients(h), min(recipientsWidth, w/6)) + " " +
 		safeLine(h.Subject)
 }

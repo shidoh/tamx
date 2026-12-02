@@ -72,10 +72,14 @@ func (a app) startLoad() app {
 
 // loadView loads the letters of the open folder as load number a.loadSeq.
 func (a app) loadView() tea.Cmd {
-	mail, folder, seq := a.mail(), a.folder, a.loadSeq
+	mail, folder, seq, folders := a.mail(), a.folder, a.loadSeq, countedFolders(a.folders())
 	return func() tea.Msg {
 		ctx, cancel := a.call()
 		defer cancel()
+		if folder == feedView {
+			list, err := loadFeed(ctx, mail, folders, listLimit)
+			return listLoadedMsg{seq: seq, folder: folder, list: list, err: err}
+		}
 		list, err := mail.List(ctx, client.ListOptions{Folder: folder, Limit: listLimit})
 		return listLoadedMsg{seq: seq, folder: folder, list: list, err: err}
 	}
@@ -122,10 +126,10 @@ func (a app) onListLoaded(msg listLoadedMsg) app {
 	}
 	a.loading = false
 	if msg.err != nil {
-		a.conn = connStatus(msg.err)
+		a.listConn = connStatus(msg.err)
 		return a
 	}
-	a.conn = ""
+	a.listConn = ""
 	fresh, maxID := map[int64]bool{}, a.maxID
 	for _, h := range msg.list.Messages {
 		if a.fresh[h.ID] || (a.loaded && h.ID > a.maxID) {
@@ -151,9 +155,9 @@ func (a app) onCounts(msg countsMsg) app {
 		counts[f] = n
 	}
 	a.counts = counts
-	a.conn = ""
+	a.countConn = ""
 	if msg.err != nil {
-		a.conn = connStatus(msg.err)
+		a.countConn = connStatus(msg.err)
 	}
 	return a
 }
@@ -161,7 +165,7 @@ func (a app) onCounts(msg countsMsg) app {
 // onRules learns the folders the rules file into and counts every folder.
 func (a app) onRules(msg rulesMsg) (app, tea.Cmd) {
 	if msg.err != nil {
-		a.conn = connStatus(msg.err)
+		a.countConn = connStatus(msg.err)
 	} else {
 		a.rules = msg.rules
 	}

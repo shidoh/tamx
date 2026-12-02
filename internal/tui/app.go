@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -53,10 +54,11 @@ type app struct {
 	opts   Options
 	me     *api.Me // nil until /me answers
 	status string
-	// conn says why the last poll failed; empty once a load succeeds.
-	conn          string
-	width, height int
-	focus         focus
+	// listConn says why the last load of the list failed and countConn why the last count or
+	// rules load did; each is empty once its own request succeeds.
+	listConn, countConn string
+	width, height       int
+	focus               focus
 
 	rules  api.RuleList
 	seen   []api.Header // one header per folder met in letters
@@ -223,11 +225,12 @@ func (a app) panes(w, h int) string {
 		paneStyle.Render(strings.Join(a.listPane(rows, listWidth), "\n")))
 }
 
-// statusLine joins what went wrong: the account's /me, then the last poll.
+// statusLine joins what went wrong: the account's /me, then the last list load, then the
+// last count, the same failure shown once.
 func (a app) statusLine() string {
 	var parts []string
-	for _, s := range []string{a.status, a.conn} {
-		if s != "" {
+	for _, s := range []string{a.status, a.listConn, a.countConn} {
+		if s != "" && !slices.Contains(parts, s) {
 			parts = append(parts, s)
 		}
 	}
