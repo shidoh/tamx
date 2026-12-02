@@ -53,6 +53,9 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 - A newer client talking to an older server says so: `delete` on a server older than 0.2.0 names
   the server's version and the version it needs instead of a bare `http_405`, and letter ranges
   (`4-8`, `corp#4-8`) are refused before sending instead of being silently ignored by such a server.
+- The inbox summary line (`Inbox: 12 letters, 3 unread`) can no longer disagree with the letters
+  listed below it when a letter arrives or is read at that moment: the server takes both from one
+  read of the database.
 
 ### Changed
 

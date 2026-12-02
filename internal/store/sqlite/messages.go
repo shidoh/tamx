@@ -301,29 +301,57 @@ func listFilterSQL(userID int64, q store.ListQuery) (string, []any, string) {
 
 // CountMessages counts the letters a listing with q would show without paging, and the unread among them.
 func (d *DB) CountMessages(ctx context.Context, userID int64, q store.ListQuery) (total, unread int, err error) {
+	return countMessages(ctx, d.sql, userID, q)
+}
+
+func countMessages(ctx context.Context, db queryer, userID int64, q store.ListQuery) (total, unread int, err error) {
 	base, args, _ := listFilterSQL(userID, q)
-	err = d.sql.QueryRowContext(ctx,
+	err = db.QueryRowContext(ctx,
 		`SELECT COUNT(*), COALESCE(SUM(is_read=0), 0) FROM (`+base+`)`, args...).Scan(&total, &unread)
 	return total, unread, err
 }
 
 // ListMessages lists headers newest first.
 func (d *DB) ListMessages(ctx context.Context, userID int64, q store.ListQuery) ([]store.Header, error) {
+	return listMessages(ctx, d.sql, userID, q)
+}
+
+// ListMessagesCounted lists as ListMessages and counts as CountMessages do, in one transaction:
+// the counts describe the same state of the mailbox as the letters listed.
+func (d *DB) ListMessagesCounted(ctx context.Context, userID int64, q store.ListQuery) (hs []store.Header, total, unread int, err error) {
+	err = d.inTx(ctx, func(tx *sql.Tx) error {
+		var err error
+		if hs, err = listMessages(ctx, tx, userID, q); err != nil {
+			return err
+		}
+		if d.beforeCount != nil {
+			d.beforeCount()
+		}
+		total, unread, err = countMessages(ctx, tx, userID, q)
+		return err
+	})
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	return hs, total, unread, nil
+}
+
+func listMessages(ctx context.Context, db queryer, userID int64, q store.ListQuery) ([]store.Header, error) {
 	if q.From != "" {
 		var known bool
-		if err := d.sql.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE name=?)`, q.From).Scan(&known); err != nil {
+		if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE name=?)`, q.From).Scan(&known); err != nil {
 			return nil, err
 		}
 		if !known {
 			return nil, store.NewUnknownRecipientsError([]string{q.From})
 		}
 	}
-	groups, err := groupNames(ctx, d.sql)
+	groups, err := groupNames(ctx, db)
 	if err != nil {
 		return nil, err
 	}
 	query, args := listSQL(userID, q)
-	rows, err := d.sql.QueryContext(ctx, query, args...)
+	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

@@ -138,6 +138,9 @@ func (d *DB) inTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
 type DB struct {
 	sql  *sql.DB
 	team string // names letters in the audit log as "<team>#<id>"; empty: bare ids
+	// beforeCount, when set (tests only), runs between the listing and the counts of
+	// ListMessagesCounted.
+	beforeCount func()
 }
 
 // Option configures a DB at Open.

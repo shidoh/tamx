@@ -235,7 +235,7 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request, u store.User
 		s.fail(w, err)
 		return
 	}
-	hs, err := s.st.ListMessages(r.Context(), u.ID, q)
+	hs, total, unread, err := s.st.ListMessagesCounted(r.Context(), u.ID, q)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -247,11 +247,6 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request, u store.User
 			Read: h.Read, Folder: h.Folder, AttachmentCount: h.AttachmentCount, CreatedAt: h.CreatedAt,
 			Groups: h.Groups,
 		})
-	}
-	total, unread, err := s.st.CountMessages(r.Context(), u.ID, q)
-	if err != nil {
-		s.fail(w, err)
-		return
 	}
 	writeJSON(w, http.StatusOK, api.MessageList{Messages: out, Total: total, Unread: unread})
 }

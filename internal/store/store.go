@@ -60,8 +60,9 @@ type Store interface {
 	Directory(ctx context.Context) (users []string, groups []Group, err error)
 	CreateMessage(ctx context.Context, m NewMessage, route Router) (model.Message, error)
 	ListMessages(ctx context.Context, userID int64, q ListQuery) ([]Header, error)
-	// CountMessages counts what ListMessages(q) would list without Limit and BeforeID, and the unread among it.
-	CountMessages(ctx context.Context, userID int64, q ListQuery) (total, unread int, err error)
+	// ListMessagesCounted lists as ListMessages does and counts what it would list without Limit
+	// and BeforeID, and the unread among it, from one read of the store: they cannot disagree.
+	ListMessagesCounted(ctx context.Context, userID int64, q ListQuery) (hs []Header, total, unread int, err error)
 	GetMessage(ctx context.Context, userID, id int64) (model.Message, error)
 	MarkRead(ctx context.Context, userID, id int64) error
 	// Move files the user's copies of the selected letters into folder and returns their
