@@ -2,23 +2,31 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/shidoh/tamx/internal/api"
 )
 
-// Folders every account has, in the order the pane shows them; feedFolder is the TUI's own
-// view of every folder and the sent letters and goes last.
+// Folders every account has, in the order the pane shows them.
 const (
 	inboxFolder   = "Inbox"
 	archiveFolder = "Archive"
 	mutedFolder   = "Muted"
 	sentFolder    = "Sent"
-	feedFolder    = "Feed"
+)
+
+// feedView keys the TUI's own view of every folder and the sent letters, shown as feedLabel
+// and listed last. No real folder has this name ('*' is not allowed in folder names), so a
+// folder called "Feed" stays a folder of its own.
+const (
+	feedView  = "*feed"
+	feedLabel = "Feed"
 )
 
 const (
@@ -33,10 +41,10 @@ const (
 var currentFolderStyle = lipgloss.NewStyle().Reverse(true)
 
 // folderNames lists Inbox, Archive, Muted and Sent, then the other folders rules file into
-// or letters were seen in, sorted, each once, and Feed last.
+// or letters were seen in, sorted, each once, and feedView last.
 func folderNames(rules api.RuleList, seen []api.Header) []string {
 	fixed := []string{inboxFolder, archiveFolder, mutedFolder, sentFolder}
-	known := map[string]bool{feedFolder: true}
+	known := map[string]bool{}
 	for _, f := range fixed {
 		known[f] = true
 	}
@@ -54,14 +62,14 @@ func folderNames(rules api.RuleList, seen []api.Header) []string {
 		add(h.Folder)
 	}
 	sort.Strings(extra)
-	return append(append(fixed, extra...), feedFolder)
+	return append(append(fixed, extra...), feedView)
 }
 
-// countedFolders are the folders with an unread counter: all but Sent and Feed.
+// countedFolders are the folders with an unread counter: all but Sent and feedView.
 func countedFolders(folders []string) []string {
 	var out []string
 	for _, f := range folders {
-		if f != sentFolder && f != feedFolder {
+		if f != sentFolder && f != feedView {
 			out = append(out, f)
 		}
 	}
@@ -87,11 +95,26 @@ func withSeenFolders(seen, letters []api.Header) []api.Header {
 // folders lists the folders the pane shows.
 func (a app) folders() []string { return folderNames(a.rules, a.seen) }
 
+// folderLabel is how the pane names folder f.
+func folderLabel(f string) string {
+	if f == feedView {
+		return feedLabel
+	}
+	return safeLine(f)
+}
+
+// folderCursor is the index of the folder under the cursor; the cursor keeps to its folder
+// when others sort in before it.
+func (a app) folderCursor(folders []string) int {
+	return max(slices.Index(folders, a.folderAt), 0)
+}
+
 // folderPane renders rows lines of the folder pane: the current folder reversed, the cursor
 // marked while the pane has focus, unread counters on the right.
 func (a app) folderPane(rows int) []string {
 	folders := a.folders()
-	top := scrollTop(a.folderCursor, rows, len(folders))
+	cursor := a.folderCursor(folders)
+	top := scrollTop(cursor, rows, len(folders))
 	var out []string
 	for i := top; i < len(folders) && len(out) < rows; i++ {
 		f := folders[i]
@@ -99,9 +122,9 @@ func (a app) folderPane(rows int) []string {
 		if n := a.counts[f]; n > 0 {
 			count = fmt.Sprint(n)
 		}
-		row := cursorMark(a.focus == focusFolders && i == a.folderCursor) +
-			fit(safeLine(f), folderPaneWidth-len(cursorMark(false))-countWidth-1) +
-			fmt.Sprintf("%*s ", countWidth, count)
+		mark := cursorMark(a.focus == focusFolders && i == cursor)
+		row := mark + fit(folderLabel(f), folderPaneWidth-ansi.StringWidth(mark)-countWidth-1) +
+			fitRight(count, countWidth) + " "
 		if f == a.folder {
 			row = currentFolderStyle.Render(row)
 		}
@@ -118,8 +141,8 @@ func (a app) enterFolder(f string) (app, tea.Cmd) {
 	a.folder = f
 	a.list, a.cursor = api.MessageList{}, 0
 	a.loaded, a.maxID, a.fresh = false, 0, nil
-	a.loading, a.counting = true, true
-	a.countedAt = a.opts.Now()
+	a = a.startLoad()
+	a.counting, a.countedAt = true, a.opts.Now()
 	return a, tea.Batch(a.loadView(), a.countUnread(countedFolders(a.folders())))
 }
 

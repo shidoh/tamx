@@ -58,16 +58,19 @@ type app struct {
 	width, height int
 	focus         focus
 
-	rules        api.RuleList
-	seen         []api.Header // one header per folder met in letters
-	folder       string
-	folderCursor int
-	counts       map[string]int
+	rules  api.RuleList
+	seen   []api.Header // one header per folder met in letters
+	folder string
+	// folderAt is the folder under the folder pane's cursor.
+	folderAt string
+	counts   map[string]int
 	// countedAt is when every folder was last counted.
 	countedAt time.Time
 
 	list   api.MessageList
 	cursor int
+	// loadSeq numbers the loads of the list; only the answer to the latest one is shown.
+	loadSeq int
 	// loaded tells whether the open folder has loaded once; maxID is the highest id it showed.
 	loaded bool
 	maxID  int64
@@ -89,7 +92,7 @@ func New(o Options) tea.Model {
 		o.Context = context.Background()
 	}
 	// Init loads the folder and, after the rules, every counter.
-	return app{opts: o, folder: inboxFolder, loading: true, counting: true}
+	return app{opts: o, folder: inboxFolder, folderAt: inboxFolder, loading: true, counting: true}
 }
 
 // Run shows the TUI until the person quits or ctx is cancelled.
@@ -166,7 +169,7 @@ func (a app) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "enter":
 		if a.focus == focusFolders {
 			folders := a.folders()
-			return a.enterFolder(folders[clamp(a.folderCursor, len(folders))])
+			return a.enterFolder(folders[a.folderCursor(folders)])
 		}
 	}
 	return a, nil
@@ -175,7 +178,8 @@ func (a app) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // moveCursor moves the cursor of the focused pane by d, staying within it.
 func (a app) moveCursor(d int) app {
 	if a.focus == focusFolders {
-		a.folderCursor = clamp(a.folderCursor+d, len(a.folders()))
+		folders := a.folders()
+		a.folderAt = folders[clamp(a.folderCursor(folders)+d, len(folders))]
 	} else {
 		a.cursor = clamp(a.cursor+d, len(a.list.Messages))
 	}

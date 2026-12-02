@@ -41,7 +41,7 @@ func (a app) listPane(rows, w int) []string {
 	for i := top; i < len(letters) && len(out) < rows; i++ {
 		h := letters[i]
 		mark := cursorMark(a.focus == focusList && i == a.cursor)
-		row := fit(mark+letterRow(h, now, w-len(mark)), w)
+		row := fit(mark+letterRow(h, now, w-ansi.StringWidth(mark)), w)
 		if a.fresh[h.ID] {
 			row = newLetterStyle.Render(row)
 		}
@@ -90,6 +90,15 @@ func fit(s string, w int) string {
 	}
 	s = ansi.Truncate(s, w, "…")
 	return s + strings.Repeat(" ", max(w-ansi.StringWidth(s), 0))
+}
+
+// fitRight cuts s to w cells and pads it on the left to w, for a number in a column.
+func fitRight(s string, w int) string {
+	if w <= 0 {
+		return ""
+	}
+	s = ansi.Truncate(s, w, "…")
+	return strings.Repeat(" ", max(w-ansi.StringWidth(s), 0)) + s
 }
 
 // cursorMark starts a row; it points at the row under the cursor.

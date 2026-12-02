@@ -79,3 +79,15 @@ func TestRowTimeTodayAndEarlier(t *testing.T) {
 	require.Equal(t, "Dec 01", rowTime(time.Date(2026, time.December, 1, 23, 59, 0, 0, time.Local), now))
 	require.Equal(t, "Dec 02", rowTime(time.Date(2025, time.December, 2, 14, 2, 0, 0, time.Local), now))
 }
+
+func TestCursorRowAlignsWithOtherRows(t *testing.T) {
+	mail := &fakeMailbox{lists: inboxOf(
+		api.Header{ID: 4, From: "alex", To: []string{"sam"}, Subject: "first"},
+		api.Header{ID: 3, From: "jack", To: []string{"sam"}, Subject: "second"},
+	)}
+	m, _ := send(t, start(t, New(samOptions(mail))), tea.WindowSizeMsg{Width: 40, Height: 12})
+
+	content := m.View().Content
+	arrowAt := func(line string) int { return ansi.StringWidth(line[:strings.Index(line, "→")]) }
+	require.Equal(t, arrowAt(lineWith(t, content, "second")), arrowAt(lineWith(t, content, "first")))
+}

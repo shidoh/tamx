@@ -12,15 +12,17 @@ import (
 
 // fakeMailbox answers Me with me (or meErr); with hang, Me waits for its context to end.
 // List records its options and answers from lists (by folder), unread counts from unread
-// (by folder), or listErr; Rules answers rules. Every other call returns zero values.
+// (by folder), or listErr; countErr fails the count of one folder. Rules answers rules.
+// Every other call returns zero values.
 type fakeMailbox struct {
-	me      api.Me
-	meErr   error
-	hang    bool
-	rules   api.RuleList
-	lists   map[string]api.MessageList
-	unread  map[string]int
-	listErr error
+	me       api.Me
+	meErr    error
+	hang     bool
+	rules    api.RuleList
+	lists    map[string]api.MessageList
+	unread   map[string]int
+	listErr  error
+	countErr map[string]error
 
 	mu    sync.Mutex
 	calls []client.ListOptions
@@ -42,6 +44,9 @@ func (f *fakeMailbox) List(_ context.Context, o client.ListOptions) (api.Message
 		return api.MessageList{}, f.listErr
 	}
 	if o.Unread {
+		if err := f.countErr[o.Folder]; err != nil {
+			return api.MessageList{}, err
+		}
 		return api.MessageList{Unread: f.unread[o.Folder]}, nil
 	}
 	return f.lists[o.Folder], nil

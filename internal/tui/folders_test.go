@@ -1,10 +1,12 @@
 package tui
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/require"
 
 	"github.com/shidoh/tamx/internal/api"
@@ -19,7 +21,70 @@ func TestFolderNamesFromRulesAndLetters(t *testing.T) {
 	}}
 	seen := []api.Header{{Folder: "deploy/prod"}, {Folder: "ci"}, {Folder: "Inbox"}, {Folder: ""}}
 
-	require.Equal(t, []string{"Inbox", "Archive", "Muted", "Sent", "ci", "deploy/prod", "Feed"}, folderNames(rules, seen))
+	require.Equal(t, []string{"Inbox", "Archive", "Muted", "Sent", "ci", "deploy/prod", feedView}, folderNames(rules, seen))
+}
+
+func TestRealFolderNamedFeedIsNotHiddenByTheFeed(t *testing.T) {
+	rules := api.RuleList{Rules: []api.Rule{{From: "jack", Folder: "Feed"}}}
+	require.Equal(t, []string{"Inbox", "Archive", "Muted", "Sent", "Feed", feedView}, folderNames(rules, nil))
+	require.Contains(t, countedFolders(folderNames(rules, nil)), "Feed", "a real Feed folder has a counter")
+
+	mail := &fakeMailbox{rules: rules, unread: map[string]int{"Feed": 2}}
+	content := start(t, New(samOptions(mail))).View().Content
+	require.Regexp(t, `Feed +2 `, content)
+	require.Equal(t, 2, strings.Count(content, "Feed"), "the real folder and the virtual Feed")
+}
+
+func TestFolderCursorStaysOnItsFolderWhenFoldersChange(t *testing.T) {
+	mail := &fakeMailbox{rules: api.RuleList{Rules: []api.Rule{{From: "jack", Folder: "zeta"}}}}
+	m := start(t, New(samOptions(mail)))
+	m, _ = send(t, m, tea.KeyPressMsg{Code: tea.KeyTab})
+	for range 4 {
+		m, _ = send(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
+	} // Inbox Archive Muted Sent [zeta] Feed
+
+	mail.set(func(f *fakeMailbox) { f.lists = inboxOf(api.Header{ID: 9, Folder: "alpha", Subject: "filed"}) })
+	m, _ = send(t, m, tickMsg{}) // alpha now sorts in before zeta
+	mail.listCalls()
+	_, _ = send(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+
+	require.Contains(t, mail.listCalls(), client.ListOptions{Folder: "zeta", Limit: listLimit})
+}
+
+func TestHugeCounterKeepsTheFolderPaneWidth(t *testing.T) {
+	mail := &fakeMailbox{unread: map[string]int{"Inbox": 123456}}
+	m, _ := send(t, start(t, New(samOptions(mail))), tea.WindowSizeMsg{Width: 100, Height: 12})
+
+	lines := strings.Split(m.View().Content, "\n")
+	for _, l := range lines[1 : len(lines)-2] { // the panes, without header, status and hints
+		cells := []rune(ansi.Strip(l))
+		require.Contains(t, "│┐┘", string(cells[folderPaneWidth+1]), "folder pane border in %q", l)
+	}
+}
+
+func TestCountsGoOnPastAFailingFolder(t *testing.T) {
+	mail := &fakeMailbox{
+		rules:    api.RuleList{Rules: []api.Rule{{From: "jack", Folder: "ci"}}},
+		unread:   map[string]int{"Muted": 4, "ci": 5},
+		countErr: map[string]error{"Archive": &client.APIError{Status: 503, Code: "unavailable", Message: "busy"}},
+	}
+	m := start(t, New(samOptions(mail)))
+
+	content := m.View().Content
+	require.Regexp(t, `Muted +4 `, content)
+	require.Regexp(t, `ci +5 `, content)
+	require.Contains(t, content, "unavailable: busy")
+}
+
+func TestSuccessfulCountsClearTheStatus(t *testing.T) {
+	mail := &fakeMailbox{countErr: map[string]error{"Inbox": errors.New("connection refused")}}
+	m := start(t, New(samOptions(mail)))
+	require.Contains(t, m.View().Content, "offline, retrying")
+
+	m, _ = send(t, m, countsMsg{counts: map[string]int{"Inbox": 2}})
+	content := m.View().Content
+	require.NotContains(t, content, "offline, retrying")
+	require.Regexp(t, `Inbox +2 `, content)
 }
 
 func TestFolderPaneShowsUnreadCounts(t *testing.T) {

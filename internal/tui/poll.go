@@ -18,14 +18,16 @@ const otherCountsEvery = time.Minute
 // tickMsg asks for the next poll.
 type tickMsg struct{}
 
-// listLoadedMsg carries a load of the letters of folder.
+// listLoadedMsg carries load number seq, of the letters of folder.
 type listLoadedMsg struct {
+	seq    int
 	folder string
 	list   api.MessageList
 	err    error
 }
 
-// countsMsg carries unread counters by folder; with err, the ones counted before it.
+// countsMsg carries unread counters by folder; err is the first failed count, if any, and
+// the folders that failed are left out of counts.
 type countsMsg struct {
 	counts map[string]int
 	err    error
@@ -47,7 +49,7 @@ func (a app) nextTick() tea.Cmd {
 func (a app) onTick() (app, tea.Cmd) {
 	cmds := []tea.Cmd{a.nextTick()}
 	if !a.loading {
-		a.loading = true
+		a = a.startLoad()
 		cmds = append(cmds, a.loadView())
 	}
 	if !a.counting {
@@ -61,14 +63,21 @@ func (a app) onTick() (app, tea.Cmd) {
 	return a, tea.Batch(cmds...)
 }
 
-// loadView loads the letters of the open folder.
+// startLoad numbers a new load of the list; an answer to an earlier one is dropped.
+func (a app) startLoad() app {
+	a.loading = true
+	a.loadSeq++
+	return a
+}
+
+// loadView loads the letters of the open folder as load number a.loadSeq.
 func (a app) loadView() tea.Cmd {
-	mail, folder := a.mail(), a.folder
+	mail, folder, seq := a.mail(), a.folder, a.loadSeq
 	return func() tea.Msg {
 		ctx, cancel := a.call()
 		defer cancel()
 		list, err := mail.List(ctx, client.ListOptions{Folder: folder, Limit: listLimit})
-		return listLoadedMsg{folder: folder, list: list, err: err}
+		return listLoadedMsg{seq: seq, folder: folder, list: list, err: err}
 	}
 }
 
@@ -76,17 +85,20 @@ func (a app) loadView() tea.Cmd {
 func (a app) countUnread(folders []string) tea.Cmd {
 	mail := a.mail()
 	return func() tea.Msg {
-		counts := map[string]int{}
+		msg := countsMsg{counts: map[string]int{}}
 		for _, f := range folders {
 			ctx, cancel := a.call()
 			list, err := mail.List(ctx, client.ListOptions{Folder: f, Unread: true, Limit: 1})
 			cancel()
 			if err != nil {
-				return countsMsg{counts: counts, err: err}
+				if msg.err == nil {
+					msg.err = err
+				}
+				continue
 			}
-			counts[f] = list.Unread
+			msg.counts[f] = list.Unread
 		}
-		return countsMsg{counts: counts}
+		return msg
 	}
 }
 
@@ -101,13 +113,14 @@ func (a app) loadRules() tea.Cmd {
 	}
 }
 
-// onListLoaded shows a load of the open folder; letters above the highest id seen before it
-// are new. A failed load keeps the letters on screen and says why in the status line.
+// onListLoaded shows the latest load of the open folder; letters above the highest id seen
+// before it are new. A failed load keeps the letters on screen and says why in the status
+// line. The answer to an earlier load is dropped and the latest one is still awaited.
 func (a app) onListLoaded(msg listLoadedMsg) app {
-	a.loading = false
-	if msg.folder != a.folder {
+	if msg.seq != a.loadSeq {
 		return a
 	}
+	a.loading = false
 	if msg.err != nil {
 		a.conn = connStatus(msg.err)
 		return a
@@ -127,7 +140,7 @@ func (a app) onListLoaded(msg listLoadedMsg) app {
 	return a
 }
 
-// onCounts merges fresh counters into the ones shown.
+// onCounts merges fresh counters into the ones shown; the status says whether a count failed.
 func (a app) onCounts(msg countsMsg) app {
 	a.counting = false
 	counts := make(map[string]int, len(a.counts)+len(msg.counts))
@@ -138,6 +151,7 @@ func (a app) onCounts(msg countsMsg) app {
 		counts[f] = n
 	}
 	a.counts = counts
+	a.conn = ""
 	if msg.err != nil {
 		a.conn = connStatus(msg.err)
 	}

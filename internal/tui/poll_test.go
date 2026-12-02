@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/require"
 
 	"github.com/shidoh/tamx/internal/api"
@@ -117,4 +118,55 @@ func TestServerRefusalShowsItsText(t *testing.T) {
 	content := m.View().Content
 	require.Contains(t, content, "bad_request: bad folder")
 	require.NotContains(t, content, "\x1b[2J")
+}
+
+func TestStaleLoadIsDropped(t *testing.T) {
+	mail := &fakeMailbox{
+		lists: map[string]api.MessageList{
+			"Inbox":   {Messages: []api.Header{{ID: 5, Subject: "inbox letter"}}},
+			"Archive": {Messages: []api.Header{{ID: 4, Subject: "archive letter"}}},
+		},
+	}
+	m := start(t, New(samOptions(mail)))
+	m, inboxLoad := m.Update(tickMsg{}) // an Inbox load goes out and has not answered yet
+	m, _ = send(t, m, tea.KeyPressMsg{Code: tea.KeyTab})
+	m, _ = send(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
+	m, archiveLoad := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+
+	for _, msg := range messagesOf(inboxLoad) {
+		if _, ok := msg.(listLoadedMsg); ok {
+			m, _ = m.Update(msg) // the Inbox answer comes after Archive was entered
+		}
+	}
+	require.NotContains(t, m.View().Content, "inbox letter")
+	mail.listCalls()
+
+	m, _ = send(t, m, tickMsg{})
+	for _, c := range mail.listCalls() {
+		require.True(t, c.Unread, "no second load while the Archive load is under way: %+v", c)
+	}
+
+	m, _ = drive(t, m, archiveLoad)
+	require.Contains(t, m.View().Content, "archive letter")
+	_, _ = send(t, m, tickMsg{})
+	require.Contains(t, mail.listCalls(), client.ListOptions{Folder: "Archive", Limit: listLimit})
+}
+
+// messagesOf runs cmd and the batches in it once and returns their messages but ticks.
+func messagesOf(cmd tea.Cmd) []tea.Msg {
+	if cmd == nil {
+		return nil
+	}
+	switch msg := cmd().(type) {
+	case tea.BatchMsg:
+		var out []tea.Msg
+		for _, c := range msg {
+			out = append(out, messagesOf(c)...)
+		}
+		return out
+	case tickMsg, nil:
+		return nil
+	default:
+		return []tea.Msg{msg}
+	}
 }
