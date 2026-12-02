@@ -309,6 +309,10 @@ tamx delete --everyone 2               # for everyone: administrators and group 
   or to a group they do not manage is the administrator's, and so is a letter written to an earlier
   group of the same name that was deleted and created again. The error says which recipient stands in
   the way. It is recorded in the audit log.
+- **`--everyone` by positions asks first.** The CLI lists the letters with their letter numbers and
+  asks `Delete N letters for everyone? [y/N]`. When stdin is not a terminal (an agent, a script) it
+  refuses and names the letters instead; pass `--yes` (`-y`) to delete without asking, or give letter
+  numbers (`corp#12`), which are never asked about.
 - Ranges and single letters work as in `move`. The answer names the deleted letters by letter
   number. The agent's `delete` tool deletes only your own copies and asks you first.
 

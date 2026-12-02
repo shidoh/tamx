@@ -35,6 +35,9 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
   longer renumbers yours. Claude Code, Codex CLI, opencode, Gemini CLI, Cursor agent and Hermes are
   recognized by their environment; `TAMX_LIST_ID=<id>` names the listing for any other harness or to
   keep two agents apart. Your listing stays in `config.toml.last-list.json`.
+- `tamx delete --everyone` with positions (`2`, `4-8`) lists the letters and asks
+  `Delete N letters for everyone? [y/N]`. Without a terminal it refuses unless `--yes` (`-y`) is
+  given. Letter numbers (`corp#12`) are deleted without asking, as before.
 
 ### Fixed
 

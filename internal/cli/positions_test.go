@@ -148,7 +148,7 @@ func TestSentPositionsExplainWhyTheyCannotBeMoved(t *testing.T) {
 		require.Error(t, err, args)
 		require.Contains(t, err.Error(), "the last list is your Sent folder", args)
 	}
-	require.Equal(t, "Deleted 1 letter(s): acme#1.\n", mustRun(t, meCfg, "delete", "--everyone", "1"),
+	require.Equal(t, "Deleted 1 letter(s): acme#1.\n", mustRun(t, meCfg, "delete", "--everyone", "--yes", "1"),
 		"an administrator still deletes a sent letter for everyone")
 }
 

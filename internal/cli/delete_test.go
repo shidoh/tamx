@@ -36,7 +36,7 @@ func TestDeleteCommandOutput(t *testing.T) {
 	require.ErrorContains(t, err, "group_letter")
 	require.ErrorContains(t, err, "tamx move --to-folder Archive")
 
-	_, err = run(t, ivanCfg, "delete", "--everyone", "1")
+	_, err = run(t, ivanCfg, "delete", "--everyone", "--yes", "1")
 	require.ErrorContains(t, err, "forbidden")
 
 	out, err = run(t, ivanCfg, "move", "--to-folder", "Archive", "1-2")

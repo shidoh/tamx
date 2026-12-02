@@ -15,14 +15,16 @@ import (
 const archiveCmd = "tamx move --to-folder Archive "
 
 func newDeleteCmd(deps Deps) *cobra.Command {
-	var everyone bool
+	var everyone, yes bool
 	cmd := &cobra.Command{
-		Use:   "delete [--everyone] POSITION|FROM-TO|TEAM#ID|TEAM#FROM-TO...",
+		Use:   "delete [--everyone [--yes]] POSITION|FROM-TO|TEAM#ID|TEAM#FROM-TO...",
 		Short: "Delete letters",
 		Long: "Delete your copies of letters addressed to you personally; group letters are archived instead " +
 			"(tamx move --to-folder Archive). With --everyone an administrator deletes any letter for everyone; a group " +
 			"manager only a letter they have that was written just to groups they manage (and to themselves). A range covers the letters in it you may delete and " +
-			"skips the rest; single letters must all be deletable or nothing is deleted; " + refHelp + ".",
+			"skips the rest; single letters must all be deletable or nothing is deleted; " + refHelp + ". " +
+			"Deleting for everyone by positions lists the letters and asks first; without a terminal it needs --yes " +
+			"(letter numbers are not asked about).",
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := deps.open(clientTag)
@@ -38,6 +40,15 @@ func newDeleteCmd(deps Deps) *cobra.Command {
 			sels, err := s.selections(args, account(cmd))
 			if err != nil {
 				return err
+			}
+			if everyone && !yes && hasPositions(args) {
+				ok, err := deps.confirmEveryone(cmd, s, args)
+				if err != nil {
+					return err
+				}
+				if !ok {
+					return line(cmd, "Nothing deleted.")
+				}
 			}
 			ctx, cancel := call(cmd)
 			defer cancel()
@@ -60,6 +71,7 @@ func newDeleteCmd(deps Deps) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&everyone, "everyone", false, "delete for everyone (administrators and group managers)")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "with --everyone, do not ask before deleting letters given by positions")
 	return cmd
 }
 
