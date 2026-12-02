@@ -115,8 +115,12 @@ is `statefulset/tamx`. `helm status <release>` (NOTES) prints the exact names.
 
 Where to run it:
 
-- **systemd (host install):** crontab of user `tamx` (`sudo crontab -u tamx -e`), backup and
-  attachment cleanup:
+- **systemd (host install):** `/var/backups` belongs to root, so create the backup directory for
+  user `tamx` once:
+  ```bash
+  sudo install -d -o tamx -g tamx -m 0700 /var/backups/tamx
+  ```
+  Then add backup and attachment cleanup to the crontab of user `tamx` (`sudo crontab -u tamx -e`):
   ```
   15 3 * * * tamx backup --config /etc/tamx/server.toml --out /var/backups/tamx
   30 3 * * * tamx admin blobs gc --config /etc/tamx/server.toml
