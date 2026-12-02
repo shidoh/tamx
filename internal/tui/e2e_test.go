@@ -23,7 +23,9 @@ import (
 // for each, speaking as endpoint cli.test.
 func realServer(t *testing.T) (sam, jack *client.Client) {
 	t.Helper()
+	prev := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
 	dir := t.TempDir()
 	db, err := sqlite.Open(filepath.Join(dir, "tamx.db"))
 	require.NoError(t, err)
