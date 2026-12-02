@@ -26,6 +26,7 @@ config:
   maxPendingUploads: 20     # uploads per user not yet sent in a letter
   maxUserStorage: 1073741824  # bytes per user: attachments of his letters plus unsent uploads; -1 = no limit
   clientsDir: /clients      # binaries for `tamx self-update` shipped in the image; "" hands out none
+  adminUI: false            # serve the admin web UI at /admin/
 
 persistence:
   size: 5Gi

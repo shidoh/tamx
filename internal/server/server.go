@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html/template"
 	"log/slog"
 	"net"
 	"net/http"
@@ -74,6 +75,8 @@ type Config struct {
 	// ClientsDir holds tamx binaries handed out for `tamx self-update` (VERSION and
 	// tamx_<os>_<arch>.gz); empty means the server hands out none.
 	ClientsDir string `toml:"clients_dir"`
+	// AdminUI serves the admin web UI under /admin/; off by default.
+	AdminUI bool `toml:"admin_ui"`
 }
 
 // TLSEnabled reports whether both TLS files are configured.
@@ -154,6 +157,8 @@ type server struct {
 	log   *slog.Logger
 	// clients is nil when the server hands out no tamx binaries.
 	clients *clientSet
+	// pages holds the parsed admin web templates by name; nil when admin_ui is off.
+	pages map[string]*template.Template
 }
 
 // New builds the HTTP handler of the API that logs through slog.Default(). A clients_dir
@@ -173,6 +178,10 @@ func newHandler(cfg Config, st store.Store, blobs *blob.Store, log *slog.Logger,
 	s := &server{cfg: cfg.withDefaults(), st: st, blobs: blobs, log: log, clients: clients}
 	mux := http.NewServeMux()
 	s.routes(mux)
+	if s.cfg.AdminUI {
+		s.pages = mustParsePages()
+		mux.Handle(adminPrefix, webHeaders(s.webMux()))
+	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, api.CodeNotFound, "no such endpoint")
 	})
