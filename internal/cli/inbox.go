@@ -36,11 +36,12 @@ func newInboxCmd(deps Deps) *cobra.Command {
 			defer cancel()
 			opts := client.ListOptions{Folder: folder, Unread: unread, Awaiting: awaiting, From: from, Limit: limit, All: all}
 			if account(cmd) == "" && !s.set.Single() {
-				hs, failed, err := s.set.List(ctx, opts)
+				hs, totals, failed, err := s.set.List(ctx, opts)
 				if err != nil {
 					return err
 				}
-				return line(cmd, mcpserver.FormatInbox(hs, failed))
+				sum := mcpserver.Summary{Folder: mcpserver.ListLabel(folder, awaiting), Total: totals.Total, Unread: totals.Unread}
+				return line(cmd, mcpserver.FormatInbox(hs, sum, failed))
 			}
 			c, acc, err := s.set.ForName(account(cmd))
 			if err != nil {
@@ -50,7 +51,8 @@ func newInboxCmd(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return line(cmd, mcpserver.FormatHeaders(accounts.Tag(acc.Team, list.Messages)))
+			sum := mcpserver.Summary{Folder: mcpserver.ListLabel(folder, awaiting), Total: list.Total, Unread: list.Unread}
+			return line(cmd, mcpserver.FormatHeaders(accounts.Tag(acc.Team, list.Messages), sum))
 		},
 	}
 	cmd.Flags().StringVar(&folder, "folder", "Inbox", "folder to list (Sent shows letters you sent)")

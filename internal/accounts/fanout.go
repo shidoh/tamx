@@ -26,9 +26,13 @@ type Failure struct {
 // (if positive). Accounts that fail are returned as failures, in config order; the rest still count.
 // With opts.From, an account that does not know the sender just has no letters from him; only a
 // sender unknown to every account is an error (that of the first account).
-func (s *Set) List(ctx context.Context, opts client.ListOptions) ([]Header, []Failure, error) {
+// Totals adds up the letter counts the answering accounts reported for a listing.
+type Totals struct{ Total, Unread int }
+
+func (s *Set) List(ctx context.Context, opts client.ListOptions) ([]Header, Totals, []Failure, error) {
 	entries := s.All()
 	lists := make([][]Header, len(entries))
+	totals := make([]Totals, len(entries))
 	errs := make([]error, len(entries))
 	var wg sync.WaitGroup
 	for i, e := range entries {
@@ -45,23 +49,29 @@ func (s *Set) List(ctx context.Context, opts client.ListOptions) ([]Header, []Fa
 				return
 			}
 			lists[i] = Tag(e.Account.Team, list.Messages)
+			totals[i] = Totals{Total: list.Total, Unread: list.Unread}
 		}()
 	}
 	wg.Wait()
 	if opts.From != "" {
 		if err := dropUnknownSender(errs); err != nil {
-			return nil, nil, err
+			return nil, Totals{}, nil, err
 		}
 	}
-	var merged []Header
-	for _, l := range lists {
+	var (
+		merged []Header
+		sum    Totals
+	)
+	for i, l := range lists {
 		merged = append(merged, l...)
+		sum.Total += totals[i].Total
+		sum.Unread += totals[i].Unread
 	}
 	sort.SliceStable(merged, func(a, b int) bool { return merged[a].CreatedAt.After(merged[b].CreatedAt) })
 	if opts.Limit > 0 && len(merged) > opts.Limit {
 		merged = merged[:opts.Limit]
 	}
-	return merged, failures(entries, errs), nil
+	return merged, sum, failures(entries, errs), nil
 }
 
 // dropUnknownSender clears the unknown_recipients errors of a --from listing, unless every

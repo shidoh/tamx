@@ -257,11 +257,11 @@ func (t *tools) inbox(ctx context.Context, _ *mcp.CallToolRequest, in inboxIn) (
 	}
 	opts := client.ListOptions{Folder: folder, Unread: in.Unread, Awaiting: in.Awaiting, From: in.From, Limit: limit, All: in.All}
 	if in.Account == "" && !t.set.Single() {
-		hs, failed, err := t.set.List(ctx, opts)
+		hs, totals, failed, err := t.set.List(ctx, opts)
 		if err != nil {
 			return fail("%v", err), nil, nil
 		}
-		return text(FormatInbox(hs, failed)), nil, nil
+		return text(FormatInbox(hs, Summary{Folder: ListLabel(folder, in.Awaiting), Total: totals.Total, Unread: totals.Unread}, failed)), nil, nil
 	}
 	c, acc, err := t.set.ForName(in.Account)
 	if err != nil {
@@ -271,7 +271,8 @@ func (t *tools) inbox(ctx context.Context, _ *mcp.CallToolRequest, in inboxIn) (
 	if err != nil {
 		return t.apiFail(acc.Name, err), nil, nil
 	}
-	return text(FormatHeaders(accounts.Tag(acc.Team, list.Messages))), nil, nil
+	return text(FormatHeaders(accounts.Tag(acc.Team, list.Messages),
+		Summary{Folder: ListLabel(folder, in.Awaiting), Total: list.Total, Unread: list.Unread})), nil, nil
 }
 
 type readIn struct {

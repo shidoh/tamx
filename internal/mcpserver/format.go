@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -50,12 +51,13 @@ func Ref(team string, id int64) string {
 }
 
 // FormatHeaders renders an inbox listing; other people's fields are sanitized.
-func FormatHeaders(hs []accounts.Header) string {
+func FormatHeaders(hs []accounts.Header, sum Summary) string {
 	if len(hs) == 0 {
 		return "No messages."
 	}
-	lines := make([]string, len(hs)+1)
-	lines[0] = inboxWarning
+	lines := make([]string, 0, len(hs)+2)
+	lines = append(lines, inboxWarning, sum.line(hs))
+	width := len(strconv.Itoa(len(hs)))
 	for i, h := range hs {
 		mark := ""
 		if !h.Read {
@@ -65,9 +67,52 @@ func FormatHeaders(hs []accounts.Header) string {
 		if len(h.Groups) > 0 {
 			from += " to " + clean(strings.Join(h.Groups, ", "))
 		}
-		lines[i+1] = fmt.Sprintf("%s [%s] %s: %s (%d files)%s", Ref(h.Team, h.ID), clean(h.Kind), from, clean(h.Subject), h.AttachmentCount, mark)
+		lines = append(lines, fmt.Sprintf("%*d. %s %s [%s] %s: %s (%d files)%s", width, i+1, Ref(h.Team, h.ID),
+			h.CreatedAt.Local().Format(listTimeLayout), clean(h.Kind), from, clean(h.Subject), h.AttachmentCount, mark))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// listTimeLayout and letterTimeLayout show when a letter arrived, in the reader's time zone.
+const (
+	listTimeLayout   = "2006-01-02 15:04"
+	letterTimeLayout = "2006-01-02 15:04:05 -07:00"
+)
+
+// ListLabel names a listing in its summary line: the folder, or "Awaiting" for awaiting requests.
+func ListLabel(folder string, awaiting bool) string {
+	switch {
+	case awaiting:
+		return "Awaiting"
+	case folder == "":
+		return model.FolderInbox
+	}
+	return folder
+}
+
+// Summary is what the inbox summary line says: the folder (or view) listed, how many letters
+// match it without the limit, and how many of them are unread.
+type Summary struct {
+	Folder        string
+	Total, Unread int
+}
+
+// line renders the summary for the shown headers. A server older than totals sends none:
+// then the shown headers are counted.
+func (s Summary) line(hs []accounts.Header) string {
+	if s.Total < len(hs) {
+		s.Total, s.Unread = len(hs), 0
+		for _, h := range hs {
+			if !h.Read {
+				s.Unread++
+			}
+		}
+	}
+	count := plural(s.Total, "letter")
+	if len(hs) < s.Total {
+		count = fmt.Sprintf("showing %d of %s", len(hs), plural(s.Total, "letter"))
+	}
+	return fmt.Sprintf("%s: %s, %d unread (newest first)", clean(s.Folder), count, s.Unread)
 }
 
 const (
@@ -85,8 +130,8 @@ const (
 func FormatLetter(team string, m api.Message, paths []string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, untrustedWarning+"\n", clean(m.From))
-	fmt.Fprintf(&b, "From: %s\nTo: %s\nSubject: %s\nKind: %s\nRef: %s\n",
-		clean(m.From), cleanAll(m.To), clean(m.Subject), clean(m.Kind), Ref(team, m.ID))
+	fmt.Fprintf(&b, "From: %s\nTo: %s\nDate: %s\nSubject: %s\nKind: %s\nRef: %s\n",
+		clean(m.From), cleanAll(m.To), m.CreatedAt.Local().Format(letterTimeLayout), clean(m.Subject), clean(m.Kind), Ref(team, m.ID))
 	if len(paths) > 0 {
 		b.WriteString("Files:\n")
 		b.WriteString(strings.Join(paths, "\n"))
@@ -231,8 +276,8 @@ func FormatUnavailable(failed []accounts.Failure) string {
 
 // FormatInbox renders letters merged from several accounts, then the accounts that did not answer.
 // Error texts come from other servers too, so with any failure the warning line comes first.
-func FormatInbox(hs []accounts.Header, failed []accounts.Failure) string {
-	out := FormatHeaders(hs)
+func FormatInbox(hs []accounts.Header, sum Summary, failed []accounts.Failure) string {
+	out := FormatHeaders(hs, sum)
 	if len(failed) == 0 {
 		return out
 	}
@@ -256,4 +301,12 @@ func FormatDirectories(dirs []accounts.Directory, failed []accounts.Failure) str
 		sections = append(sections, FormatUnavailable(failed))
 	}
 	return strings.Join(sections, "\n\n")
+}
+
+// plural renders "1 letter" or "N letters".
+func plural(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
 }
