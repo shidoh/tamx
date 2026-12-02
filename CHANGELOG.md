@@ -9,6 +9,11 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ### Added
 
+- Admin web UI at `/admin/`, off by default (`admin_ui = true` in `server.toml`, Helm
+  `config.adminUI=true`). Administrators manage users, groups and read the audit log; group managers
+  change the members of their groups. Sign in with your own token; sessions live in server memory
+  (8 h idle, 24 h at most); destructive actions ask first and a new token is shown once. Use it over
+  HTTPS and forward `Host` and `X-Forwarded-Proto` from a reverse proxy. See `docs/admin.md`.
 - `tamx tui` opens a full-screen terminal UI for people: folders with unread counters, the letter
   list refreshed every `--poll` (default 15s, at least 5s), letters with their thread, saving a letter
   with its attachments, delete, move, mute, compose and reply (`ctrl+e` opens `$EDITOR`), switching

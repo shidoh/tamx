@@ -51,6 +51,8 @@ team     = "corp"             # the part of the address after "@" (required)
 # log_format = "text"          # text | json (JSON lines on stdout)
 
 # clients_dir = "/clients"     # binaries for `tamx self-update`; the image ships them here
+
+# admin_ui = false             # serve the admin web UI at /admin/ (default off; use it over HTTPS)
 ```
 
 An unknown key in the config is a startup error.

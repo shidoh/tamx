@@ -139,6 +139,53 @@ enable, grant or revoke administrator rights, remove an endpoint, delete), group
 newest 100 entries of the audit log. A new token is shown once; copy it before closing the box. Keys
 are in [usage.md](usage.md#admin-tab).
 
+## Web admin
+
+The server can also serve a small admin web UI: users, groups and the audit log in a browser. It is for
+administration only; there is no mail in it (no reading, sending or deleting letters). It needs no
+client install, only a token.
+
+**Enabling.** It is off by default: while `admin_ui` is off, every `/admin/` path answers the server's
+usual JSON 404.
+
+```toml
+admin_ui = true      # in server.toml
+```
+
+With the Helm chart: `--set config.adminUI=true`. Restart the server (the chart restarts the pod on a
+config change), then open `https://<server>/admin/`.
+
+**Who gets in.** Sign in with your own token. Administrators see **users**, **groups** and **audit**.
+Group managers see **groups** only, and on it only their own groups, where they add and remove
+members; opening, closing and deleting groups and appointing managers are for administrators. Anyone
+else is refused at sign-in. Rights are checked on every request, not at sign-in: a user who is
+disabled, demoted or removed from a group loses the access on the next click.
+
+**Sessions.** A session lives in the server's memory, so restarting the server signs everyone out.
+It expires after 8 hours without activity and in any case after 24 hours; **log out** (top right)
+ends it at once. The token itself is never stored in the session, the cookie or the address.
+
+**HTTPS.** Over plain HTTP every page carries a yellow warning bar (`served over http — the token
+travels unencrypted`) and the token you type at sign-in is sent in clear text. Use the web UI over HTTPS
+only ([deploy.md](deploy.md#3-tls)). Behind a reverse proxy, forward `Host` and `X-Forwarded-Proto` as
+the browser sent them: the server compares the `Origin` of every form with the address it believes it
+was reached at, and sign-in answers `403 Forbidden` when they differ. nginx needs
+`proxy_set_header Host $host;` and `proxy_set_header X-Forwarded-Proto $scheme;`.
+
+**What it does.**
+
+- Users (administrators): create a user (the token is shown once), issue a new token, grant or revoke
+  administrator rights, disable or enable, remove an endpoint, delete.
+- Groups: create and delete (administrators), open or close, appoint and remove managers
+  (administrators), add and remove members (administrators and the group's managers).
+- Audit (administrators): the newest 100 entries, newest first, the same log as `tamx admin audit`.
+
+Actions that take something away or change a token or rights (new token, delete user, grant or revoke
+administrator rights, remove an endpoint, delete group) show a confirmation page first. A new token is
+shown once, on a page that is not cached; copy it before leaving, it is not shown again, and the
+previous token stops working. Every change is written to the audit log like the same change made with
+`tamx admin`.
+
 ## Recipes
 
 **Onboard a person**

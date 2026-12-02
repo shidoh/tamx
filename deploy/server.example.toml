@@ -32,3 +32,6 @@ max_pending_uploads = 20     # uploads per user not yet sent in a letter
 # Bytes one user holds: distinct attachments of his letters still on the server plus uploads not
 # sent yet. 1 GiB; -1 means no limit.
 max_user_storage = 1073741824
+
+# Admin web UI at /admin/ (users, groups, audit). Off by default; use it over HTTPS.
+# admin_ui = false

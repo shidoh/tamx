@@ -35,6 +35,10 @@ TLS is terminated at the entry point; inside, the server listens on plain HTTP:
   `ingress.annotations`).
 - **Without a proxy** (systemd): `tls_cert`/`tls_key` in `server.toml`, see setup.md.
 
+The admin web UI (`admin_ui = true`, Helm `config.adminUI=true`, off by default; see
+[admin.md](admin.md#web-admin)) must be reached over HTTPS: sign-in sends the token. The proxy must
+forward `Host` and `X-Forwarded-Proto` unchanged, otherwise sign-in answers 403.
+
 A certificate from a private CA works too: give clients the CA certificate (PEM) and have them log in
 with `tamx login … --ca-file ca.pem` (or set `ca_file` for the account in the client config, see
 [setup.md](setup.md#2-client)). No insecure flags are needed; `tamx self-update` checks the server the
@@ -84,6 +88,8 @@ The chart's object names are `<fullname>`: the release name if it already contai
 is `statefulset/tamx`. `helm status <release>` (NOTES) prints the exact names.
 
 - `server.toml` is rendered from `values.config` into a ConfigMap; changing the config restarts the pod.
+- The admin web UI is off; `--set config.adminUI=true` serves it at `/admin/` (key `admin_ui` in
+  `server.toml`). Open it through the HTTPS ingress, see [admin.md](admin.md#web-admin).
 - securityContext: `runAsNonRoot`, uid/gid/fsGroup 65532 (`fsGroupChangePolicy: OnRootMismatch`, so
   volume permissions are not rewritten recursively on every start), `readOnlyRootFilesystem`, drop ALL,
   seccomp `RuntimeDefault`; `/tmp` is an emptyDir.
