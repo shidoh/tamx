@@ -140,3 +140,18 @@ func (s Selection) Validate() error {
 	}
 	return nil
 }
+
+var (
+	// ErrForbidden means the caller may not do this to the letter.
+	ErrForbidden = errors.New("forbidden")
+	// ErrGroupLetter means the caller got the letter only through a group: they archive it, the
+	// group's administrator or manager deletes it.
+	ErrGroupLetter = errors.New("group_letter")
+)
+
+// DeleteResult lists the letters deleted and, for a user deleting own copies, the group letters
+// in the ranges that were left (to be archived instead). Both ascending.
+type DeleteResult struct {
+	Deleted   []int64
+	GroupOnly []int64
+}
