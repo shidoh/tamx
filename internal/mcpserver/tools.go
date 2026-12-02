@@ -76,6 +76,14 @@ func fail(format string, a ...any) *mcp.CallToolResult {
 	return r
 }
 
+// resultText is the text of a result made by text or fail.
+func resultText(r *mcp.CallToolResult) string {
+	if tc, ok := r.Content[0].(*mcp.TextContent); ok {
+		return tc.Text
+	}
+	return ""
+}
+
 // apiFail reports a failed API call. The text comes from the network or a server, so it is
 // cleaned and capped; with several accounts it names the account whose server answered.
 func (t *tools) apiFail(account string, err error) *mcp.CallToolResult {
@@ -346,19 +354,22 @@ func (t *tools) delete(ctx context.Context, _ *mcp.CallToolRequest, in deleteIn)
 	}
 	ctx, cancel := context.WithTimeout(ctx, apiTimeout)
 	defer cancel()
+	archive := func(refs []string) string { return "the move tool, folder Archive, ids " + strings.Join(refs, " ") }
 	outs := make([]DeleteOutcome, 0, len(sels))
 	for _, sel := range sels {
 		res, err := sel.Client.Delete(ctx, api.DeleteRequest{IDs: sel.IDs, Ranges: sel.Ranges})
-		var ae *client.APIError
-		if errors.As(err, &ae) && ae.Code == api.CodeGroupLetter {
-			return fail("%s: %s; %sthe move tool with folder Archive", clean(ae.Code), safetext.Line(ae.Message, maxErrorRunes), GroupLetterHint), nil, nil
-		}
 		if err != nil {
-			return t.apiFail(sel.Account.Name, err), nil, nil
+			r := t.apiFail(sel.Account.Name, err)
+			var ae *client.APIError
+			if errors.As(err, &ae) && ae.Code == api.CodeGroupLetter {
+				r = fail("%s: %s; %sthe move tool with folder Archive", clean(ae.Code), safetext.Line(ae.Message, maxErrorRunes), GroupLetterHint)
+			}
+			if len(outs) > 0 { // other accounts already deleted: that cannot be undone, so say it
+				r = fail("%s\nBefore that, on other accounts: %s", resultText(r), FormatDeleted(outs, archive))
+			}
+			return r, nil, nil
 		}
 		outs = append(outs, DeleteOutcome{Team: sel.Account.Team, Result: res})
 	}
-	return text(FormatDeleted(outs, func(refs []string) string {
-		return "the move tool, folder Archive, ids " + strings.Join(refs, " ")
-	})), nil, nil
+	return text(FormatDeleted(outs, archive)), nil, nil
 }

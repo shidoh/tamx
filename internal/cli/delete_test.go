@@ -1,9 +1,12 @@
 package cli_test
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/shidoh/tamx/internal/config"
 )
 
 func TestDeleteCommandOutput(t *testing.T) {
@@ -42,4 +45,25 @@ func TestDeleteCommandOutput(t *testing.T) {
 	out, err = run(t, ivanCfg, "inbox", "--folder", "Archive")
 	require.NoError(t, err)
 	require.Equal(t, "No messages.\n", out)
+}
+
+// Review finding: deleting across accounts that fails on a later account must still say what
+// was already deleted on the earlier ones: deleting cannot be undone.
+func TestDeleteReportsPartialFailure(t *testing.T) {
+	work, home := newEnv(t), newEnvTeam(t, "fam")
+	cfgPath := filepath.Join(t.TempDir(), "config.toml")
+	require.NoError(t, config.Save(cfgPath, config.Client{
+		Machine: "laptop", InboxDir: t.TempDir(), DefaultAccount: "work",
+		Accounts: []config.Account{
+			{Name: "work", ServerURL: work.url, Token: work.tokens["me"], Team: "acme"},
+			{Name: "home", ServerURL: home.url, Token: home.tokens["me"], Team: "fam"},
+		},
+	}))
+	ivanWork, _ := work.login(t, "ivan")
+	_, err := run(t, ivanWork, "send", "--to", "me", "--subject", "s", "--body", "b")
+	require.NoError(t, err)
+
+	_, err = run(t, cfgPath, "delete", "acme#1", "fam#99")
+	require.ErrorContains(t, err, "not_found")
+	require.ErrorContains(t, err, "Deleted 1 letter(s): acme#1.")
 }

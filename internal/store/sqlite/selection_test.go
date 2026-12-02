@@ -45,12 +45,19 @@ func TestSelectionValidate(t *testing.T) {
 		{Ranges: []store.IDRange{{From: 0, To: 3}}},
 		{Ranges: []store.IDRange{{From: 1, To: 1001}}},
 		{IDs: []int64{0}},
+		{Ranges: make([]store.IDRange, store.MaxRanges+1)},
+		{IDs: make([]int64, store.MaxListedIDs+1)},
 	}
 	for _, s := range bad {
 		require.ErrorIs(t, s.Validate(), store.ErrBadSelection, "%+v", s)
 	}
 	require.NoError(t, store.Selection{Ranges: []store.IDRange{{From: 1, To: 1000}}}.Validate())
 	require.NoError(t, store.Selection{IDs: []int64{3}}.Validate())
+	many := make([]store.IDRange, store.MaxRanges)
+	for i := range many {
+		many[i] = store.IDRange{From: 1, To: 2}
+	}
+	require.NoError(t, store.Selection{Ranges: many}.Validate())
 }
 
 func moveErr(_ []int64, err error) error { return err }

@@ -150,3 +150,12 @@ func TestDeleteListedStrict(t *testing.T) {
 	require.ErrorIs(t, err, store.ErrNotFound)
 	require.Equal(t, []int64{own.ID}, ids(inbox(t, f.db, f.u["ivan"], store.ListQuery{})))
 }
+
+// Review finding: the same letter listed twice ("5 acme#5") must not fail the whole delete.
+func TestDeleteDuplicateListedID(t *testing.T) {
+	f := newDeleteFixture(t)
+	m := send(t, f.db, f.u["me"], model.KindInfo, "ivan")
+	res, err := f.del(t, f.user("ivan"), store.Selection{IDs: []int64{m.ID, m.ID}}, false)
+	require.NoError(t, err)
+	require.Equal(t, []int64{m.ID}, res.Deleted)
+}

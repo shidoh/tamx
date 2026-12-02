@@ -36,15 +36,20 @@ func newDeleteCmd(deps Deps) *cobra.Command {
 			}
 			ctx, cancel := call(cmd)
 			defer cancel()
+			archive := func(refs []string) string { return archiveCmd + strings.Join(refs, " ") }
 			outs := make([]mcpserver.DeleteOutcome, 0, len(sels))
 			for _, sel := range sels {
 				res, err := sel.Client.Delete(ctx, api.DeleteRequest{IDs: sel.IDs, Ranges: sel.Ranges, Everyone: everyone})
 				if err != nil {
-					return withArchiveHint(err, archiveCmd+"<number>")
+					err = withArchiveHint(err, archiveCmd+"<number>")
+					if len(outs) > 0 { // other accounts already deleted: that cannot be undone, so say it
+						err = fmt.Errorf("%w\nBefore that, on other accounts: %s", err, mcpserver.FormatDeleted(outs, archive))
+					}
+					return err
 				}
 				outs = append(outs, mcpserver.DeleteOutcome{Team: sel.Account.Team, Result: res})
 			}
-			return line(cmd, mcpserver.FormatDeleted(outs, func(refs []string) string { return archiveCmd + strings.Join(refs, " ") }))
+			return line(cmd, mcpserver.FormatDeleted(outs, archive))
 		},
 	}
 	cmd.Flags().BoolVar(&everyone, "everyone", false, "delete for everyone (administrators and group managers)")

@@ -107,8 +107,12 @@ var ErrNoRecipients = errors.New("no_recipients")
 // ErrBadSelection means a selection of letters is empty or has a bad id or range.
 var ErrBadSelection = errors.New("bad_selection")
 
-// MaxRangeWidth is the most letter numbers one range may span.
-const MaxRangeWidth = 1000
+// Limits of one selection: they bound how long a move or delete holds the write lock.
+const (
+	MaxRangeWidth = 1000 // letter numbers one range may span
+	MaxRanges     = 100  // ranges in one selection
+	MaxListedIDs  = 1000 // listed ids in one selection
+)
 
 // IDRange is the letter numbers From..To, both included.
 type IDRange struct{ From, To int64 }
@@ -124,6 +128,9 @@ type Selection struct {
 func (s Selection) Validate() error {
 	if len(s.IDs) == 0 && len(s.Ranges) == 0 {
 		return fmt.Errorf("%w: no letters given", ErrBadSelection)
+	}
+	if len(s.Ranges) > MaxRanges || len(s.IDs) > MaxListedIDs {
+		return fmt.Errorf("%w: at most %d ranges and %d listed letters at once", ErrBadSelection, MaxRanges, MaxListedIDs)
 	}
 	for _, id := range s.IDs {
 		if id <= 0 {

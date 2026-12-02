@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -16,6 +17,8 @@ func (d *DB) DeleteMessages(ctx context.Context, actor store.User, sel store.Sel
 	if err := sel.Validate(); err != nil {
 		return store.DeleteResult{}, err
 	}
+	// The same letter listed twice ("5 acme#5") is deleted once, not refused the second time.
+	sel.IDs = sortedUnique(slices.Clone(sel.IDs))
 	var res store.DeleteResult
 	err := d.inTx(ctx, func(tx *sql.Tx) error {
 		var err error
