@@ -7,6 +7,12 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-02
+
+Updating made easy: tamx tells you when your server runs a newer version, and
+`tamx self-update` fetches it from the server. Upgrade the server first: older servers name no
+version and hand out no binaries, and clients keep working with them as before.
+
 ### Added
 
 - Clients learn when the server runs a newer tamx: every answer names the server's version, and an
@@ -18,6 +24,10 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
   (`config.clientsDir`) hand them out.
 - Release config for a Homebrew cask and a Scoop manifest, published once the tap repositories and
   their token exist.
+
+### Changed
+
+- CI and releases use `actions/checkout` v7.
 
 ## [0.2.1] - 2026-12-02
 
@@ -248,7 +258,8 @@ First release: team mail between people and groups, used by their AI agents
 - The Helm chart has been checked with `helm lint` and `helm template`, not on a live
   cluster.
 
-[Unreleased]: https://github.com/shidoh/tamx/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/shidoh/tamx/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/shidoh/tamx/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/shidoh/tamx/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/shidoh/tamx/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/shidoh/tamx/compare/v0.1.0...v0.1.1
