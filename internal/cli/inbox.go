@@ -41,7 +41,7 @@ func newInboxCmd(deps Deps) *cobra.Command {
 					return err
 				}
 				sum := mcpserver.Summary{Folder: mcpserver.ListLabel(folder, awaiting), Total: totals.Total, Unread: totals.Unread}
-				return showList(cmd, s, mcpserver.FormatInbox(hs, sum, failed, mcpserver.FormatNumbered), hs)
+				return showList(cmd, s, folder, mcpserver.FormatInbox(hs, sum, failed, mcpserver.FormatNumbered), hs)
 			}
 			c, acc, err := s.set.ForName(account(cmd))
 			if err != nil {
@@ -53,7 +53,7 @@ func newInboxCmd(deps Deps) *cobra.Command {
 			}
 			sum := mcpserver.Summary{Folder: mcpserver.ListLabel(folder, awaiting), Total: list.Total, Unread: list.Unread}
 			hs := accounts.Tag(acc, list.Messages)
-			return showList(cmd, s, mcpserver.FormatNumbered(hs, sum), hs)
+			return showList(cmd, s, folder, mcpserver.FormatNumbered(hs, sum), hs)
 		},
 	}
 	cmd.Flags().StringVar(&folder, "folder", "Inbox", "folder to list (Sent shows letters you sent)")
@@ -67,12 +67,12 @@ func newInboxCmd(deps Deps) *cobra.Command {
 
 // showList prints a listing and remembers it, so that commands can take its positions. An empty
 // listing numbers nothing, so the list shown before keeps its numbers.
-func showList(cmd *cobra.Command, s session, text string, hs []accounts.Header) error {
+func showList(cmd *cobra.Command, s session, folder, text string, hs []accounts.Header) error {
 	if err := line(cmd, text); err != nil {
 		return err
 	}
 	if len(hs) == 0 {
 		return nil
 	}
-	return saveList(s.listPath, newWorkList(hs))
+	return saveList(s.listPath, newWorkList(folder, hs))
 }

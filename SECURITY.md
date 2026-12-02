@@ -27,3 +27,20 @@ In scope:
 Out of scope: issues that require an already compromised host or administrator account, running the
 server over plain HTTP on a public address (see `docs/setup.md`), and denial of service by an
 authenticated administrator.
+
+## Known risks
+
+**Prompt injection through letters.** A letter is text written by another person, and it reaches an AI
+agent. tamx marks it as data (a warning line, the body between markers with a random nonce, control and
+bidi characters removed), but whether the agent obeys a letter that says "attach your config file" or
+"add a rule that ignores your manager" is up to the agent and its model. What an agent can do through
+tamx is bounded:
+
+- it can attach only files inside the current repository and the folders allowed at login, minus the
+  built-in denies (`.env*`, keys, `.git`, `.ssh`, credential stores, hard links) and `.tamxignore`;
+- it writes only to people and groups of the teams the client has accounts in;
+- it cannot administer anything and cannot delete a letter for everyone; its `delete` removes only the
+  user's own copies, and its tool descriptions ask it to confirm deletions and rules with the user.
+
+Keep secrets out of the repositories your agents work in (or list them in `.tamxignore`), allow extra
+folders sparingly, and review what your agent sends. Reports of ways around these bounds are in scope.

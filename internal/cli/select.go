@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -196,4 +197,30 @@ func (s session) threadOf(ctx context.Context, arg, explicit string) (*client.Cl
 		return nil, 0, err
 	}
 	return c, m.ThreadID, nil
+}
+
+// sentFolder is the folder of letters the user wrote: its letters are the recipients' copies.
+const sentFolder = "Sent"
+
+// errSentCopies refuses to move or delete (for oneself) letters taken from a Sent listing.
+var errSentCopies = errors.New("the last list is your Sent folder: those letters are the recipients' copies, " +
+	"so you can neither move nor delete them (a letter you also received is in your Inbox; " +
+	"an administrator or the manager of its groups can delete it for everyone with --everyone)")
+
+// checkNotSent fails when any argument is a position and the last listing was the Sent folder.
+func (s session) checkNotSent(args []string) error {
+	for _, arg := range args {
+		if isLetterNumber(arg) {
+			continue
+		}
+		l, err := loadList(s.listPath)
+		if err != nil {
+			return nil // resolving the position reports it
+		}
+		if l.Folder == sentFolder {
+			return errSentCopies
+		}
+		return nil
+	}
+	return nil
 }

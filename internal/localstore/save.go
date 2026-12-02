@@ -22,8 +22,8 @@ import (
 )
 
 const (
-	dirMode        = 0o750
-	fileMode       = 0o640
+	dirMode        = 0o700 // saved letters are private mail: owner only
+	fileMode       = 0o600
 	maxSlugRunes   = 40
 	letterFileName = "message.md"
 	// reservedRename replaces an attachment name that would clobber the letter.
@@ -182,6 +182,8 @@ var instructionFiles = foldSet(
 	"claude.md", "claude.local.md", "agents.md", "agent.md", "agents.override.md", "gemini.md",
 	"conventions.md", "copilot-instructions.md", ".cursorrules", ".windsurfrules", ".clinerules",
 	".roorules", ".goosehints", ".mcp.json", ".git",
+	"opencode.json", "opencode.jsonc", "crush.md", "qwen.md", ".aider.conf.yml", ".continuerules",
+	".envrc", ".cursorignore",
 )
 
 func foldSet(names ...string) map[string]bool {

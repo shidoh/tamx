@@ -7,14 +7,13 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/shidoh/tamx/internal/accounts"
 )
 
 // The CLI numbers inbox lines by position, like taskwarrior, and remembers the last listing so
 // that commands can take those positions. The list lives next to the client config, one per
-// config file: "config.toml" keeps it in "config.last-list.json".
+// config file: "config.toml" keeps it in "config.toml.last-list.json".
 const (
 	listFileSuffix = ".last-list.json"
 	listFilePerm   = 0o600
@@ -30,18 +29,19 @@ type listedLetter struct {
 
 // workList is the last listing, in the order shown: position N is Letters[N-1].
 type workList struct {
+	// Folder is the folder listed; Sent holds the recipients' copies, which the sender cannot move
+	// or delete.
+	Folder  string         `json:"folder,omitempty"`
 	Letters []listedLetter `json:"letters"`
 }
 
 var errNoList = errors.New("no list yet: run tamx inbox first, or give the letter number (e.g. corp#57)")
 
 // listPath is where the last listing of the config at cfgPath is kept.
-func listPath(cfgPath string) string {
-	return strings.TrimSuffix(cfgPath, filepath.Ext(cfgPath)) + listFileSuffix
-}
+func listPath(cfgPath string) string { return cfgPath + listFileSuffix }
 
-func newWorkList(hs []accounts.Header) workList {
-	l := workList{Letters: make([]listedLetter, len(hs))}
+func newWorkList(folder string, hs []accounts.Header) workList {
+	l := workList{Folder: folder, Letters: make([]listedLetter, len(hs))}
 	for i, h := range hs {
 		l.Letters[i] = listedLetter{Account: h.Account, Team: h.Team, ID: h.ID}
 	}
