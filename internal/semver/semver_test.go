@@ -1,6 +1,7 @@
 package semver_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -31,7 +32,7 @@ func TestCompare(t *testing.T) {
 }
 
 func TestCompareRejectsNonVersions(t *testing.T) {
-	for _, bad := range []string{"dev", "", "1.2", "1.2.3.4", "01.2.3", "1.2.x", "1.2.3-", "1.2.3-rc 1", "1.2.3\x1b[31m", "99999999999999999999.0.0"} {
+	for _, bad := range []string{"dev", "", "1.2", "1.2.3.4", "01.2.3", "1.2.x", "1.2.3-", "1.2.3-rc 1", "1.2.3\x1b[31m", "99999999999999999999.0.0", "1.2.3-" + strings.Repeat("a", 64)} {
 		_, ok := semver.Compare(bad, "1.2.3")
 		require.False(t, ok, "%q", bad)
 		require.False(t, semver.Valid(bad), "%q", bad)

@@ -49,10 +49,14 @@ func loadClients(dir string) (*clientSet, error) {
 	set := &clientSet{release: api.ClientRelease{Version: strings.TrimPrefix(version, "v")}, paths: map[string]string{}}
 	for _, e := range entries {
 		m := clientFileRe.FindStringSubmatch(e.Name())
-		if m == nil || !e.Type().IsRegular() {
+		if m == nil {
 			continue
 		}
 		path := filepath.Join(dir, e.Name())
+		// Stat follows symlinks: mounted volumes often link their files.
+		if fi, err := os.Stat(path); err != nil || !fi.Mode().IsRegular() {
+			continue
+		}
 		size, sha, err := hashGzip(path)
 		if err != nil {
 			return nil, fmt.Errorf("clients_dir: %s: %w", e.Name(), err)

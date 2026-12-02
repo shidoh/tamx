@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -107,4 +108,22 @@ func TestStageRemovesFileOnError(t *testing.T) {
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
+}
+
+func TestCleanOld(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "tamx.exe")
+	for _, name := range []string{"tamx.exe", "tamx.exe.old-1", ".tamx-update-fresh", ".tamx-update-stale", "other"} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), nil, 0o644))
+	}
+	old := time.Now().Add(-2 * time.Hour)
+	require.NoError(t, os.Chtimes(filepath.Join(dir, ".tamx-update-stale"), old, old))
+	update.CleanOld(exe)
+	var left []string
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	for _, e := range entries {
+		left = append(left, e.Name())
+	}
+	require.ElementsMatch(t, []string{"tamx.exe", ".tamx-update-fresh", "other"}, left)
 }

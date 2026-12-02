@@ -17,7 +17,13 @@ type version struct {
 	pre  string
 }
 
+// maxLen caps a version: the text comes from servers and is shown to the user and the agent.
+const maxLen = 64
+
 func parse(s string) (version, bool) {
+	if len(s) > maxLen {
+		return version{}, false
+	}
 	m := versionRe.FindStringSubmatch(s)
 	if m == nil {
 		return version{}, false

@@ -69,7 +69,7 @@ func (d Deps) executable() string {
 }
 
 type selfUpdateOpts struct {
-	check, allowHTTP bool
+	check, allowHTTP, force bool
 }
 
 func newSelfUpdateCmd(deps Deps) *cobra.Command {
@@ -84,6 +84,7 @@ func newSelfUpdateCmd(deps Deps) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error { return selfUpdate(cmd, deps, o) },
 	}
 	cmd.Flags().BoolVar(&o.check, "check", false, "only say whether a newer version is available")
+	cmd.Flags().BoolVar(&o.force, "force", false, "replace a development build too")
 	cmd.Flags().BoolVar(&o.allowHTTP, "allow-http", false,
 		"update from a plain-HTTP server: anyone on the network path could replace the binary")
 	return cmd
@@ -119,6 +120,9 @@ func selfUpdate(cmd *cobra.Command, deps Deps, o selfUpdateOpts) error {
 	cancel()
 	if err != nil {
 		return fmt.Errorf("self-update: %w", err)
+	}
+	if !semver.Valid(Version) && !o.force && !o.check {
+		return fmt.Errorf("self-update: this is a development build (%s); pass --force to replace it with %s", field(Version), rel.Version)
 	}
 	if newer, _ := semver.Compare(rel.Version, Version); newer <= 0 && semver.Valid(Version) {
 		return printf(cmd, "tamx %s is up to date (the server hands out %s).\n", Version, rel.Version)

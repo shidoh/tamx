@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/shidoh/tamx/internal/api"
 	"github.com/shidoh/tamx/internal/semver"
@@ -93,12 +94,15 @@ func ManagedBy(exe string) string {
 // Stage writes a new binary next to exe through write and returns its path; the file is
 // executable and removed again if write fails.
 func Stage(exe string, write func(*os.File) error) (string, error) {
-	f, err := os.CreateTemp(filepath.Dir(exe), ".tamx-update-*")
+	f, err := os.CreateTemp(filepath.Dir(exe), stagePrefix+"*"+filepath.Ext(exe))
 	if err != nil {
 		return "", fmt.Errorf("stage the new binary next to %s: %w", exe, err)
 	}
 	path := f.Name()
 	err = write(f)
+	if err == nil {
+		err = f.Sync() // the rename must never install a binary that is not on disk yet
+	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -112,15 +116,19 @@ func Stage(exe string, write func(*os.File) error) (string, error) {
 	return path, nil
 }
 
-// oldSuffix names the previous binary Windows keeps until it stops running.
-const oldSuffix = ".old"
+const (
+	// stagePrefix names a binary being downloaded next to the one it replaces.
+	stagePrefix = ".tamx-update-"
+	// oldSuffix names the previous binary Windows keeps until it stops running.
+	oldSuffix = ".old"
+)
 
 // Replace puts the staged binary in place of exe. Windows cannot overwrite a running
 // program but can rename it, so the old one is moved aside first and removed later.
 func Replace(exe, staged string) error {
 	if runtime.GOOS == "windows" {
-		old := exe + oldSuffix
-		_ = os.Remove(old)
+		// A unique name: an agent may still run the binary an earlier update moved aside.
+		old := fmt.Sprintf("%s%s-%d", exe, oldSuffix, time.Now().UnixNano())
 		if err := os.Rename(exe, old); err != nil {
 			_ = os.Remove(staged)
 			return fmt.Errorf("move the running binary aside: %w", err)
@@ -139,9 +147,27 @@ func Replace(exe, staged string) error {
 	return nil
 }
 
-// CleanOld removes the previous binary Windows left behind by an earlier update.
+// CleanOld removes what earlier updates left next to exe: binaries Windows moved aside
+// (those still running stay) and downloads interrupted more than an hour ago.
 func CleanOld(exe string) {
-	if runtime.GOOS == "windows" {
-		_ = os.Remove(exe + oldSuffix)
+	dir := filepath.Dir(exe)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	base := filepath.Base(exe)
+	for _, e := range entries {
+		name := e.Name()
+		switch {
+		case strings.HasPrefix(name, base+oldSuffix):
+			_ = os.Remove(filepath.Join(dir, name))
+		case strings.HasPrefix(name, stagePrefix):
+			if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) > staleStage {
+				_ = os.Remove(filepath.Join(dir, name))
+			}
+		}
 	}
 }
+
+// staleStage is how old a staged download must be to count as abandoned.
+const staleStage = time.Hour

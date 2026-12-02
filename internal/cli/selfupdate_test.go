@@ -2,8 +2,11 @@ package cli_test
 
 import (
 	"bytes"
+	"compress/gzip"
 	"net/http"
+	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -73,4 +76,28 @@ func TestSelfUpdateRefusals(t *testing.T) {
 	require.Equal(t, 1, code)
 	require.Contains(t, stderr, "plain HTTP")
 	require.Contains(t, stderr, "--allow-http")
+}
+
+func TestSelfUpdateRefusesDevBuild(t *testing.T) {
+	withVersions(t, "dev", "0.3.0")
+	e := newEnvClients(t, "0.3.0")
+	cfg, _ := e.login(t, "me")
+	_, stderr, code := runWith(t, cli.Deps{ConfigPath: cfg, Executable: filepath.Join(t.TempDir(), "tamx")}, "self-update")
+	require.Equal(t, 1, code)
+	require.Contains(t, stderr, "development build")
+	require.Contains(t, stderr, "--force")
+}
+
+// newEnvClients is newEnv with a server that hands out a (fake) tamx of version.
+func newEnvClients(t *testing.T, version string) *env {
+	t.Helper()
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "VERSION"), []byte(version), 0o644))
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	_, err := zw.Write([]byte("not really tamx"))
+	require.NoError(t, err)
+	require.NoError(t, zw.Close())
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "tamx_"+runtime.GOOS+"_"+runtime.GOARCH+".gz"), buf.Bytes(), 0o644))
+	return newEnvWith(t, "acme", func(c *server.Config) { c.ClientsDir = dir })
 }

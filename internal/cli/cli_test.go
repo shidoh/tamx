@@ -30,7 +30,10 @@ type env struct {
 
 func newEnv(t *testing.T) *env { return newEnvTeam(t, "acme") }
 
-func newEnvTeam(t *testing.T, team string) *env {
+func newEnvTeam(t *testing.T, team string) *env { return newEnvWith(t, team, nil) }
+
+// newEnvWith is newEnvTeam with the server config adjusted by tune (nil leaves it).
+func newEnvWith(t *testing.T, team string, tune func(*server.Config)) *env {
 	t.Helper()
 	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	dir := t.TempDir()
@@ -38,6 +41,9 @@ func newEnvTeam(t *testing.T, team string) *env {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	cfg := server.Config{Team: team, DataDir: dir, MaxAttachment: 1 << 20}
+	if tune != nil {
+		tune(&cfg)
+	}
 	blobs, err := blob.New(filepath.Join(dir, "blobs"), 1<<20)
 	require.NoError(t, err)
 	tokens := map[string]string{}
