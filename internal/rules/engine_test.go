@@ -10,7 +10,7 @@ import (
 func TestRoute(t *testing.T) {
 	rs := []model.Rule{
 		{ID: 1, Position: 1, Cond: model.Condition{From: "releases", Kind: model.KindInfo}, Act: model.Action{Folder: "релизы", MarkRead: true}},
-		{ID: 2, Position: 2, Cond: model.Condition{From: "ivan", SubjectContains: "billing"}, Act: model.Action{Folder: "corp/billing"}},
+		{ID: 2, Position: 2, Cond: model.Condition{From: "jack", SubjectContains: "billing"}, Act: model.Action{Folder: "corp/billing"}},
 	}
 	inbox := model.Action{Folder: model.FolderInbox}
 	tests := []struct {
@@ -19,11 +19,11 @@ func TestRoute(t *testing.T) {
 		groups []string
 		want   model.Action
 	}{
-		{"info from group member", model.Message{From: "anna", Kind: model.KindInfo, Subject: "v1"}, []string{"releases"}, rs[0].Act},
-		{"request from ivan with billing", model.Message{From: "ivan", Kind: model.KindRequest, Subject: "Миграция BILLING"}, nil, rs[1].Act},
-		{"ivan without billing", model.Message{From: "ivan", Kind: model.KindRequest, Subject: "hello"}, nil, inbox},
-		{"both match, first wins", model.Message{From: "ivan", Kind: model.KindInfo, Subject: "billing release"}, []string{"releases"}, rs[0].Act},
-		{"wrong kind", model.Message{From: "anna", Kind: model.KindRequest}, []string{"releases"}, inbox},
+		{"info from group member", model.Message{From: "alex", Kind: model.KindInfo, Subject: "v1"}, []string{"releases"}, rs[0].Act},
+		{"request from jack with billing", model.Message{From: "jack", Kind: model.KindRequest, Subject: "Миграция BILLING"}, nil, rs[1].Act},
+		{"jack without billing", model.Message{From: "jack", Kind: model.KindRequest, Subject: "hello"}, nil, inbox},
+		{"both match, first wins", model.Message{From: "jack", Kind: model.KindInfo, Subject: "billing release"}, []string{"releases"}, rs[0].Act},
+		{"wrong kind", model.Message{From: "alex", Kind: model.KindRequest}, []string{"releases"}, inbox},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

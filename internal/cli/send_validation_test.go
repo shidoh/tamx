@@ -12,23 +12,23 @@ func TestSendValidation(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
 
-	_, err := run(t, meCfg, "send", "--to", "ivan", "--subject", "s")
+	_, err := run(t, meCfg, "send", "--to", "jack", "--subject", "s")
 	require.ErrorContains(t, err, "body")
-	_, err = run(t, meCfg, "send", "--to", "ivan", "--subject", " ", "--body", "b")
+	_, err = run(t, meCfg, "send", "--to", "jack", "--subject", " ", "--body", "b")
 	require.ErrorContains(t, err, "subject")
 
 	// Mixed teams are reported first, before the body file is even read.
-	_, err = run(t, meCfg, "send", "--to", "ivan@acme,petr@other", "--subject", "s", "--body-file", "/nonexistent")
+	_, err = run(t, meCfg, "send", "--to", "jack@acme,pete@other", "--subject", "s", "--body-file", "/nonexistent")
 	require.ErrorContains(t, err, "recipients belong to different teams")
 
 	// "--to 'a, b'" is trimmed.
-	out, err := run(t, meCfg, "send", "--to", "ivan, me", "--subject", "s", "--body", "b")
+	out, err := run(t, meCfg, "send", "--to", "jack, me", "--subject", "s", "--body", "b")
 	require.NoError(t, err, out)
 
 	// A file alone is a letter.
 	f := filepath.Join(t.TempDir(), "a.txt")
 	require.NoError(t, os.WriteFile(f, []byte("a"), 0o600))
-	out, err = run(t, meCfg, "send", "--to", "ivan", "--subject", "s", "--file", f)
+	out, err = run(t, meCfg, "send", "--to", "jack", "--subject", "s", "--file", f)
 	require.NoError(t, err, out)
 }
 
@@ -37,6 +37,6 @@ func TestUploadTooLargeNamesAttachment(t *testing.T) {
 	meCfg, _ := e.login(t, "me")
 	f := filepath.Join(t.TempDir(), "big.bin")
 	require.NoError(t, os.WriteFile(f, make([]byte, 2<<20), 0o600))
-	_, err := run(t, meCfg, "send", "--to", "ivan", "--subject", "s", "--body", "b", "--file", f)
+	_, err := run(t, meCfg, "send", "--to", "jack", "--subject", "s", "--body", "b", "--file", f)
 	require.EqualError(t, err, "attachment big.bin is 2097152 bytes, limit 1048576")
 }

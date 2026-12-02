@@ -39,19 +39,19 @@ create a second administrator as soon as possible (see below).
 ## Users
 
 ```bash
-tamx admin user add ivan                  # prints the token once
+tamx admin user add jack                  # prints the token once
 tamx admin user add petya --admin         # an administrator
 tamx admin user list                      # rights, state, last visit per endpoint
-tamx admin user disable ivan
-tamx admin user enable ivan
+tamx admin user disable jack
+tamx admin user enable jack
 tamx admin user admin petya               # grant administrator rights
 tamx admin user unadmin petya             # revoke them
-tamx admin user token ivan                # issue a new token
-tamx admin user endpoints ivan            # endpoints and when each was last seen
-tamx admin user endpoint-remove ivan cli.old-laptop
+tamx admin user token jack                # issue a new token
+tamx admin user endpoints jack            # endpoints and when each was last seen
+tamx admin user endpoint-remove jack cli.old-laptop
 ```
 
-**Endpoints.** Each harness on each machine is an endpoint of its user (`ivan+cli.laptop`). A user can
+**Endpoints.** Each harness on each machine is an endpoint of its user (`jack+cli.laptop`). A user can
 keep at most 20: a new one beyond that replaces the endpoint seen least recently (the server logs
 this at INFO with the user and the evicted endpoint); no request fails because of the cap. Remove
 endpoints of retired machines with `endpoint-remove`; letters already sent to them stay. `last_seen` is updated at
@@ -62,7 +62,7 @@ channel that is not a group chat or an email thread kept for years (a password m
 one-time secret link), and have them run `tamx login` right away. Do not paste it into a ticket.
 
 **Name conflicts.** Users and groups share one namespace; adding a taken name fails with
-`conflict: name ivan is already taken by a user` (or `by a group`).
+`conflict: name jack is already taken by a user` (or `by a group`).
 
 **Disabled users.** `disable` takes effect immediately: the token is no longer accepted
 (`unauthorized: token rejected: user is disabled or token is invalid`), letters to the user fail with `unknown_recipients`, and they drop out of group
@@ -86,15 +86,15 @@ changes the open flag.
 tamx admin group add backend
 tamx admin group open backend             # anyone can join and leave on their own
 tamx admin group close backend            # only managers and administrators add members
-tamx admin group manager add backend ivan
-tamx admin group manager remove backend ivan
-tamx admin group member add backend petr
-tamx admin group member remove backend petr
+tamx admin group manager add backend jack
+tamx admin group manager remove backend jack
+tamx admin group member add backend pete
+tamx admin group member remove backend pete
 tamx admin group delete backend           # members and managers are removed; sent letters keep the address
 ```
 
 A letter to a group reaches each member as of the time of sending; people who join later do not see
-older letters. `tamx directory` shows groups as `backend (open; managers: ivan; ivan, petr)`.
+older letters. `tamx directory` shows groups as `backend (open; managers: jack; jack, pete)`.
 
 ### Group managers
 
@@ -102,8 +102,8 @@ A manager works with their own group only:
 
 ```bash
 tamx group list                           # groups and your role in each
-tamx group add backend petr
-tamx group remove backend petr
+tamx group add backend pete
+tamx group remove backend pete
 ```
 
 Members use `tamx group join GROUP` (open groups only) and `tamx group leave GROUP` (also for closed
@@ -124,8 +124,8 @@ tamx admin audit --limit 200              # at most 500
 **Onboard a person**
 
 ```bash
-tamx admin user add ivan                  # copy the token, hand it over securely
-tamx admin group member add backend ivan  # or ask the group's manager to run: tamx group add backend ivan
+tamx admin user add jack                  # copy the token, hand it over securely
+tamx admin group member add backend jack  # or ask the group's manager to run: tamx group add backend jack
 ```
 
 Then send them [usage.md](usage.md#first-connection): `tamx login`, add the MCP server to their agent.
@@ -133,7 +133,7 @@ Then send them [usage.md](usage.md#first-connection): `tamx login`, add the MCP 
 **Offboard a person**
 
 ```bash
-tamx admin user disable ivan              # token stops working, they drop out of group deliveries
+tamx admin user disable jack              # token stops working, they drop out of group deliveries
 tamx admin audit --limit 5                # confirm
 ```
 
@@ -157,7 +157,7 @@ There is no bulk command; rotate per user and hand each token over.
 
 ```bash
 tamx admin user list                      # the names
-tamx admin user token ivan                # repeat for every user, administrators included
+tamx admin user token jack                # repeat for every user, administrators included
 ```
 
 The old token of each user stops working at once, so rotate your own last (the command is run with a

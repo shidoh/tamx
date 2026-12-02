@@ -13,25 +13,25 @@ import (
 func TestMoveRangeSkipsOthersLetters(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan", "petr")
-	m1 := send(t, db, u["ivan"], model.KindInfo, "me")
-	m2 := send(t, db, u["ivan"], model.KindInfo, "petr")
-	m3 := send(t, db, u["ivan"], model.KindInfo, "me")
+	u := seedUsers(t, db, "me", "jack", "pete")
+	m1 := send(t, db, u["jack"], model.KindInfo, "me")
+	m2 := send(t, db, u["jack"], model.KindInfo, "pete")
+	m3 := send(t, db, u["jack"], model.KindInfo, "me")
 
 	moved, err := db.Move(ctx, u["me"], store.Selection{Ranges: []store.IDRange{{From: m1.ID, To: m3.ID}}}, model.FolderArchive)
 	require.NoError(t, err)
 	require.Equal(t, []int64{m1.ID, m3.ID}, moved)
 	require.Empty(t, inbox(t, db, u["me"], store.ListQuery{}))
 	require.Equal(t, []int64{m3.ID, m1.ID}, ids(inbox(t, db, u["me"], store.ListQuery{Folder: model.FolderArchive})))
-	require.Equal(t, []int64{m2.ID}, ids(inbox(t, db, u["petr"], store.ListQuery{})), "others' letters untouched")
+	require.Equal(t, []int64{m2.ID}, ids(inbox(t, db, u["pete"], store.ListQuery{})), "others' letters untouched")
 }
 
 func TestMoveListedIDStrict(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan", "petr")
-	mine := send(t, db, u["ivan"], model.KindInfo, "me")
-	theirs := send(t, db, u["ivan"], model.KindInfo, "petr")
+	u := seedUsers(t, db, "me", "jack", "pete")
+	mine := send(t, db, u["jack"], model.KindInfo, "me")
+	theirs := send(t, db, u["jack"], model.KindInfo, "pete")
 
 	_, err := db.Move(ctx, u["me"], store.Selection{IDs: []int64{mine.ID, theirs.ID}}, model.FolderArchive)
 	require.ErrorIs(t, err, store.ErrNotFound)

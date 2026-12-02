@@ -19,15 +19,15 @@ func TestRequestLogNamesUserAndRemote(t *testing.T) {
 
 	req, err := http.NewRequest(http.MethodGet, srv.URL+"/api/v1/me", nil)
 	require.NoError(t, err)
-	req.Header.Set("Authorization", "Bearer "+e.tokens["ivan"])
+	req.Header.Set("Authorization", "Bearer "+e.tokens["jack"])
 	resp, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
 	require.NoError(t, resp.Body.Close())
 
 	out := buf.String()
-	require.Contains(t, out, "user=ivan")
+	require.Contains(t, out, "user=jack")
 	require.Contains(t, out, "remote=127.0.0.1")
-	require.NotContains(t, out, e.tokens["ivan"])
+	require.NotContains(t, out, e.tokens["jack"])
 }
 
 func TestHTTPServerTimeouts(t *testing.T) {

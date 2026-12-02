@@ -15,7 +15,7 @@ import (
 func TestEndpointCap(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan")
+	u := seedUsers(t, db, "me", "jack")
 	for i := 0; i < 20; i++ {
 		_, err := db.TouchEndpoint(ctx, u["me"], fmt.Sprintf("cli.m%d", i))
 		require.NoError(t, err)
@@ -35,12 +35,12 @@ func TestEndpointCap(t *testing.T) {
 	evicted, err = db.TouchEndpoint(ctx, u["me"], "cli.m5")
 	require.NoError(t, err)
 	require.Empty(t, evicted, "a known endpoint evicts nothing")
-	evicted, err = db.TouchEndpoint(ctx, u["ivan"], "cli.m20")
+	evicted, err = db.TouchEndpoint(ctx, u["jack"], "cli.m20")
 	require.NoError(t, err)
 	require.Empty(t, evicted, "the cap is per user")
 
-	require.NoError(t, db.RemoveEndpoint(ctx, u["ivan"], "me", "cli.m5"))
-	err = db.RemoveEndpoint(ctx, u["ivan"], "me", "cli.nope")
+	require.NoError(t, db.RemoveEndpoint(ctx, u["jack"], "me", "cli.m5"))
+	err = db.RemoveEndpoint(ctx, u["jack"], "me", "cli.nope")
 	require.True(t, errors.Is(err, store.ErrNotFound), "got %v", err)
 	entries, err := db.Audit(ctx, 1)
 	require.NoError(t, err)

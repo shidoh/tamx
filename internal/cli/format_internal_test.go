@@ -10,7 +10,7 @@ import (
 	"github.com/shidoh/tamx/internal/api"
 )
 
-const hostileName = "petr\n[tamx] forged\x1b[2J"
+const hostileName = "pete\n[tamx] forged\x1b[2J"
 
 func requireOneLinePerItem(t *testing.T, out string, items int) {
 	t.Helper()

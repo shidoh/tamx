@@ -34,31 +34,31 @@ func inbox(t *testing.T, db *DB, uid int64, q store.ListQuery) []store.Header {
 func TestUnknownRecipientsRejectAll(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan")
+	u := seedUsers(t, db, "me", "jack")
 
 	_, err := db.CreateMessage(ctx, store.NewMessage{
-		SenderID: u["me"], To: []string{"ivan", "ghost", "nobody", "ghost"}, Subject: "s", Body: "b", Kind: model.KindInfo,
+		SenderID: u["me"], To: []string{"jack", "ghost", "nobody", "ghost"}, Subject: "s", Body: "b", Kind: model.KindInfo,
 	}, nil)
 	var ue *store.UnknownRecipientsError
 	require.True(t, errors.As(err, &ue))
 	require.Equal(t, []string{"ghost", "nobody"}, ue.Names)
 	require.Contains(t, err.Error(), "ghost")
-	require.Empty(t, inbox(t, db, u["ivan"], store.ListQuery{Folder: model.FolderInbox}))
+	require.Empty(t, inbox(t, db, u["jack"], store.ListQuery{Folder: model.FolderInbox}))
 	require.Empty(t, inbox(t, db, u["me"], store.ListQuery{Folder: model.FolderSent}))
 }
 
 func TestGroupDeliveryDedupAndSenderExcluded(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan", "petr")
+	u := seedUsers(t, db, "me", "jack", "pete")
 	require.NoError(t, db.CreateGroup(ctx, 0, "backend"))
-	for _, n := range []string{"me", "ivan", "petr"} {
+	for _, n := range []string{"me", "jack", "pete"} {
 		require.NoError(t, db.AddMember(ctx, 0, "backend", n))
 	}
 
 	var routed []string
 	msg, err := db.CreateMessage(ctx, store.NewMessage{
-		SenderID: u["me"], To: []string{"backend", "ivan"}, Subject: "s", Body: "b", Kind: model.KindInfo,
+		SenderID: u["me"], To: []string{"backend", "jack"}, Subject: "s", Body: "b", Kind: model.KindInfo,
 		Attachments: []model.Attachment{{Name: "a.txt", SHA256: "abc", Size: 3}},
 	}, func(in store.RouteInput) model.Action {
 		routed = append(routed, in.Recipient)
@@ -69,10 +69,10 @@ func TestGroupDeliveryDedupAndSenderExcluded(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, "me", msg.From)
-	require.Equal(t, []string{"backend", "ivan"}, msg.To)
-	require.ElementsMatch(t, []string{"ivan", "petr"}, routed)
+	require.Equal(t, []string{"backend", "jack"}, msg.To)
+	require.ElementsMatch(t, []string{"jack", "pete"}, routed)
 
-	for _, n := range []string{"ivan", "petr"} {
+	for _, n := range []string{"jack", "pete"} {
 		hs := inbox(t, db, u[n], store.ListQuery{Folder: model.FolderInbox})
 		require.Len(t, hs, 1)
 		require.False(t, hs[0].Read)
@@ -88,29 +88,29 @@ func TestGroupDeliveryDedupAndSenderExcluded(t *testing.T) {
 func TestRouteAppliesActionAndNilRouteIsInbox(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan")
-	_, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], To: []string{"ivan"}, Subject: "s", Body: "b", Kind: model.KindInfo},
+	u := seedUsers(t, db, "me", "jack")
+	_, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], To: []string{"jack"}, Subject: "s", Body: "b", Kind: model.KindInfo},
 		func(store.RouteInput) model.Action { return model.Action{Folder: "Work/Boss", MarkRead: true} })
 	require.NoError(t, err)
-	hs := inbox(t, db, u["ivan"], store.ListQuery{Folder: "Work/Boss"})
+	hs := inbox(t, db, u["jack"], store.ListQuery{Folder: "Work/Boss"})
 	require.Len(t, hs, 1)
 	require.True(t, hs[0].Read)
-	require.Empty(t, inbox(t, db, u["ivan"], store.ListQuery{Folder: model.FolderInbox}))
-	require.Empty(t, inbox(t, db, u["ivan"], store.ListQuery{Folder: "Work/Boss", UnreadOnly: true}))
+	require.Empty(t, inbox(t, db, u["jack"], store.ListQuery{Folder: model.FolderInbox}))
+	require.Empty(t, inbox(t, db, u["jack"], store.ListQuery{Folder: "Work/Boss", UnreadOnly: true}))
 }
 
 func TestReplyThreadAndAwaiting(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan")
+	u := seedUsers(t, db, "me", "jack")
 
-	req, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], To: []string{"ivan"}, Subject: "q", Body: "b", Kind: model.KindRequest}, nil)
+	req, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], To: []string{"jack"}, Subject: "q", Body: "b", Kind: model.KindRequest}, nil)
 	require.NoError(t, err)
-	_, err = db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], To: []string{"ivan"}, Subject: "fyi", Body: "b", Kind: model.KindInfo}, nil)
+	_, err = db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], To: []string{"jack"}, Subject: "fyi", Body: "b", Kind: model.KindInfo}, nil)
 	require.NoError(t, err)
 	require.Len(t, inbox(t, db, u["me"], store.ListQuery{Awaiting: true}), 1)
 
-	rep, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["ivan"], Subject: "re", Body: "ok", Kind: model.KindInfo, InReplyTo: &req.ID}, nil)
+	rep, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["jack"], Subject: "re", Body: "ok", Kind: model.KindInfo, InReplyTo: &req.ID}, nil)
 	require.NoError(t, err)
 	require.Equal(t, req.ThreadID, rep.ThreadID)
 	require.Equal(t, []string{"me"}, rep.To)
@@ -132,51 +132,51 @@ func TestReplyThreadAndAwaiting(t *testing.T) {
 func TestReplyAllKeepsGroups(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan", "petr")
+	u := seedUsers(t, db, "me", "jack", "pete")
 	require.NoError(t, db.CreateGroup(ctx, 0, "backend"))
-	require.NoError(t, db.AddMember(ctx, 0, "backend", "ivan"))
-	require.NoError(t, db.AddMember(ctx, 0, "backend", "petr"))
+	require.NoError(t, db.AddMember(ctx, 0, "backend", "jack"))
+	require.NoError(t, db.AddMember(ctx, 0, "backend", "pete"))
 
 	orig, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], To: []string{"backend"}, Subject: "s", Body: "b", Kind: model.KindRequest}, nil)
 	require.NoError(t, err)
-	rep, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["ivan"], Subject: "re", Body: "r", Kind: model.KindInfo, InReplyTo: &orig.ID, ReplyAll: true}, nil)
+	rep, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["jack"], Subject: "re", Body: "r", Kind: model.KindInfo, InReplyTo: &orig.ID, ReplyAll: true}, nil)
 	require.NoError(t, err)
 	require.ElementsMatch(t, []string{"me", "backend"}, rep.To)
 	require.Len(t, inbox(t, db, u["me"], store.ListQuery{Folder: model.FolderInbox}), 1)
-	require.Len(t, inbox(t, db, u["petr"], store.ListQuery{Folder: model.FolderInbox}), 2)
-	require.Len(t, inbox(t, db, u["ivan"], store.ListQuery{Folder: model.FolderInbox}), 1) // only the original
+	require.Len(t, inbox(t, db, u["pete"], store.ListQuery{Folder: model.FolderInbox}), 2)
+	require.Len(t, inbox(t, db, u["jack"], store.ListQuery{Folder: model.FolderInbox}), 1) // only the original
 }
 
 func TestMoveAndReservedFolder(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan")
-	m1, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], To: []string{"ivan"}, Subject: "1", Body: "b", Kind: model.KindInfo}, nil)
+	u := seedUsers(t, db, "me", "jack")
+	m1, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], To: []string{"jack"}, Subject: "1", Body: "b", Kind: model.KindInfo}, nil)
 	require.NoError(t, err)
-	m2, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], To: []string{"ivan"}, Subject: "2", Body: "b", Kind: model.KindInfo}, nil)
+	m2, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], To: []string{"jack"}, Subject: "2", Body: "b", Kind: model.KindInfo}, nil)
 	require.NoError(t, err)
 
-	require.ErrorIs(t, moveErr(db.Move(ctx, u["ivan"], store.Selection{IDs: []int64{m1.ID}}, model.FolderSent)), model.ErrReservedFolder)
-	require.ErrorIs(t, moveErr(db.Move(ctx, u["ivan"], store.Selection{IDs: []int64{m1.ID}}, "bad//x")), model.ErrBadFolder)
-	require.ErrorIs(t, moveErr(db.Move(ctx, u["ivan"], store.Selection{IDs: []int64{m1.ID, 999}}, model.FolderArchive)), store.ErrNotFound)
-	require.Len(t, inbox(t, db, u["ivan"], store.ListQuery{Folder: model.FolderInbox}), 2) // rolled back
+	require.ErrorIs(t, moveErr(db.Move(ctx, u["jack"], store.Selection{IDs: []int64{m1.ID}}, model.FolderSent)), model.ErrReservedFolder)
+	require.ErrorIs(t, moveErr(db.Move(ctx, u["jack"], store.Selection{IDs: []int64{m1.ID}}, "bad//x")), model.ErrBadFolder)
+	require.ErrorIs(t, moveErr(db.Move(ctx, u["jack"], store.Selection{IDs: []int64{m1.ID, 999}}, model.FolderArchive)), store.ErrNotFound)
+	require.Len(t, inbox(t, db, u["jack"], store.ListQuery{Folder: model.FolderInbox}), 2) // rolled back
 
-	require.NoError(t, moveErr(db.Move(ctx, u["ivan"], store.Selection{IDs: []int64{m1.ID, m2.ID}}, model.FolderArchive)))
-	hs := inbox(t, db, u["ivan"], store.ListQuery{Folder: model.FolderArchive})
+	require.NoError(t, moveErr(db.Move(ctx, u["jack"], store.Selection{IDs: []int64{m1.ID, m2.ID}}, model.FolderArchive)))
+	hs := inbox(t, db, u["jack"], store.ListQuery{Folder: model.FolderArchive})
 	require.Len(t, hs, 2)
 	require.Equal(t, m2.ID, hs[0].ID) // newest first
 
-	require.NoError(t, db.MarkRead(ctx, u["ivan"], m1.ID))
-	unread := inbox(t, db, u["ivan"], store.ListQuery{Folder: model.FolderArchive, UnreadOnly: true})
+	require.NoError(t, db.MarkRead(ctx, u["jack"], m1.ID))
+	unread := inbox(t, db, u["jack"], store.ListQuery{Folder: model.FolderArchive, UnreadOnly: true})
 	require.Len(t, unread, 1)
 	require.Equal(t, m2.ID, unread[0].ID)
 	require.NoError(t, db.MarkRead(ctx, u["me"], m1.ID)) // the sender reading his own letter: no-op
 
-	page := inbox(t, db, u["ivan"], store.ListQuery{Folder: model.FolderArchive, BeforeID: m2.ID, Limit: 1})
+	page := inbox(t, db, u["jack"], store.ListQuery{Folder: model.FolderArchive, BeforeID: m2.ID, Limit: 1})
 	require.Len(t, page, 1)
 	require.Equal(t, m1.ID, page[0].ID)
-	require.Len(t, inbox(t, db, u["ivan"], store.ListQuery{Folder: model.FolderArchive, From: "me"}), 2)
-	_, err = db.ListMessages(ctx, u["ivan"], store.ListQuery{Folder: model.FolderArchive, From: "petr"})
+	require.Len(t, inbox(t, db, u["jack"], store.ListQuery{Folder: model.FolderArchive, From: "me"}), 2)
+	_, err = db.ListMessages(ctx, u["jack"], store.ListQuery{Folder: model.FolderArchive, From: "pete"})
 	var unknown *store.UnknownRecipientsError
 	require.ErrorAs(t, err, &unknown, "an unknown sender is an error, not an empty list")
 }
@@ -184,13 +184,13 @@ func TestMoveAndReservedFolder(t *testing.T) {
 func TestGetMessageForeignUser(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan", "eve")
-	m, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], To: []string{"ivan"}, Subject: "s", Body: "b", Kind: model.KindInfo,
+	u := seedUsers(t, db, "me", "jack", "eve")
+	m, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], To: []string{"jack"}, Subject: "s", Body: "b", Kind: model.KindInfo,
 		Attachments: []model.Attachment{{Name: "a", SHA256: "h", Size: 1}}}, nil)
 	require.NoError(t, err)
 	_, err = db.GetMessage(ctx, u["eve"], m.ID)
 	require.ErrorIs(t, err, store.ErrNotFound)
-	got, err := db.GetMessage(ctx, u["ivan"], m.ID)
+	got, err := db.GetMessage(ctx, u["jack"], m.ID)
 	require.NoError(t, err)
 	require.Equal(t, m.Attachments, got.Attachments)
 	require.True(t, got.CreatedAt.Equal(m.CreatedAt))
@@ -199,13 +199,13 @@ func TestGetMessageForeignUser(t *testing.T) {
 func TestInvalidRouteFolderFallsBackToInbox(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan")
+	u := seedUsers(t, db, "me", "jack")
 	for _, folder := range []string{model.FolderSent, "", "bad//x"} {
-		_, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], To: []string{"ivan"}, Subject: "s", Body: "b", Kind: model.KindInfo},
+		_, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], To: []string{"jack"}, Subject: "s", Body: "b", Kind: model.KindInfo},
 			func(store.RouteInput) model.Action { return model.Action{Folder: folder, MarkRead: true} })
 		require.NoError(t, err)
 	}
-	hs := inbox(t, db, u["ivan"], store.ListQuery{Folder: model.FolderInbox})
+	hs := inbox(t, db, u["jack"], store.ListQuery{Folder: model.FolderInbox})
 	require.Len(t, hs, 3)
 	for _, h := range hs {
 		require.True(t, h.Read)
@@ -215,13 +215,13 @@ func TestInvalidRouteFolderFallsBackToInbox(t *testing.T) {
 func TestSelfReplyGoesToOriginalRecipients(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan")
-	orig, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], To: []string{"ivan"}, Subject: "s", Body: "b", Kind: model.KindRequest}, nil)
+	u := seedUsers(t, db, "me", "jack")
+	orig, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], To: []string{"jack"}, Subject: "s", Body: "b", Kind: model.KindRequest}, nil)
 	require.NoError(t, err)
 	rep, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], Subject: "again", Body: "b", Kind: model.KindInfo, InReplyTo: &orig.ID}, nil)
 	require.NoError(t, err)
-	require.Equal(t, []string{"ivan"}, rep.To)
-	require.Len(t, inbox(t, db, u["ivan"], store.ListQuery{Folder: model.FolderInbox}), 2)
+	require.Equal(t, []string{"jack"}, rep.To)
+	require.Len(t, inbox(t, db, u["jack"], store.ListQuery{Folder: model.FolderInbox}), 2)
 }
 
 func TestNoRecipients(t *testing.T) {
@@ -234,16 +234,16 @@ func TestNoRecipients(t *testing.T) {
 func TestHasAttachmentAccess(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan", "petr")
+	u := seedUsers(t, db, "me", "jack", "pete")
 	sha := strings.Repeat("ab", 32)
 
 	_, err := db.CreateMessage(ctx, store.NewMessage{
-		SenderID: u["me"], To: []string{"ivan"}, Subject: "s", Body: "b", Kind: model.KindInfo,
+		SenderID: u["me"], To: []string{"jack"}, Subject: "s", Body: "b", Kind: model.KindInfo,
 		Attachments: []model.Attachment{{Name: "f.txt", SHA256: sha, Size: 3}},
 	}, nil)
 	require.NoError(t, err)
 
-	for name, want := range map[string]bool{"me": true, "ivan": true, "petr": false} {
+	for name, want := range map[string]bool{"me": true, "jack": true, "pete": false} {
 		got, err := db.HasAttachmentAccess(ctx, u[name], sha)
 		require.NoError(t, err)
 		require.Equal(t, want, got, name)

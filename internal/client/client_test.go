@@ -45,7 +45,7 @@ func newEnv(t *testing.T, cfg server.Config) *env {
 	blobs, err := blob.New(filepath.Join(dir, "blobs"), maxAtt)
 	require.NoError(t, err)
 	tokens := map[string]string{}
-	for name, admin := range map[string]bool{"me": true, "ivan": false} {
+	for name, admin := range map[string]bool{"me": true, "jack": false} {
 		tok, err := db.CreateUser(context.Background(), 0, name, admin)
 		require.NoError(t, err)
 		tokens[name] = tok
@@ -84,24 +84,24 @@ func TestSendFileRoundTrip(t *testing.T) {
 	require.EqualValues(t, len(content), ref.Size)
 
 	sent, err := me.Send(ctx, api.SendRequest{
-		To: []string{"ivan"}, Subject: "doc", Body: "see file", Kind: "info",
+		To: []string{"jack"}, Subject: "doc", Body: "see file", Kind: "info",
 		Attachments: []api.AttachmentRef{ref},
 	})
 	require.NoError(t, err)
 
-	ivan := e.client("ivan")
-	msg, err := ivan.Get(ctx, sent.ID)
+	jack := e.client("jack")
+	msg, err := jack.Get(ctx, sent.ID)
 	require.NoError(t, err)
 	require.Len(t, msg.Attachments, 1)
 	var got bytes.Buffer
-	require.NoError(t, ivan.Download(ctx, msg.Attachments[0].SHA256, msg.Attachments[0].Size, &got))
+	require.NoError(t, jack.Download(ctx, msg.Attachments[0].SHA256, msg.Attachments[0].Size, &got))
 	require.Equal(t, content, got.Bytes())
 
-	list, err := ivan.List(ctx, client.ListOptions{Unread: true})
+	list, err := jack.List(ctx, client.ListOptions{Unread: true})
 	require.NoError(t, err)
 	require.Len(t, list.Messages, 1)
-	require.NoError(t, ivan.MarkRead(ctx, sent.ID))
-	list, err = ivan.List(ctx, client.ListOptions{Unread: true})
+	require.NoError(t, jack.MarkRead(ctx, sent.ID))
+	list, err = jack.List(ctx, client.ListOptions{Unread: true})
 	require.NoError(t, err)
 	require.Empty(t, list.Messages)
 }
@@ -167,35 +167,35 @@ func TestRulesDirectoryMoveAdmin(t *testing.T) {
 	ctx := context.Background()
 	admin := e.client("me")
 
-	tok, err := admin.AdminCreateUser(ctx, "petr", false)
+	tok, err := admin.AdminCreateUser(ctx, "pete", false)
 	require.NoError(t, err)
 	require.NotEmpty(t, tok)
 	require.NoError(t, admin.AdminCreateGroup(ctx, "devs"))
-	require.NoError(t, admin.AdminAddMember(ctx, "devs", "petr"))
+	require.NoError(t, admin.AdminAddMember(ctx, "devs", "pete"))
 	dir, err := admin.Directory(ctx)
 	require.NoError(t, err)
-	require.Equal(t, []string{"petr"}, dir.Groups["devs"])
-	require.NoError(t, admin.AdminRemoveMember(ctx, "devs", "petr"))
-	rot, err := admin.AdminRotateToken(ctx, "petr")
+	require.Equal(t, []string{"pete"}, dir.Groups["devs"])
+	require.NoError(t, admin.AdminRemoveMember(ctx, "devs", "pete"))
+	rot, err := admin.AdminRotateToken(ctx, "pete")
 	require.NoError(t, err)
 	require.NotEqual(t, tok, rot)
 
-	ivan := e.client("ivan")
-	rule, err := ivan.AddRule(ctx, api.Rule{From: "me", Folder: "Archive"})
+	jack := e.client("jack")
+	rule, err := jack.AddRule(ctx, api.Rule{From: "me", Folder: "Archive"})
 	require.NoError(t, err)
-	rules, err := ivan.Rules(ctx)
+	rules, err := jack.Rules(ctx)
 	require.NoError(t, err)
 	require.Len(t, rules.Rules, 1)
-	require.NoError(t, ivan.DeleteRule(ctx, rule.ID))
-	rules, err = ivan.Rules(ctx)
+	require.NoError(t, jack.DeleteRule(ctx, rule.ID))
+	rules, err = jack.Rules(ctx)
 	require.NoError(t, err)
 	require.Empty(t, rules.Rules)
 
-	sent, err := admin.Send(ctx, api.SendRequest{To: []string{"ivan"}, Subject: "s", Body: "b", Kind: "info"})
+	sent, err := admin.Send(ctx, api.SendRequest{To: []string{"jack"}, Subject: "s", Body: "b", Kind: "info"})
 	require.NoError(t, err)
-	_, err = ivan.Move(ctx, []int64{sent.ID}, nil, "Archive")
+	_, err = jack.Move(ctx, []int64{sent.ID}, nil, "Archive")
 	require.NoError(t, err)
-	list, err := ivan.List(ctx, client.ListOptions{Folder: "Archive"})
+	list, err := jack.List(ctx, client.ListOptions{Folder: "Archive"})
 	require.NoError(t, err)
 	require.Len(t, list.Messages, 1)
 }

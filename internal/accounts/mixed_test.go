@@ -14,6 +14,6 @@ func TestForRecipientsMixedTeamsWithAccount(t *testing.T) {
 		config.Account{Name: "work", ServerURL: "http://w", Team: "corp"},
 		config.Account{Name: "home", ServerURL: "http://h", Team: "fam"},
 	)
-	_, _, err := s.ForRecipients([]string{"ivan@corp", "petr@fam"}, "home")
+	_, _, err := s.ForRecipients([]string{"jack@corp", "pete@fam"}, "home")
 	require.EqualError(t, err, "recipients belong to different teams (corp, fam); send separate letters")
 }

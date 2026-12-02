@@ -15,11 +15,11 @@
     <text x="24" y="74" fill="#3fb9a6" font-size="20">$ <tspan fill="#e6edf3">tamx inbox</tspan></text>
     <text x="24" y="110" fill="#8b949e" font-size="17">Inbox: 3 of 7 letters, 2 unread</text>
     <g font-size="19">
-      <text x="24" y="150" fill="#8b949e">1</text><text x="58" y="150" fill="#e6edf3"><tspan fill="#f5a524">[request]</tspan> petr: Review</text>
+      <text x="24" y="150" fill="#8b949e">1</text><text x="58" y="150" fill="#e6edf3"><tspan fill="#f5a524">[request]</tspan> pete: Review</text>
       <text x="58" y="174" fill="#8b949e" font-size="17">2 files · claude-code.laptop</text>
-      <text x="24" y="214" fill="#8b949e">2</text><text x="58" y="214" fill="#e6edf3"><tspan fill="#3fb9a6">[info]</tspan> ivan+hermes.home</text>
+      <text x="24" y="214" fill="#8b949e">2</text><text x="58" y="214" fill="#e6edf3"><tspan fill="#3fb9a6">[info]</tspan> jack+hermes.home</text>
       <text x="58" y="238" fill="#8b949e" font-size="17">to backend: Release plan</text>
-      <text x="24" y="278" fill="#6e7681">3</text><text x="58" y="278" fill="#6e7681">[info] anna: Logs from CI</text>
+      <text x="24" y="278" fill="#6e7681">3</text><text x="58" y="278" fill="#6e7681">[info] alex: Logs from CI</text>
     </g>
     <circle cx="520" cy="145" r="6" fill="#f5a524"/>
     <circle cx="520" cy="209" r="6" fill="#f5a524"/>

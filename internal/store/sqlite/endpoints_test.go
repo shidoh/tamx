@@ -29,7 +29,7 @@ func ids(hs []store.Header) []int64 {
 func TestTouchEndpointAndList(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan")
+	u := seedUsers(t, db, "me", "jack")
 	touch(t, db, u["me"], "hermes.home")
 	touch(t, db, u["me"], "cli.laptop")
 	touch(t, db, u["me"], "cli.laptop") // upsert
@@ -41,17 +41,17 @@ func TestTouchEndpointAndList(t *testing.T) {
 func TestSelfDelivery(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan")
+	u := seedUsers(t, db, "me", "jack")
 	require.NoError(t, db.CreateGroup(ctx, 0, "backend"))
 	require.NoError(t, db.AddMember(ctx, 0, "backend", "me"))
-	require.NoError(t, db.AddMember(ctx, 0, "backend", "ivan"))
+	require.NoError(t, db.AddMember(ctx, 0, "backend", "jack"))
 
 	personal := send(t, db, u["me"], model.KindInfo, "me")
 	require.Equal(t, []int64{personal.ID}, ids(inbox(t, db, u["me"], store.ListQuery{})))
 
 	group := send(t, db, u["me"], model.KindInfo, "backend")
 	require.Equal(t, []int64{personal.ID}, ids(inbox(t, db, u["me"], store.ListQuery{})), "no copy through a group")
-	require.Equal(t, []int64{group.ID}, ids(inbox(t, db, u["ivan"], store.ListQuery{})))
+	require.Equal(t, []int64{group.ID}, ids(inbox(t, db, u["jack"], store.ListQuery{})))
 
 	// personally and through the group: one copy
 	both := send(t, db, u["me"], model.KindInfo, "backend", "me")
@@ -61,7 +61,7 @@ func TestSelfDelivery(t *testing.T) {
 
 func TestEndpointTargeting(t *testing.T) {
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan")
+	u := seedUsers(t, db, "me", "jack")
 	touch(t, db, u["me"], "hermes.home")
 	touch(t, db, u["me"], "cli.laptop")
 
@@ -73,42 +73,42 @@ func TestEndpointTargeting(t *testing.T) {
 	require.Equal(t, []int64{m.ID}, ids(inbox(t, db, u["me"], store.ListQuery{})), "no endpoint means everything")
 
 	// another person writes to an endpoint
-	fromIvan := send(t, db, u["ivan"], model.KindInfo, "me+cli.laptop")
+	fromIvan := send(t, db, u["jack"], model.KindInfo, "me+cli.laptop")
 	require.Equal(t, []int64{fromIvan.ID}, ids(inbox(t, db, u["me"], store.ListQuery{Endpoint: "cli.laptop"})))
 
 	// personally and through an endpoint: one copy, visible everywhere
-	both := send(t, db, u["ivan"], model.KindInfo, "me+hermes.home", "me")
+	both := send(t, db, u["jack"], model.KindInfo, "me+hermes.home", "me")
 	require.Equal(t, []int64{both.ID, fromIvan.ID}, ids(inbox(t, db, u["me"], store.ListQuery{Endpoint: "cli.laptop"})))
 
 	// an untargeted letter is visible in every endpoint
-	plain := send(t, db, u["ivan"], model.KindInfo, "me")
+	plain := send(t, db, u["jack"], model.KindInfo, "me")
 	require.Contains(t, ids(inbox(t, db, u["me"], store.ListQuery{Endpoint: "hermes.home"})), plain.ID)
 }
 
 func TestUnknownEndpoint(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan")
+	u := seedUsers(t, db, "me", "jack")
 	require.NoError(t, db.CreateGroup(ctx, 0, "backend"))
-	touch(t, db, u["ivan"], "cli.pc")
+	touch(t, db, u["jack"], "cli.pc")
 
 	_, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"],
-		To:      []string{"ivan+cli.pc", "ivan+hermes.home", "backend+cli.pc", "ghost+cli.pc", "me+cli.pc"},
+		To:      []string{"jack+cli.pc", "jack+hermes.home", "backend+cli.pc", "ghost+cli.pc", "me+cli.pc"},
 		Subject: "s", Body: "b", Kind: model.KindInfo}, nil)
 	var ue *store.UnknownRecipientsError
 	require.True(t, errors.As(err, &ue))
-	require.Equal(t, []string{"backend+cli.pc", "ghost+cli.pc", "ivan+hermes.home", "me+cli.pc"}, ue.Names)
-	require.Empty(t, inbox(t, db, u["ivan"], store.ListQuery{}))
+	require.Equal(t, []string{"backend+cli.pc", "ghost+cli.pc", "jack+hermes.home", "me+cli.pc"}, ue.Names)
+	require.Empty(t, inbox(t, db, u["jack"], store.ListQuery{}))
 }
 
 func TestAwaitingExcludesLettersToSelf(t *testing.T) {
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan")
+	u := seedUsers(t, db, "me", "jack")
 	touch(t, db, u["me"], "hermes.home")
 
 	send(t, db, u["me"], model.KindRequest, "me")
 	send(t, db, u["me"], model.KindRequest, "me+hermes.home", "me")
-	mixed := send(t, db, u["me"], model.KindRequest, "me+hermes.home", "ivan")
+	mixed := send(t, db, u["me"], model.KindRequest, "me+hermes.home", "jack")
 	require.Equal(t, []int64{mixed.ID}, ids(inbox(t, db, u["me"], store.ListQuery{Awaiting: true})))
 }
 
@@ -131,21 +131,21 @@ func replyFrom(t *testing.T, db *DB, from int64, endpoint string, id int64, all 
 func TestSenderEndpointIsPartOfFrom(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan")
-	m := sendFrom(t, db, u["me"], "cli.laptop", "ivan")
+	u := seedUsers(t, db, "me", "jack")
+	m := sendFrom(t, db, u["me"], "cli.laptop", "jack")
 	require.Equal(t, "me+cli.laptop", m.From)
-	got, err := db.GetMessage(ctx, u["ivan"], m.ID)
+	got, err := db.GetMessage(ctx, u["jack"], m.ID)
 	require.NoError(t, err)
 	require.Equal(t, "me+cli.laptop", got.From)
-	hs := inbox(t, db, u["ivan"], store.ListQuery{From: "me"})
+	hs := inbox(t, db, u["jack"], store.ListQuery{From: "me"})
 	require.Len(t, hs, 1, "from= filters by the person")
 	require.Equal(t, "me+cli.laptop", hs[0].From)
-	require.Equal(t, "me", sendFrom(t, db, u["me"], "", "ivan").From)
+	require.Equal(t, "me", sendFrom(t, db, u["me"], "", "jack").From)
 }
 
 func TestReplyReturnsToSenderEndpoint(t *testing.T) {
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan")
+	u := seedUsers(t, db, "me", "jack")
 	for _, ep := range []string{"hermes.home", "cli.laptop"} {
 		touch(t, db, u["me"], ep)
 	}
@@ -171,8 +171,8 @@ func TestReplyReturnsToSenderEndpoint(t *testing.T) {
 	require.Equal(t, []string{"me"}, rep.To)
 
 	// another person's reply is targeted at my writing endpoint
-	toIvan := sendFrom(t, db, u["me"], "cli.laptop", "ivan")
-	rep, err = replyFrom(t, db, u["ivan"], "", toIvan.ID, false)
+	toIvan := sendFrom(t, db, u["me"], "cli.laptop", "jack")
+	rep, err = replyFrom(t, db, u["jack"], "", toIvan.ID, false)
 	require.NoError(t, err)
 	require.Equal(t, []string{"me+cli.laptop"}, rep.To)
 	require.Contains(t, ids("cli.laptop"), rep.ID)
@@ -181,12 +181,12 @@ func TestReplyReturnsToSenderEndpoint(t *testing.T) {
 
 func TestReplyAllGivesNoCopyToReplier(t *testing.T) {
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan", "petr")
+	u := seedUsers(t, db, "me", "jack", "pete")
 	touch(t, db, u["me"], "cli.laptop")
-	orig := sendFrom(t, db, u["ivan"], "", "me", "petr")
+	orig := sendFrom(t, db, u["jack"], "", "me", "pete")
 	rep, err := replyFrom(t, db, u["me"], "cli.laptop", orig.ID, true)
 	require.NoError(t, err)
-	require.Equal(t, []string{"ivan", "petr"}, rep.To)
+	require.Equal(t, []string{"jack", "pete"}, rep.To)
 	require.NotContains(t, ids(inbox(t, db, u["me"], store.ListQuery{})), rep.ID)
 }
 
@@ -204,13 +204,13 @@ func TestGroupOfOnlySenderHasNoRecipients(t *testing.T) {
 func TestMarkReadOwnSentLetter(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan", "eve")
-	m := send(t, db, u["me"], model.KindInfo, "ivan")
+	u := seedUsers(t, db, "me", "jack", "eve")
+	m := send(t, db, u["me"], model.KindInfo, "jack")
 	require.NoError(t, db.MarkRead(ctx, u["me"], m.ID), "the sender reading his own letter is a no-op")
 	require.ErrorIs(t, db.MarkRead(ctx, u["eve"], m.ID), store.ErrNotFound)
 	require.ErrorIs(t, db.MarkRead(ctx, u["me"], 999), store.ErrNotFound)
-	require.NoError(t, db.MarkRead(ctx, u["ivan"], m.ID))
-	require.True(t, inbox(t, db, u["ivan"], store.ListQuery{})[0].Read)
+	require.NoError(t, db.MarkRead(ctx, u["jack"], m.ID))
+	require.True(t, inbox(t, db, u["jack"], store.ListQuery{})[0].Read)
 }
 
 // touch records a visit from the endpoint and fails the test on error.

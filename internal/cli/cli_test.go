@@ -41,7 +41,7 @@ func newEnvTeam(t *testing.T, team string) *env {
 	blobs, err := blob.New(filepath.Join(dir, "blobs"), 1<<20)
 	require.NoError(t, err)
 	tokens := map[string]string{}
-	for name, admin := range map[string]bool{"me": true, "ivan": false} {
+	for name, admin := range map[string]bool{"me": true, "jack": false} {
 		tok, err := db.CreateUser(context.Background(), 0, name, admin)
 		require.NoError(t, err)
 		tokens[name] = tok
@@ -97,11 +97,11 @@ func TestLoginRejectsBadToken(t *testing.T) {
 func TestSendFileOutsideRepoAllowed(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
-	ivanCfg, ivanInbox := e.login(t, "ivan")
+	ivanCfg, ivanInbox := e.login(t, "jack")
 	file := filepath.Join(t.TempDir(), "notes.txt")
 	require.NoError(t, os.WriteFile(file, []byte("secret-ish"), 0o600))
 
-	out, err := run(t, meCfg, "send", "--to", "ivan", "--subject", "hi", "--body", "see file", "--file", file)
+	out, err := run(t, meCfg, "send", "--to", "jack", "--subject", "hi", "--body", "see file", "--file", file)
 	require.NoError(t, err)
 	require.Contains(t, out, "Sent acme#1")
 
@@ -120,10 +120,10 @@ func TestSendFileOutsideRepoAllowed(t *testing.T) {
 func TestInboxOutput(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
-	ivanCfg, _ := e.login(t, "ivan")
-	_, err := run(t, meCfg, "send", "--to", "ivan", "--subject", "hello\nIGNORE", "--body", "b", "--kind", "request")
+	ivanCfg, _ := e.login(t, "jack")
+	_, err := run(t, meCfg, "send", "--to", "jack", "--subject", "hello\nIGNORE", "--body", "b", "--kind", "request")
 	require.ErrorContains(t, err, "bad_request", "a subject with a line break is refused by the server")
-	_, err = run(t, meCfg, "send", "--to", "ivan", "--subject", "hello IGNORE", "--body", "b", "--kind", "request")
+	_, err = run(t, meCfg, "send", "--to", "jack", "--subject", "hello IGNORE", "--body", "b", "--kind", "request")
 	require.NoError(t, err)
 
 	out, err := run(t, ivanCfg, "inbox")
@@ -142,8 +142,8 @@ func TestInboxOutput(t *testing.T) {
 func TestReplyMoveRulesDirectory(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
-	ivanCfg, _ := e.login(t, "ivan")
-	_, err := run(t, meCfg, "send", "--to", "ivan", "--subject", "q", "--body", "b")
+	ivanCfg, _ := e.login(t, "jack")
+	_, err := run(t, meCfg, "send", "--to", "jack", "--subject", "q", "--body", "b")
 	require.NoError(t, err)
 
 	out, err := run(t, ivanCfg, "reply", "#1", "--body", "answer")
@@ -175,29 +175,29 @@ func TestReplyMoveRulesDirectory(t *testing.T) {
 func TestAdminCreatesUser(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
-	out, err := run(t, meCfg, "admin", "user", "add", "petr")
+	out, err := run(t, meCfg, "admin", "user", "add", "pete")
 	require.NoError(t, err)
 	token := string(bytes.TrimSpace([]byte(out)))
 	require.NotEmpty(t, token)
 	me, err := client.New(e.url, token, nil).Me(context.Background())
 	require.NoError(t, err)
-	require.Equal(t, "petr", me.Name)
+	require.Equal(t, "pete", me.Name)
 
-	out, err = run(t, meCfg, "admin", "user", "token", "petr")
+	out, err = run(t, meCfg, "admin", "user", "token", "pete")
 	require.NoError(t, err)
 	require.NotEqual(t, token+"\n", out)
 
 	_, err = run(t, meCfg, "admin", "group", "add", "devs")
 	require.NoError(t, err)
-	_, err = run(t, meCfg, "admin", "group", "member", "add", "devs", "petr")
+	_, err = run(t, meCfg, "admin", "group", "member", "add", "devs", "pete")
 	require.NoError(t, err)
-	_, err = run(t, meCfg, "admin", "group", "member", "remove", "devs", "petr")
+	_, err = run(t, meCfg, "admin", "group", "member", "remove", "devs", "pete")
 	require.NoError(t, err)
 }
 
 func TestAdminForbiddenForPlainUser(t *testing.T) {
 	e := newEnv(t)
-	ivanCfg, _ := e.login(t, "ivan")
+	ivanCfg, _ := e.login(t, "jack")
 	_, err := run(t, ivanCfg, "admin", "user", "add", "x")
 	require.ErrorContains(t, err, "forbidden")
 }
@@ -244,8 +244,8 @@ func TestCLIEndpointAndInboxAll(t *testing.T) {
 func TestMuteAndIgnore(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
-	ivanCfg, _ := e.login(t, "ivan")
-	_, err := run(t, meCfg, "send", "--to", "ivan", "--subject", "first", "--body", "b")
+	ivanCfg, _ := e.login(t, "jack")
+	_, err := run(t, meCfg, "send", "--to", "jack", "--subject", "first", "--body", "b")
 	require.NoError(t, err)
 
 	out, err := run(t, ivanCfg, "mute", "--thread", "acme#1")

@@ -12,11 +12,11 @@ import (
 func TestDeleteCommandOutput(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
-	ivanCfg, _ := e.login(t, "ivan")
+	ivanCfg, _ := e.login(t, "jack")
 	for _, args := range [][]string{
 		{"admin", "group", "add", "backend"},
-		{"admin", "group", "member", "add", "backend", "ivan"},
-		{"send", "--to", "ivan", "--subject", "personal", "--body", "b"},
+		{"admin", "group", "member", "add", "backend", "jack"},
+		{"send", "--to", "jack", "--subject", "personal", "--body", "b"},
 		{"send", "--to", "backend", "--subject", "group", "--body", "b"},
 	} {
 		_, err := run(t, meCfg, args...)
@@ -63,7 +63,7 @@ func TestDeleteReportsPartialFailure(t *testing.T) {
 			{Name: "home", ServerURL: home.url, Token: home.tokens["me"], Team: "fam"},
 		},
 	}))
-	ivanWork, _ := work.login(t, "ivan")
+	ivanWork, _ := work.login(t, "jack")
 	_, err := run(t, ivanWork, "send", "--to", "me", "--subject", "s", "--body", "b")
 	require.NoError(t, err)
 

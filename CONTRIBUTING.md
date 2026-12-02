@@ -22,7 +22,7 @@ CI runs the same on Linux, macOS and Windows (end-to-end on Linux and macOS).
 - Update `docs/` and add a line under `## [Unreleased]` in `CHANGELOG.md` for anything users notice.
 - Commit messages are one line in English, in conventional style: `fix: reject empty group name`,
   `feat: ...`, `docs: ...`, `test: ...`, `chore: ...`.
-- Use neutral examples (`sam`, `ivan`, team `corp`, `example.com`). No real names, hosts, tokens or
+- Use neutral examples (`sam`, `jack`, team `corp`, `example.com`). No real names, hosts, tokens or
   other personal data in code, tests, docs or issues.
 - Report security problems privately, see [SECURITY.md](SECURITY.md).
 

@@ -16,9 +16,9 @@ import (
 func TestCommandsTakePositionsOfTheLastList(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
-	ivanCfg, _ := e.login(t, "ivan")
+	ivanCfg, _ := e.login(t, "jack")
 	for _, s := range []string{"a", "b", "c"} {
-		mustRun(t, meCfg, "send", "--to", "ivan", "--subject", s, "--body", "body "+s)
+		mustRun(t, meCfg, "send", "--to", "jack", "--subject", s, "--body", "body "+s)
 	}
 
 	out := mustRun(t, ivanCfg, "inbox")
@@ -29,7 +29,7 @@ func TestCommandsTakePositionsOfTheLastList(t *testing.T) {
 	require.Regexp(t, `^3  .*: a \(0 files\) \*$`, lines[4])
 
 	require.Equal(t, "No messages.\n", mustRun(t, meCfg, "inbox"), "another user's listing is kept apart")
-	mustRun(t, meCfg, "send", "--to", "ivan", "--subject", "d", "--body", "late")
+	mustRun(t, meCfg, "send", "--to", "jack", "--subject", "d", "--body", "late")
 
 	out = mustRun(t, ivanCfg, "read", "3")
 	require.Contains(t, out, "Subject: a\n")
@@ -48,8 +48,8 @@ func TestCommandsTakePositionsOfTheLastList(t *testing.T) {
 func TestPositionsNeedAList(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
-	ivanCfg, _ := e.login(t, "ivan")
-	mustRun(t, meCfg, "send", "--to", "ivan", "--subject", "s", "--body", "b")
+	ivanCfg, _ := e.login(t, "jack")
+	mustRun(t, meCfg, "send", "--to", "jack", "--subject", "s", "--body", "b")
 
 	_, err := run(t, ivanCfg, "read", "1")
 	require.ErrorContains(t, err, "run tamx inbox first")
@@ -72,10 +72,10 @@ func TestPositionsNeedAList(t *testing.T) {
 func TestDeleteLongPositionRange(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
-	ivanCfg, _ := e.login(t, "ivan")
+	ivanCfg, _ := e.login(t, "jack")
 	const n = 105
 	for i := 0; i < n; i++ {
-		mustRun(t, meCfg, "send", "--to", "ivan", "--subject", fmt.Sprint(i), "--body", "b")
+		mustRun(t, meCfg, "send", "--to", "jack", "--subject", fmt.Sprint(i), "--body", "b")
 	}
 	mustRun(t, ivanCfg, "inbox", "--limit", "200")
 	out := mustRun(t, ivanCfg, "delete", fmt.Sprintf("1-%d", n))
@@ -94,8 +94,8 @@ func TestPositionsAcrossAccounts(t *testing.T) {
 			{Name: "home", ServerURL: home.url, Token: home.tokens["me"], Team: "fam"},
 		},
 	}))
-	ivanWork, _ := work.login(t, "ivan")
-	ivanHome, _ := home.login(t, "ivan")
+	ivanWork, _ := work.login(t, "jack")
+	ivanHome, _ := home.login(t, "jack")
 	mustRun(t, ivanWork, "send", "--to", "me", "--subject", "from work", "--body", "w")
 	mustRun(t, ivanHome, "send", "--to", "me", "--subject", "from home", "--body", "h")
 
@@ -112,8 +112,8 @@ func TestPositionsAcrossAccounts(t *testing.T) {
 func TestEmptyListingKeepsThePositions(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
-	ivanCfg, _ := e.login(t, "ivan")
-	mustRun(t, meCfg, "send", "--to", "ivan", "--subject", "question", "--body", "b", "--kind", "request")
+	ivanCfg, _ := e.login(t, "jack")
+	mustRun(t, meCfg, "send", "--to", "jack", "--subject", "question", "--body", "b", "--kind", "request")
 	mustRun(t, ivanCfg, "inbox")
 	mustRun(t, ivanCfg, "read", "1")
 	require.Equal(t, "No messages.\n", mustRun(t, ivanCfg, "inbox", "--unread"))
@@ -124,9 +124,9 @@ func TestEmptyListingKeepsThePositions(t *testing.T) {
 func TestThreadTakesAPosition(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
-	ivanCfg, _ := e.login(t, "ivan")
-	mustRun(t, meCfg, "send", "--to", "ivan", "--subject", "noisy", "--body", "b")
-	mustRun(t, meCfg, "send", "--to", "ivan", "--subject", "other", "--body", "b")
+	ivanCfg, _ := e.login(t, "jack")
+	mustRun(t, meCfg, "send", "--to", "jack", "--subject", "noisy", "--body", "b")
+	mustRun(t, meCfg, "send", "--to", "jack", "--subject", "other", "--body", "b")
 	mustRun(t, ivanCfg, "inbox")
 	require.Equal(t, "Added rule 1.\n", mustRun(t, ivanCfg, "mute", "--thread", "2"))
 	require.Equal(t, "Added rule 2.\n", mustRun(t, ivanCfg, "rules", "add", "--thread", "1", "--folder", "Other"))
@@ -140,7 +140,7 @@ func TestThreadTakesAPosition(t *testing.T) {
 func TestSentPositionsExplainWhyTheyCannotBeMoved(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
-	mustRun(t, meCfg, "send", "--to", "ivan", "--subject", "sent one", "--body", "b")
+	mustRun(t, meCfg, "send", "--to", "jack", "--subject", "sent one", "--body", "b")
 	require.Contains(t, mustRun(t, meCfg, "inbox", "--folder", "Sent"), ": sent one (")
 	require.Contains(t, mustRun(t, meCfg, "read", "1"), "Subject: sent one\n", "reading a sent letter works")
 	for _, args := range [][]string{{"delete", "1"}, {"move", "--to-folder", "Archive", "1"}} {
@@ -164,7 +164,7 @@ func TestMoveReportsPartialFailure(t *testing.T) {
 			{Name: "home", ServerURL: home.url, Token: home.tokens["me"], Team: "fam"},
 		},
 	}))
-	ivanWork, _ := work.login(t, "ivan")
+	ivanWork, _ := work.login(t, "jack")
 	mustRun(t, ivanWork, "send", "--to", "me", "--subject", "s", "--body", "b")
 
 	_, err := run(t, cfgPath, "move", "--to-folder", "Archive", "acme#1", "fam#99")

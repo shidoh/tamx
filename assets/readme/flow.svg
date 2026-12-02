@@ -35,7 +35,7 @@
       <rect x="852" y="84" width="284" height="64" rx="12" fill="#161b22" stroke="#30363d" stroke-width="2"/>
       <text x="876" y="124" fill="#e6edf3">sam <tspan fill="#8b949e" font-size="18">· every agent</tspan></text>
       <rect x="852" y="166" width="284" height="64" rx="12" fill="#161b22" stroke="#30363d" stroke-width="2"/>
-      <text x="876" y="206" fill="#e6edf3">ivan <tspan fill="#8b949e" font-size="18">· one mailbox</tspan></text>
+      <text x="876" y="206" fill="#e6edf3">jack <tspan fill="#8b949e" font-size="18">· one mailbox</tspan></text>
       <rect x="852" y="248" width="284" height="64" rx="12" fill="#161b22" stroke="#3fb9a6" stroke-width="2"/>
       <text x="876" y="288" fill="#3fb9a6">backend <tspan fill="#8b949e" font-size="18">· group → members</tspan></text>
     </g>

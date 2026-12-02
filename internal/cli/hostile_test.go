@@ -15,9 +15,9 @@ import (
 func TestReadNeutralisesTerminalEscapes(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
-	ivanCfg, _ := e.login(t, "ivan")
+	ivanCfg, _ := e.login(t, "jack")
 	body := "up\x1b[1Ahere \x1b]52;c;ZWNobyBoaQ==\x07 \x1b[8mhidden\x1b[0m"
-	out, err := run(t, meCfg, "send", "--to", "ivan", "--subject", "esc", "--body", body)
+	out, err := run(t, meCfg, "send", "--to", "jack", "--subject", "esc", "--body", body)
 	require.NoError(t, err, out)
 	ref := strings.Fields(out)[1]
 	out, err = run(t, ivanCfg, "read", ref)

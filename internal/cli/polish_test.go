@@ -25,10 +25,10 @@ import (
 func TestNameTakenErrors(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
-	_, err := run(t, meCfg, "admin", "user", "add", "ivan")
-	require.EqualError(t, err, "conflict: name ivan is already taken by a user")
-	_, err = run(t, meCfg, "admin", "group", "add", "ivan")
-	require.EqualError(t, err, "conflict: name ivan is already taken by a user")
+	_, err := run(t, meCfg, "admin", "user", "add", "jack")
+	require.EqualError(t, err, "conflict: name jack is already taken by a user")
+	_, err = run(t, meCfg, "admin", "group", "add", "jack")
+	require.EqualError(t, err, "conflict: name jack is already taken by a user")
 	_, err = run(t, meCfg, "admin", "group", "add", "devs")
 	require.NoError(t, err)
 	_, err = run(t, meCfg, "admin", "user", "add", "devs")
@@ -38,8 +38,8 @@ func TestNameTakenErrors(t *testing.T) {
 func TestDisabledUserError(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
-	ivanCfg, _ := e.login(t, "ivan")
-	_, err := run(t, meCfg, "admin", "user", "disable", "ivan")
+	ivanCfg, _ := e.login(t, "jack")
+	_, err := run(t, meCfg, "admin", "user", "disable", "jack")
 	require.NoError(t, err)
 	_, err = run(t, ivanCfg, "inbox")
 	require.EqualError(t, err, "unauthorized: token rejected: user is disabled or token is invalid")
@@ -62,17 +62,17 @@ func TestFolderDotSegmentsRejected(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
 	for _, f := range []string{".", "..", "a/../b", "x/."} {
-		_, err := run(t, meCfg, "rules", "add", "--from", "ivan", "--folder", f)
+		_, err := run(t, meCfg, "rules", "add", "--from", "jack", "--folder", f)
 		require.ErrorContains(t, err, "bad_request", f)
 	}
-	_, err := run(t, meCfg, "rules", "add", "--from", "ivan", "--folder", "a.b/c..d")
+	_, err := run(t, meCfg, "rules", "add", "--from", "jack", "--folder", "a.b/c..d")
 	require.NoError(t, err)
 }
 
 func TestRulesAddThreadByLetterNumber(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
-	out, err := run(t, meCfg, "send", "--to", "ivan", "--subject", "s", "--body", "b")
+	out, err := run(t, meCfg, "send", "--to", "jack", "--subject", "s", "--body", "b")
 	require.NoError(t, err)
 	ref := strings.Fields(out)[1]
 	_, err = run(t, meCfg, "rules", "add", "--thread", ref, "--folder", "Later")
@@ -96,7 +96,7 @@ func TestNoDuplicatedOpenError(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
 	missing := filepath.Join(t.TempDir(), "nope.txt")
-	_, err := run(t, meCfg, "send", "--to", "ivan", "--subject", "s", "--body", "b", "--file", missing)
+	_, err := run(t, meCfg, "send", "--to", "jack", "--subject", "s", "--body", "b", "--file", missing)
 	require.Error(t, err)
 	require.Equal(t, 1, strings.Count(err.Error(), "open "), err.Error())
 }

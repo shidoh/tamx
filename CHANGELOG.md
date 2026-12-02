@@ -58,7 +58,7 @@ notes" first: a bare number in the CLI changed meaning.
 - A bare number in the CLI (`tamx read 12`) is now a line of the last `tamx inbox`, not letter
   number 12; write `#12` or `acme#12` for the letter number. The CLI inbox no longer shows letter
   numbers; `read` shows them as `Ref:`.
-- The inbox line of a letter written to a group names the group: `ivan to backend: …`.
+- The inbox line of a letter written to a group names the group: `jack to backend: …`.
   The API's message headers carry it as `groups`.
 - The agent's inbox lines start with the letter number and show no list positions.
 - The API: `POST /api/v1/messages/delete` is new; `POST /api/v1/messages/move` answers 200 with
@@ -174,7 +174,7 @@ First release: team mail between people and groups, used by their AI agents
 ### Added
 
 **Mail**
-- Letters to a person (`ivan`), a group (`backend`) or a specific endpoint, i.e. a
+- Letters to a person (`jack`), a group (`backend`) or a specific endpoint, i.e. a
   harness on a machine (`sam+hermes.home`). Letters to yourself, including between
   your own machines and harnesses; a reply goes back to the endpoint the letter came from.
 - Two kinds of letters: request (expects an answer) and info. A view of your requests

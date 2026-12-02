@@ -31,13 +31,13 @@ func TestLoginSecondAccountAndDefault(t *testing.T) {
 		{Name: "home", ServerURL: home.url, Token: home.tokens["me"], Team: "fam"},
 	}, got.Accounts)
 
-	_, err = run(t, cfgPath, "login", "--server", home.url, "--token", home.tokens["ivan"], "--account", "home", "--default")
+	_, err = run(t, cfgPath, "login", "--server", home.url, "--token", home.tokens["jack"], "--account", "home", "--default")
 	require.NoError(t, err)
 	got, err = config.Read(cfgPath)
 	require.NoError(t, err)
 	require.Equal(t, "home", got.DefaultAccount)
 	require.Len(t, got.Accounts, 2, "login replaces an account of the same name")
-	require.Equal(t, home.tokens["ivan"], got.Accounts[1].Token)
+	require.Equal(t, home.tokens["jack"], got.Accounts[1].Token)
 
 	_, err = run(t, cfgPath, "login", "--server", home.url, "--token", home.tokens["me"], "--account", "Bad Name")
 	require.ErrorContains(t, err, "account name")
@@ -54,9 +54,9 @@ func TestCLIAccountsSendInboxRead(t *testing.T) {
 			{Name: "home", ServerURL: home.url, Token: home.tokens["me"], Team: "fam"},
 		},
 	}))
-	ivanHome, _ := home.login(t, "ivan")
+	ivanHome, _ := home.login(t, "jack")
 
-	out, err := run(t, cfgPath, "send", "--to", "ivan@fam", "--subject", "hi fam", "--body", "b")
+	out, err := run(t, cfgPath, "send", "--to", "jack@fam", "--subject", "hi fam", "--body", "b")
 	require.NoError(t, err)
 	require.Contains(t, out, "Sent fam#1")
 	out, err = run(t, ivanHome, "inbox")
@@ -67,7 +67,7 @@ func TestCLIAccountsSendInboxRead(t *testing.T) {
 	require.NoError(t, err)
 	out, err = run(t, cfgPath, "inbox")
 	require.NoError(t, err)
-	require.Regexp(t, `\n1  \S+ \S+ \[info\] ivan\+cli\.laptop: back`, out)
+	require.Regexp(t, `\n1  \S+ \S+ \[info\] jack\+cli\.laptop: back`, out)
 	out, err = run(t, cfgPath, "--account", "work", "inbox")
 	require.NoError(t, err)
 	require.Equal(t, "No messages.\n", out)
@@ -103,7 +103,7 @@ func TestLegacyConfigStillWorks(t *testing.T) {
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
 	body := fmt.Sprintf("server_url = %q\ntoken = %q\nmachine = \"laptop\"\ninbox_dir = %q\n", e.url, e.tokens["me"], t.TempDir())
 	require.NoError(t, os.WriteFile(cfgPath, []byte(body), 0o600))
-	out, err := run(t, cfgPath, "send", "--to", "ivan@acme", "--subject", "s", "--body", "b")
+	out, err := run(t, cfgPath, "send", "--to", "jack@acme", "--subject", "s", "--body", "b")
 	require.NoError(t, err)
 	require.Contains(t, out, "Sent acme#1")
 	raw, err := os.ReadFile(cfgPath)
@@ -118,7 +118,7 @@ func TestLoginRefusesSecondAccountOfSameTeam(t *testing.T) {
 	require.NoError(t, err)
 	before, err := os.ReadFile(cfgPath)
 	require.NoError(t, err)
-	_, err = run(t, cfgPath, "login", "--server", e.url, "--token", e.tokens["ivan"], "--account", "other")
+	_, err = run(t, cfgPath, "login", "--server", e.url, "--token", e.tokens["jack"], "--account", "other")
 	require.EqualError(t, err, "account work already uses team acme")
 	after, err := os.ReadFile(cfgPath)
 	require.NoError(t, err)
@@ -165,15 +165,15 @@ func TestInboxFromNameKnownInOneAccount(t *testing.T) {
 			{Name: "home", ServerURL: home.url, Token: home.tokens["me"], Team: "fam"},
 		},
 	}))
-	_, err := run(t, cfgPath, "--account", "home", "admin", "user", "add", "petr")
+	_, err := run(t, cfgPath, "--account", "home", "admin", "user", "add", "pete")
 	require.NoError(t, err)
 
-	out, err := run(t, cfgPath, "inbox", "--from", "petr")
+	out, err := run(t, cfgPath, "inbox", "--from", "pete")
 	require.NoError(t, err)
 	require.Equal(t, "No messages.\n", out)
 
 	_, err = run(t, cfgPath, "inbox", "--from", "nobody")
 	require.ErrorContains(t, err, "unknown_recipients")
-	_, err = run(t, cfgPath, "--account", "work", "inbox", "--from", "petr")
+	_, err = run(t, cfgPath, "--account", "work", "inbox", "--from", "pete")
 	require.ErrorContains(t, err, "unknown_recipients")
 }

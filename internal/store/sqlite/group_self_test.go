@@ -15,10 +15,10 @@ import (
 func TestGroupLetterReachesSendersOtherEndpoints(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan")
+	u := seedUsers(t, db, "me", "jack")
 	require.NoError(t, db.CreateGroup(ctx, 0, "backend"))
 	require.NoError(t, db.AddMember(ctx, 0, "backend", "me"))
-	require.NoError(t, db.AddMember(ctx, 0, "backend", "ivan"))
+	require.NoError(t, db.AddMember(ctx, 0, "backend", "jack"))
 	for _, ep := range []string{"hermes.home", "cli.laptop", "claude.laptop"} {
 		touch(t, db, u["me"], ep)
 	}
@@ -30,17 +30,17 @@ func TestGroupLetterReachesSendersOtherEndpoints(t *testing.T) {
 	}
 	require.Empty(t, inbox(t, db, u["me"], store.ListQuery{Endpoint: "hermes.home"}), "no echo to the writer")
 	require.Equal(t, []int64{m.ID}, ids(inbox(t, db, u["me"], store.ListQuery{Endpoint: "hermes.home", All: true})))
-	require.Equal(t, []int64{m.ID}, ids(inbox(t, db, u["ivan"], store.ListQuery{})))
+	require.Equal(t, []int64{m.ID}, ids(inbox(t, db, u["jack"], store.ListQuery{})))
 }
 
 // Naming the writing endpoint as well asks for a copy there: nothing is hidden.
 func TestGroupLetterWithOwnWritingEndpointListed(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan")
+	u := seedUsers(t, db, "me", "jack")
 	require.NoError(t, db.CreateGroup(ctx, 0, "backend"))
 	require.NoError(t, db.AddMember(ctx, 0, "backend", "me"))
-	require.NoError(t, db.AddMember(ctx, 0, "backend", "ivan"))
+	require.NoError(t, db.AddMember(ctx, 0, "backend", "jack"))
 	touch(t, db, u["me"], "hermes.home")
 	touch(t, db, u["me"], "cli.laptop")
 
@@ -75,16 +75,16 @@ func TestGroupOfOnlySenderReachesHisOtherEndpoints(t *testing.T) {
 func TestHeaderNamesRecipientGroups(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
-	u := seedUsers(t, db, "me", "ivan")
+	u := seedUsers(t, db, "me", "jack")
 	for _, g := range []string{"backend", "ops"} {
 		require.NoError(t, db.CreateGroup(ctx, 0, g))
-		require.NoError(t, db.AddMember(ctx, 0, g, "ivan"))
+		require.NoError(t, db.AddMember(ctx, 0, g, "jack"))
 	}
 
-	personal := send(t, db, u["me"], model.KindInfo, "ivan")
-	grouped := send(t, db, u["me"], model.KindInfo, "ops", "ivan", "backend")
+	personal := send(t, db, u["me"], model.KindInfo, "jack")
+	grouped := send(t, db, u["me"], model.KindInfo, "ops", "jack", "backend")
 
-	hs := inbox(t, db, u["ivan"], store.ListQuery{})
+	hs := inbox(t, db, u["jack"], store.ListQuery{})
 	require.Equal(t, []int64{grouped.ID, personal.ID}, ids(hs))
 	require.Equal(t, []string{"ops", "backend"}, hs[0].Groups)
 	require.Empty(t, hs[1].Groups)

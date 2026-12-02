@@ -99,7 +99,7 @@ func (t *tools) apiFail(account string, err error) *mcp.CallToolResult {
 }
 
 type sendIn struct {
-	To      []string `json:"to" jsonschema:"recipients: user or group names, name@team for another team you have an account in, or name+endpoint for one harness on one machine (e.g. ivan+hermes.home); write to yourself the same way"`
+	To      []string `json:"to" jsonschema:"recipients: user or group names, name@team for another team you have an account in, or name+endpoint for one harness on one machine (e.g. jack+hermes.home); write to yourself the same way"`
 	Subject string   `json:"subject" jsonschema:"short subject line"`
 	Body    string   `json:"body" jsonschema:"letter text; keep it short, put documents in files"`
 	Kind    string   `json:"kind,omitempty" jsonschema:"request (an answer is expected) or info (default)"`

@@ -40,7 +40,7 @@ func (e *env) uploadBlob(t *testing.T, size int) api.BlobRef {
 func (e *env) sendWithAttachment(t *testing.T, subject string, ref api.BlobRef) {
 	t.Helper()
 	resp := e.postJSON(t, "me", "/api/v1/messages", api.SendRequest{
-		To: []string{"ivan"}, Subject: subject, Body: "b", Kind: "info",
+		To: []string{"jack"}, Subject: subject, Body: "b", Kind: "info",
 		Attachments: []api.AttachmentRef{{Name: "f.bin", SHA256: ref.SHA256}},
 	})
 	require.Equal(t, http.StatusOK, resp.StatusCode)
@@ -68,7 +68,7 @@ func TestBackupConsistentWhileServing(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		for i := 0; !stop.Load(); i++ {
-			b := fmt.Sprintf(`{"to":["ivan"],"subject":"during-%d","body":"b","kind":"info","attachments":[{"name":"f","sha256":%q}]}`, i, refs[0].SHA256)
+			b := fmt.Sprintf(`{"to":["jack"],"subject":"during-%d","body":"b","kind":"info","attachments":[{"name":"f","sha256":%q}]}`, i, refs[0].SHA256)
 			req, _ := http.NewRequest(http.MethodPost, e.srv.URL+"/api/v1/messages", bytes.NewBufferString(b))
 			req.Header.Set("Authorization", "Bearer "+e.tokens["me"])
 			resp, err := client.Do(req)
@@ -111,9 +111,9 @@ func TestBackupConsistentWhileServing(t *testing.T) {
 	snap, err := sqlite.Open(res.DBFile)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = snap.Close() })
-	ivan, err := snap.UserByToken(ctx, e.tokens["ivan"])
+	jack, err := snap.UserByToken(ctx, e.tokens["jack"])
 	require.NoError(t, err)
-	hdrs, err := snap.ListMessages(ctx, ivan.ID, store.ListQuery{Limit: 10000})
+	hdrs, err := snap.ListMessages(ctx, jack.ID, store.ListQuery{Limit: 10000})
 	require.NoError(t, err)
 	subjects := map[string]bool{}
 	for _, h := range hdrs {

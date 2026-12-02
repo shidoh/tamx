@@ -40,10 +40,10 @@ func TestLoginTokenFromStdin(t *testing.T) {
 func TestLoginTokenFromEnv(t *testing.T) {
 	e := newEnv(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
-	t.Setenv("TAMX_TOKEN", e.tokens["ivan"])
+	t.Setenv("TAMX_TOKEN", e.tokens["jack"])
 	out, err := runIn(t, "", cfgPath, "login", "--server", e.url)
 	require.NoError(t, err)
-	require.Equal(t, "Logged in as ivan@acme.\n", out)
+	require.Equal(t, "Logged in as jack@acme.\n", out)
 
 	t.Setenv("TAMX_TOKEN", "")
 	_, err = runIn(t, "", cfgPath, "login", "--server", e.url)

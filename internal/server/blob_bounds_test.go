@@ -22,10 +22,10 @@ func TestPendingUploadQuota(t *testing.T) {
 	require.Contains(t, d.Message, "2")
 
 	// Another user has his own quota.
-	e.upload(t, "ivan", "his own")
+	e.upload(t, "jack", "his own")
 
 	// Sending one of them frees a place.
-	require.Equal(t, http.StatusOK, e.postJSON(t, "me", "/api/v1/messages", letterWith("ivan", "a.txt", a.SHA256)).StatusCode)
+	require.Equal(t, http.StatusOK, e.postJSON(t, "me", "/api/v1/messages", letterWith("jack", "a.txt", a.SHA256)).StatusCode)
 	e.upload(t, "me", "third")
 }
 
@@ -46,7 +46,7 @@ func TestGCBlobs(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	kept := e.upload(t, "me", "sent with a letter")
-	require.Equal(t, http.StatusOK, e.postJSON(t, "me", "/api/v1/messages", letterWith("ivan", "k.txt", kept.SHA256)).StatusCode)
+	require.Equal(t, http.StatusOK, e.postJSON(t, "me", "/api/v1/messages", letterWith("jack", "k.txt", kept.SHA256)).StatusCode)
 	orphan := e.upload(t, "me", "never sent")
 	blobPath := func(sha string) string { return filepath.Join(e.dir, "blobs", sha[:2], sha) }
 
@@ -68,7 +68,7 @@ func TestGCBlobs(t *testing.T) {
 
 	// The removed blob can be uploaded again and sent.
 	again := e.upload(t, "me", "never sent")
-	require.Equal(t, http.StatusOK, e.postJSON(t, "me", "/api/v1/messages", letterWith("ivan", "o.txt", again.SHA256)).StatusCode)
+	require.Equal(t, http.StatusOK, e.postJSON(t, "me", "/api/v1/messages", letterWith("jack", "o.txt", again.SHA256)).StatusCode)
 }
 
 func TestRemoveStaleTemps(t *testing.T) {
@@ -104,19 +104,19 @@ func userID(t *testing.T, e *env, name string) int64 {
 // no file behind.
 func TestPendingUploadQuotaReupload(t *testing.T) {
 	e := newEnvCfg(t, func(c *Config) { c.MaxPendingUploads = 2 })
-	a := e.upload(t, "ivan", "first")
-	e.upload(t, "ivan", "second")
+	a := e.upload(t, "jack", "first")
+	e.upload(t, "jack", "second")
 
-	again := e.upload(t, "ivan", "first")
+	again := e.upload(t, "jack", "first")
 	require.Equal(t, a.SHA256, again.SHA256)
-	n, err := e.db.PendingUploads(context.Background(), userID(t, e, "ivan"))
+	n, err := e.db.PendingUploads(context.Background(), userID(t, e, "jack"))
 	require.NoError(t, err)
 	require.Equal(t, 2, n, "a repeated upload adds no record")
-	require.Equal(t, http.StatusOK, e.postJSON(t, "ivan", "/api/v1/messages", letterWith("petr", "a.txt", again.SHA256)).StatusCode)
+	require.Equal(t, http.StatusOK, e.postJSON(t, "jack", "/api/v1/messages", letterWith("pete", "a.txt", again.SHA256)).StatusCode)
 
-	e.upload(t, "ivan", "third")
+	e.upload(t, "jack", "third")
 	before := blobFiles(t, e)
-	resp := e.do(t, "ivan", http.MethodPost, "/api/v1/blobs", strings.NewReader("fourth"))
+	resp := e.do(t, "jack", http.MethodPost, "/api/v1/blobs", strings.NewReader("fourth"))
 	requireError(t, resp, http.StatusTooManyRequests, "too_many_uploads")
 	require.Equal(t, before, blobFiles(t, e), "a refused upload leaves no file")
 }
@@ -124,9 +124,9 @@ func TestPendingUploadQuotaReupload(t *testing.T) {
 // A refused upload of content someone else has keeps that content's file.
 func TestPendingUploadQuotaKeepsSharedFile(t *testing.T) {
 	e := newEnvCfg(t, func(c *Config) { c.MaxPendingUploads = 1 })
-	e.upload(t, "ivan", "mine")
-	shared := e.upload(t, "petr", "shared")
-	requireError(t, e.do(t, "ivan", http.MethodPost, "/api/v1/blobs", strings.NewReader("shared")),
+	e.upload(t, "jack", "mine")
+	shared := e.upload(t, "pete", "shared")
+	requireError(t, e.do(t, "jack", http.MethodPost, "/api/v1/blobs", strings.NewReader("shared")),
 		http.StatusTooManyRequests, "too_many_uploads")
 	require.True(t, e.blobs.Has(shared.SHA256))
 }
@@ -150,24 +150,24 @@ func blobFiles(t *testing.T, e *env) []string {
 func TestGCClearsUploadOfSharedBlob(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	x := e.upload(t, "ivan", "the same report")
-	e.upload(t, "petr", "the same report")
-	require.Equal(t, http.StatusOK, e.postJSON(t, "petr", "/api/v1/messages", letterWith("me", "r.txt", x.SHA256)).StatusCode)
+	x := e.upload(t, "jack", "the same report")
+	e.upload(t, "pete", "the same report")
+	require.Equal(t, http.StatusOK, e.postJSON(t, "pete", "/api/v1/messages", letterWith("me", "r.txt", x.SHA256)).StatusCode)
 
 	_, err := GCBlobs(ctx, e.cfg, 24*time.Hour, time.Now().Add(30*24*time.Hour))
 	require.NoError(t, err)
-	n, err := e.db.PendingUploads(ctx, userID(t, e, "ivan"))
+	n, err := e.db.PendingUploads(ctx, userID(t, e, "jack"))
 	require.NoError(t, err)
 	require.Zero(t, n)
 	require.True(t, e.blobs.Has(x.SHA256), "the letter still carries it")
 
 	// An old record goes even when the file was just written again by someone else.
-	y := e.upload(t, "ivan", "uploaded again later")
+	y := e.upload(t, "jack", "uploaded again later")
 	later := time.Now().Add(60 * 24 * time.Hour)
 	require.NoError(t, os.Chtimes(filepath.Join(e.dir, "blobs", y.SHA256[:2], y.SHA256), later, later))
 	_, err = GCBlobs(ctx, e.cfg, 24*time.Hour, later)
 	require.NoError(t, err)
-	n, err = e.db.PendingUploads(ctx, userID(t, e, "ivan"))
+	n, err = e.db.PendingUploads(ctx, userID(t, e, "jack"))
 	require.NoError(t, err)
 	require.Zero(t, n)
 	require.True(t, e.blobs.Has(y.SHA256), "a fresh file is not removed")

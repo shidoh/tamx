@@ -43,23 +43,23 @@ func TestMultiSendGoesToServerOfTeam(t *testing.T) {
 	ts := newTwoServers(t)
 	me := ts.session(t)
 
-	text, isErr := call(t, me, "send", map[string]any{"to": []string{"ivan@b"}, "subject": "to home ivan", "body": "x"})
+	text, isErr := call(t, me, "send", map[string]any{"to": []string{"jack@b"}, "subject": "to home jack", "body": "x"})
 	require.False(t, isErr, text)
 	require.Contains(t, text, "Sent b#")
-	text, _ = call(t, ts.home.session(t, "ivan"), "inbox", nil)
-	require.Contains(t, text, "to home ivan")
-	text, _ = call(t, ts.work.session(t, "ivan"), "inbox", nil)
+	text, _ = call(t, ts.home.session(t, "jack"), "inbox", nil)
+	require.Contains(t, text, "to home jack")
+	text, _ = call(t, ts.work.session(t, "jack"), "inbox", nil)
 	require.Equal(t, "No messages.", text)
 
-	text, isErr = call(t, me, "send", map[string]any{"to": []string{"ivan"}, "subject": "to work ivan", "body": "x"})
+	text, isErr = call(t, me, "send", map[string]any{"to": []string{"jack"}, "subject": "to work jack", "body": "x"})
 	require.False(t, isErr, text)
 	require.Contains(t, text, "Sent acme#", "a bare name goes through the default account")
 
-	text, isErr = call(t, me, "send", map[string]any{"to": []string{"ivan"}, "subject": "s", "body": "x", "account": "home"})
+	text, isErr = call(t, me, "send", map[string]any{"to": []string{"jack"}, "subject": "s", "body": "x", "account": "home"})
 	require.False(t, isErr, text)
 	require.Contains(t, text, "Sent b#")
 
-	text, isErr = call(t, me, "send", map[string]any{"to": []string{"ivan@acme", "ivan@b"}, "subject": "s", "body": "x"})
+	text, isErr = call(t, me, "send", map[string]any{"to": []string{"jack@acme", "jack@b"}, "subject": "s", "body": "x"})
 	require.True(t, isErr)
 	require.Equal(t, "recipients belong to different teams (acme, b); send separate letters", text)
 }
@@ -67,9 +67,9 @@ func TestMultiSendGoesToServerOfTeam(t *testing.T) {
 func TestMultiInboxReadReplyMove(t *testing.T) {
 	ts := newTwoServers(t)
 	me := ts.session(t)
-	_, isErr := call(t, ts.work.session(t, "ivan"), "send", map[string]any{"to": []string{"me"}, "subject": "from work", "body": "w"})
+	_, isErr := call(t, ts.work.session(t, "jack"), "send", map[string]any{"to": []string{"me"}, "subject": "from work", "body": "w"})
 	require.False(t, isErr)
-	_, isErr = call(t, ts.home.session(t, "ivan"), "send", map[string]any{"to": []string{"me"}, "subject": "from home", "body": "h"})
+	_, isErr = call(t, ts.home.session(t, "jack"), "send", map[string]any{"to": []string{"me"}, "subject": "from home", "body": "h"})
 	require.False(t, isErr)
 
 	text, isErr := call(t, me, "inbox", nil)
@@ -77,8 +77,8 @@ func TestMultiInboxReadReplyMove(t *testing.T) {
 	lines := strings.Split(text, "\n")
 	require.Len(t, lines, 4, text)
 	require.Equal(t, "Inbox: 2 letters, 2 unread (newest first)", lines[1], "totals add up over accounts")
-	require.Regexp(t, `^b#1 \S+ \S+ \[info\] ivan: from home`, lines[2], "newest first")
-	require.Regexp(t, `^acme#1 \S+ \S+ \[info\] ivan: from work`, lines[3])
+	require.Regexp(t, `^b#1 \S+ \S+ \[info\] jack: from home`, lines[2], "newest first")
+	require.Regexp(t, `^acme#1 \S+ \S+ \[info\] jack: from work`, lines[3])
 
 	text, _ = call(t, me, "inbox", map[string]any{"limit": 1})
 	require.NotContains(t, text, "from work", "limit applies after the merge")
@@ -102,7 +102,7 @@ func TestMultiInboxReadReplyMove(t *testing.T) {
 	text, isErr = call(t, me, "reply", map[string]any{"id": "acme#1", "body": "ok"})
 	require.False(t, isErr, text)
 	require.Regexp(t, `^Replied acme#2 in thread 1\.$`, text)
-	text, _ = call(t, ts.work.session(t, "ivan"), "inbox", nil)
+	text, _ = call(t, ts.work.session(t, "jack"), "inbox", nil)
 	require.Contains(t, text, "Re: from work")
 
 	text, isErr = call(t, me, "move", map[string]any{"ids": []string{"acme#1", "b#1"}, "folder": "Archive"})
@@ -117,13 +117,13 @@ func TestMultiInboxUnavailableAccount(t *testing.T) {
 	dead := httptest.NewServer(http.NotFoundHandler())
 	deadURL := dead.URL
 	dead.Close()
-	_, isErr := call(t, ts.home.session(t, "ivan"), "send", map[string]any{"to": []string{"me"}, "subject": "still here", "body": "h"})
+	_, isErr := call(t, ts.home.session(t, "jack"), "send", map[string]any{"to": []string{"me"}, "subject": "still here", "body": "h"})
 	require.False(t, isErr)
 	me := ts.session(t, config.Account{Name: "dead", ServerURL: deadURL, Token: "x", Team: "gone"})
 
 	text, isErr := call(t, me, "inbox", nil)
 	require.False(t, isErr, text)
-	require.Regexp(t, `\nb#1 \S+ \S+ \[info\] ivan: still here`, text)
+	require.Regexp(t, `\nb#1 \S+ \S+ \[info\] jack: still here`, text)
 	require.Regexp(t, `(?m)^\[tamx\] account dead unavailable: \S.*$`, text)
 
 	text, isErr = call(t, me, "directory", nil)
@@ -136,18 +136,18 @@ func TestMultiInboxUnavailableAccount(t *testing.T) {
 	require.False(t, isErr, text)
 	require.True(t, strings.HasPrefix(text, "Users: "), text)
 
-	text, isErr = call(t, me, "rules", map[string]any{"action": "add", "account": "home", "rule": map[string]any{"from": "ivan", "folder": "Archive"}})
+	text, isErr = call(t, me, "rules", map[string]any{"action": "add", "account": "home", "rule": map[string]any{"from": "jack", "folder": "Archive"}})
 	require.False(t, isErr, text)
 	text, _ = call(t, me, "rules", map[string]any{"action": "list"})
 	require.Equal(t, "No rules.", text, "rules without account use the default account")
 	text, _ = call(t, me, "rules", map[string]any{"action": "list", "account": "home"})
-	require.Equal(t, "1. if from=ivan → Archive", text)
+	require.Equal(t, "1. if from=jack → Archive", text)
 }
 
 func TestMultiInboxNoTeamDirLeak(t *testing.T) {
 	ts := newTwoServers(t)
 	me := ts.session(t)
-	_, _ = call(t, ts.work.session(t, "ivan"), "send", map[string]any{"to": []string{"me"}, "subject": "w", "body": "w"})
+	_, _ = call(t, ts.work.session(t, "jack"), "send", map[string]any{"to": []string{"me"}, "subject": "w", "body": "w"})
 	_, isErr := call(t, me, "read", map[string]any{"id": "acme#1"})
 	require.False(t, isErr)
 	entries, err := os.ReadDir(ts.inbox)

@@ -27,18 +27,18 @@ func letterWith(to, name, sha string) api.SendRequest {
 func TestAttachByHashNeedsUploadOrAccess(t *testing.T) {
 	e := newEnv(t)
 	ref := e.upload(t, "me", "payroll for corp")
-	require.Equal(t, http.StatusOK, e.postJSON(t, "me", "/api/v1/messages", letterWith("ivan", "pay.txt", ref.SHA256)).StatusCode)
+	require.Equal(t, http.StatusOK, e.postJSON(t, "me", "/api/v1/messages", letterWith("jack", "pay.txt", ref.SHA256)).StatusCode)
 
-	// petr was not party to the letter: claiming the blob by hash fails like a missing blob.
-	claim := requireError(t, e.postJSON(t, "petr", "/api/v1/messages", letterWith("petr", "x", ref.SHA256)), http.StatusBadRequest, "bad_request")
-	missing := requireError(t, e.postJSON(t, "petr", "/api/v1/messages", letterWith("petr", "x", strings.Repeat("a", 64))), http.StatusBadRequest, "bad_request")
+	// pete was not party to the letter: claiming the blob by hash fails like a missing blob.
+	claim := requireError(t, e.postJSON(t, "pete", "/api/v1/messages", letterWith("pete", "x", ref.SHA256)), http.StatusBadRequest, "bad_request")
+	missing := requireError(t, e.postJSON(t, "pete", "/api/v1/messages", letterWith("pete", "x", strings.Repeat("a", 64))), http.StatusBadRequest, "bad_request")
 	require.Equal(t, `attachment "x" is not available`, claim.Message)
 	require.Equal(t, claim.Message, missing.Message, "no existence oracle")
-	requireError(t, e.do(t, "petr", http.MethodGet, "/api/v1/blobs/"+ref.SHA256, nil), http.StatusNotFound, "not_found")
+	requireError(t, e.do(t, "pete", http.MethodGet, "/api/v1/blobs/"+ref.SHA256, nil), http.StatusNotFound, "not_found")
 
-	// ivan received it, so he may forward it to petr, who can then download it.
-	require.Equal(t, http.StatusOK, e.postJSON(t, "ivan", "/api/v1/messages", letterWith("petr", "pay.txt", ref.SHA256)).StatusCode)
-	got := e.do(t, "petr", http.MethodGet, "/api/v1/blobs/"+ref.SHA256, nil)
+	// jack received it, so he may forward it to pete, who can then download it.
+	require.Equal(t, http.StatusOK, e.postJSON(t, "jack", "/api/v1/messages", letterWith("pete", "pay.txt", ref.SHA256)).StatusCode)
+	got := e.do(t, "pete", http.MethodGet, "/api/v1/blobs/"+ref.SHA256, nil)
 	require.Equal(t, http.StatusOK, got.StatusCode)
 	b, err := io.ReadAll(got.Body)
 	require.NoError(t, err)
@@ -49,7 +49,7 @@ func TestAttachByHashNeedsUploadOrAccess(t *testing.T) {
 func TestAttachAfterOwnUploadOfSameContent(t *testing.T) {
 	e := newEnv(t)
 	first := e.upload(t, "me", "same bytes")
-	second := e.upload(t, "petr", "same bytes")
+	second := e.upload(t, "pete", "same bytes")
 	require.Equal(t, first.SHA256, second.SHA256)
-	require.Equal(t, http.StatusOK, e.postJSON(t, "petr", "/api/v1/messages", letterWith("ivan", "a.txt", second.SHA256)).StatusCode)
+	require.Equal(t, http.StatusOK, e.postJSON(t, "pete", "/api/v1/messages", letterWith("jack", "a.txt", second.SHA256)).StatusCode)
 }

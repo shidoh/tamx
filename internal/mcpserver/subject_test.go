@@ -22,10 +22,10 @@ func TestReplySubject(t *testing.T) {
 func TestSendNeedsBodyAndSubject(t *testing.T) {
 	e := newEnv(t)
 	me := e.session(t, "me")
-	text, isErr := call(t, me, "send", map[string]any{"to": []string{"ivan"}, "subject": "x", "body": " "})
+	text, isErr := call(t, me, "send", map[string]any{"to": []string{"jack"}, "subject": "x", "body": " "})
 	require.True(t, isErr)
 	require.Contains(t, text, "body")
-	text, isErr = call(t, me, "send", map[string]any{"to": []string{"ivan"}, "subject": "", "body": "y"})
+	text, isErr = call(t, me, "send", map[string]any{"to": []string{"jack"}, "subject": "", "body": "y"})
 	require.True(t, isErr)
 	require.Contains(t, text, "subject")
 }

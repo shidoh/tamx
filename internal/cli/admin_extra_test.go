@@ -15,8 +15,8 @@ import (
 func TestAdminUserTokenRevokesOldToken(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
-	old := e.tokens["ivan"]
-	out, err := run(t, meCfg, "admin", "user", "token", "ivan")
+	old := e.tokens["jack"]
+	out, err := run(t, meCfg, "admin", "user", "token", "jack")
 	require.NoError(t, err)
 	fresh := strings.TrimSpace(out)
 
@@ -26,7 +26,7 @@ func TestAdminUserTokenRevokesOldToken(t *testing.T) {
 	require.Equal(t, http.StatusUnauthorized, apiErr.Status)
 	me, err := client.New(e.url, fresh, nil).Me(context.Background())
 	require.NoError(t, err)
-	require.Equal(t, "ivan", me.Name)
+	require.Equal(t, "jack", me.Name)
 }
 
 func TestAdminAuditRejectsNonPositiveLimit(t *testing.T) {

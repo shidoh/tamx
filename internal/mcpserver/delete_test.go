@@ -11,9 +11,9 @@ import (
 
 func TestDeleteToolOwnCopiesOnly(t *testing.T) {
 	e := newEnv(t)
-	me, ivan := e.session(t, "me"), e.session(t, "ivan")
+	me, jack := e.session(t, "me"), e.session(t, "jack")
 
-	tools, err := ivan.ListTools(context.Background(), &mcp.ListToolsParams{})
+	tools, err := jack.ListTools(context.Background(), &mcp.ListToolsParams{})
 	require.NoError(t, err)
 	var found bool
 	for _, tool := range tools.Tools {
@@ -25,12 +25,12 @@ func TestDeleteToolOwnCopiesOnly(t *testing.T) {
 	}
 	require.True(t, found)
 
-	_, isErr := call(t, me, "send", map[string]any{"to": []string{"ivan"}, "subject": "s", "body": "b"})
+	_, isErr := call(t, me, "send", map[string]any{"to": []string{"jack"}, "subject": "s", "body": "b"})
 	require.False(t, isErr)
-	text, isErr := call(t, ivan, "delete", map[string]any{"ids": []string{"1-3"}})
+	text, isErr := call(t, jack, "delete", map[string]any{"ids": []string{"1-3"}})
 	require.False(t, isErr, text)
 	require.Equal(t, "Deleted 1 letter(s): acme#1.", text)
-	text, _ = call(t, ivan, "inbox", map[string]any{})
+	text, _ = call(t, jack, "inbox", map[string]any{})
 	require.Equal(t, "No messages.", text)
 }
 

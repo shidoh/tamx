@@ -30,7 +30,7 @@ func TestSendRedirectIsAnError(t *testing.T) {
 
 	for _, hc := range []*http.Client{nil, {}} {
 		c := client.New(front.URL, "secret-token", hc)
-		_, err := c.Send(context.Background(), api.SendRequest{To: []string{"ivan"}, Subject: "s", Body: "b"})
+		_, err := c.Send(context.Background(), api.SendRequest{To: []string{"jack"}, Subject: "s", Body: "b"})
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "server redirected to "+final.URL+"/api/v1/messages")
 		require.Contains(t, err.Error(), "set server_url to the final address")
@@ -61,7 +61,7 @@ func TestSendRejectsZeroIDs(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_ = json.NewEncoder(w).Encode(ref)
 		}))
-		_, err := client.New(srv.URL, "t", nil).Send(context.Background(), api.SendRequest{To: []string{"ivan"}, Subject: "s"})
+		_, err := client.New(srv.URL, "t", nil).Send(context.Background(), api.SendRequest{To: []string{"jack"}, Subject: "s"})
 		srv.Close()
 		require.ErrorContains(t, err, "protocol error")
 	}

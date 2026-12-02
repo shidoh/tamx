@@ -16,7 +16,7 @@ func TestDirectoryShowsEndpoints(t *testing.T) {
 	e := newEnv(t)
 	require.Equal(t, http.StatusOK, e.do(t, "me", http.MethodGet, "/api/v1/me", nil, endpointHeader, "hermes.home").StatusCode)
 	require.Equal(t, http.StatusOK, e.do(t, "me", http.MethodGet, "/api/v1/me", nil, endpointHeader, "cli.laptop").StatusCode)
-	dir := decode[api.Directory](t, e.do(t, "ivan", http.MethodGet, "/api/v1/directory", nil))
+	dir := decode[api.Directory](t, e.do(t, "jack", http.MethodGet, "/api/v1/directory", nil))
 	require.Equal(t, map[string][]string{"me": {"cli.laptop", "hermes.home"}}, dir.Endpoints)
 }
 
@@ -28,10 +28,10 @@ func TestBadEndpointHeader(t *testing.T) {
 
 func TestUnknownEndpointRecipient(t *testing.T) {
 	e := newEnv(t)
-	d := requireError(t, e.postJSON(t, "me", "/api/v1/messages", api.SendRequest{To: []string{"ivan+hermes.home@acme"}, Subject: "s", Body: "b", Kind: "info"}),
+	d := requireError(t, e.postJSON(t, "me", "/api/v1/messages", api.SendRequest{To: []string{"jack+hermes.home@acme"}, Subject: "s", Body: "b", Kind: "info"}),
 		http.StatusUnprocessableEntity, "unknown_recipients")
-	require.Contains(t, d.Message, "ivan+hermes.home")
-	requireError(t, e.postJSON(t, "me", "/api/v1/messages", api.SendRequest{To: []string{"ivan+bad"}, Subject: "s", Body: "b", Kind: "info"}),
+	require.Contains(t, d.Message, "jack+hermes.home")
+	requireError(t, e.postJSON(t, "me", "/api/v1/messages", api.SendRequest{To: []string{"jack+bad"}, Subject: "s", Body: "b", Kind: "info"}),
 		http.StatusBadRequest, "bad_request")
 }
 
@@ -69,14 +69,14 @@ func TestBadListParamsAreBadRequest(t *testing.T) {
 func TestSenderEndpointShownAndAnsweredTo(t *testing.T) {
 	e := newEnv(t)
 	resp := e.do(t, "me", http.MethodPost, "/api/v1/messages",
-		strings.NewReader(`{"to":["ivan"],"subject":"q","body":"b","kind":"request"}`), endpointHeader, "cli.laptop")
+		strings.NewReader(`{"to":["jack"],"subject":"q","body":"b","kind":"request"}`), endpointHeader, "cli.laptop")
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 	ref := decode[api.MessageRef](t, resp)
-	hs := decode[api.MessageList](t, e.do(t, "ivan", http.MethodGet, "/api/v1/messages?from=me", nil)).Messages
+	hs := decode[api.MessageList](t, e.do(t, "jack", http.MethodGet, "/api/v1/messages?from=me", nil)).Messages
 	require.Len(t, hs, 1)
 	require.Equal(t, "me+cli.laptop", hs[0].From)
 
-	rep := decode[api.MessageRef](t, e.postJSON(t, "ivan", "/api/v1/messages", api.SendRequest{Subject: "re", Body: "ok", Kind: "info", InReplyTo: &ref.ID}))
-	m := decode[api.Message](t, e.do(t, "ivan", http.MethodGet, "/api/v1/messages/"+itoa(rep.ID), nil))
+	rep := decode[api.MessageRef](t, e.postJSON(t, "jack", "/api/v1/messages", api.SendRequest{Subject: "re", Body: "ok", Kind: "info", InReplyTo: &ref.ID}))
+	m := decode[api.Message](t, e.do(t, "jack", http.MethodGet, "/api/v1/messages/"+itoa(rep.ID), nil))
 	require.Equal(t, []string{"me+cli.laptop"}, m.To)
 }

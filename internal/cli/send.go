@@ -58,7 +58,7 @@ func upload(cmd *cobra.Command, c *client.Client, files []string) ([]api.Attachm
 	return refs, nil
 }
 
-// trimList trims every element and drops empty ones ("--to 'ivan, petr'").
+// trimList trims every element and drops empty ones ("--to 'jack, pete'").
 func trimList(ss []string) []string {
 	out := make([]string, 0, len(ss))
 	for _, s := range ss {

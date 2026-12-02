@@ -25,26 +25,26 @@ func TestForRecipients(t *testing.T) {
 		config.Account{Name: "work", ServerURL: "http://w", Team: "corp"},
 		config.Account{Name: "home", ServerURL: "http://h", Team: "fam"},
 	)
-	for to, want := range map[string]string{"ivan@fam": "home", "ivan@corp": "work", "ivan": "work", "ivan+hermes.home@fam": "home"} {
+	for to, want := range map[string]string{"jack@fam": "home", "jack@corp": "work", "jack": "work", "jack+hermes.home@fam": "home"} {
 		_, acc, err := s.ForRecipients([]string{to}, "")
 		require.NoError(t, err, to)
 		require.Equal(t, want, acc.Name, to)
 	}
-	_, acc, err := s.ForRecipients([]string{"ivan", "petr@fam"}, "")
+	_, acc, err := s.ForRecipients([]string{"jack", "pete@fam"}, "")
 	require.NoError(t, err)
 	require.Equal(t, "home", acc.Name, "bare names go through the account of the named team")
 
-	_, _, err = s.ForRecipients([]string{"ivan@corp", "petr@fam"}, "")
+	_, _, err = s.ForRecipients([]string{"jack@corp", "pete@fam"}, "")
 	require.EqualError(t, err, "recipients belong to different teams (corp, fam); send separate letters")
-	_, _, err = s.ForRecipients([]string{"ivan@zzz"}, "")
+	_, _, err = s.ForRecipients([]string{"jack@zzz"}, "")
 	require.EqualError(t, err, "no account for team zzz")
 
-	_, acc, err = s.ForRecipients([]string{"ivan"}, "home")
+	_, acc, err = s.ForRecipients([]string{"jack"}, "home")
 	require.NoError(t, err)
 	require.Equal(t, "home", acc.Name)
-	_, _, err = s.ForRecipients([]string{"ivan@corp"}, "home")
+	_, _, err = s.ForRecipients([]string{"jack@corp"}, "home")
 	require.ErrorContains(t, err, "team corp")
-	_, _, err = s.ForRecipients([]string{"ivan"}, "nope")
+	_, _, err = s.ForRecipients([]string{"jack"}, "nope")
 	require.ErrorContains(t, err, `no account "nope"`)
 }
 
@@ -90,7 +90,7 @@ func TestFillTeamsFromMe(t *testing.T) {
 	require.Empty(t, errs)
 	require.Equal(t, "corp", s.All()[0].Account.Team)
 	require.Equal(t, "cli.laptop", endpoint)
-	_, acc, err := s.ForRecipients([]string{"ivan@corp"}, "")
+	_, acc, err := s.ForRecipients([]string{"jack@corp"}, "")
 	require.NoError(t, err)
 	require.Equal(t, "default", acc.Name)
 }
@@ -151,6 +151,6 @@ func TestFillTeamsRefusesTwoLearnedSameTeam(t *testing.T) {
 
 func TestForRecipientsEmptyTeam(t *testing.T) {
 	s := set(t, config.Account{Name: "work", ServerURL: "http://w", Team: "corp"})
-	_, _, err := s.ForRecipients([]string{"ivan@"}, "")
-	require.EqualError(t, err, `address "ivan@" has an empty team`)
+	_, _, err := s.ForRecipients([]string{"jack@"}, "")
+	require.EqualError(t, err, `address "jack@" has an empty team`)
 }

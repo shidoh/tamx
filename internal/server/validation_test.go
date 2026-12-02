@@ -14,29 +14,29 @@ func TestRuleAddressesNormalisedAndChecked(t *testing.T) {
 	e := newEnv(t)
 	require.Equal(t, http.StatusNoContent, e.postJSON(t, "me", "/api/v1/admin/groups", api.CreateGroupRequest{Name: "backend"}).StatusCode)
 
-	r := decode[api.Rule](t, e.postJSON(t, "ivan", "/api/v1/rules", api.Rule{From: "me@acme", Folder: "from-me"}))
+	r := decode[api.Rule](t, e.postJSON(t, "jack", "/api/v1/rules", api.Rule{From: "me@acme", Folder: "from-me"}))
 	require.Equal(t, "me", r.From)
-	r = decode[api.Rule](t, e.postJSON(t, "ivan", "/api/v1/rules", api.Rule{From: "petr+claude.mac", Folder: "from-petr"}))
-	require.Equal(t, "petr", r.From)
-	r = decode[api.Rule](t, e.postJSON(t, "ivan", "/api/v1/rules", api.Rule{To: "backend@acme", Folder: "team"}))
+	r = decode[api.Rule](t, e.postJSON(t, "jack", "/api/v1/rules", api.Rule{From: "pete+claude.mac", Folder: "from-pete"}))
+	require.Equal(t, "pete", r.From)
+	r = decode[api.Rule](t, e.postJSON(t, "jack", "/api/v1/rules", api.Rule{To: "backend@acme", Folder: "team"}))
 	require.Equal(t, "backend", r.To)
-	r = decode[api.Rule](t, e.postJSON(t, "ivan", "/api/v1/rules", api.Rule{To: "me", Folder: "personal"}))
+	r = decode[api.Rule](t, e.postJSON(t, "jack", "/api/v1/rules", api.Rule{To: "me", Folder: "personal"}))
 	require.Equal(t, "me", r.To)
 
-	d := requireError(t, e.postJSON(t, "ivan", "/api/v1/rules", api.Rule{From: "ghost", Folder: "x"}),
+	d := requireError(t, e.postJSON(t, "jack", "/api/v1/rules", api.Rule{From: "ghost", Folder: "x"}),
 		http.StatusUnprocessableEntity, "unknown_recipients")
 	require.Contains(t, d.Message, "ghost")
-	requireError(t, e.postJSON(t, "ivan", "/api/v1/rules", api.Rule{To: "nogroup", Folder: "x"}),
+	requireError(t, e.postJSON(t, "jack", "/api/v1/rules", api.Rule{To: "nogroup", Folder: "x"}),
 		http.StatusUnprocessableEntity, "unknown_recipients")
-	requireError(t, e.postJSON(t, "ivan", "/api/v1/rules", api.Rule{From: "me@other", Folder: "x"}),
+	requireError(t, e.postJSON(t, "jack", "/api/v1/rules", api.Rule{From: "me@other", Folder: "x"}),
 		http.StatusBadRequest, "unknown_team")
-	requireError(t, e.postJSON(t, "ivan", "/api/v1/rules", api.Rule{From: "Bad Name", Folder: "x"}),
+	requireError(t, e.postJSON(t, "jack", "/api/v1/rules", api.Rule{From: "Bad Name", Folder: "x"}),
 		http.StatusBadRequest, "bad_request")
 
 	// the rule given with @team actually files the letter
 	require.Equal(t, http.StatusOK, e.postJSON(t, "me", "/api/v1/messages",
-		api.SendRequest{To: []string{"ivan"}, Subject: "s", Body: "b", Kind: "info"}).StatusCode)
-	filed := decode[api.MessageList](t, e.do(t, "ivan", http.MethodGet, "/api/v1/messages?folder=from-me", nil))
+		api.SendRequest{To: []string{"jack"}, Subject: "s", Body: "b", Kind: "info"}).StatusCode)
+	filed := decode[api.MessageList](t, e.do(t, "jack", http.MethodGet, "/api/v1/messages?folder=from-me", nil))
 	require.Len(t, filed.Messages, 1)
 }
 
@@ -44,7 +44,7 @@ func TestSubjectAndClientLimits(t *testing.T) {
 	e := newEnv(t)
 	send := func(subject, client string) *http.Response {
 		return e.postJSON(t, "me", "/api/v1/messages", api.SendRequest{
-			To: []string{"ivan"}, Subject: subject, Body: "b", Kind: "info", Client: client,
+			To: []string{"jack"}, Subject: subject, Body: "b", Kind: "info", Client: client,
 		})
 	}
 	require.Equal(t, http.StatusOK, send(strings.Repeat("я", 300), strings.Repeat("c", 64)).StatusCode)
@@ -73,9 +73,9 @@ func TestReadyzReasonHasNoErrorText(t *testing.T) {
 
 func TestDirectoryHidesDisabledUsersEndpoints(t *testing.T) {
 	e := newEnv(t)
-	require.Equal(t, http.StatusOK, e.do(t, "petr", http.MethodGet, "/api/v1/me", nil, endpointHeader, "cli.laptop").StatusCode)
-	require.Equal(t, http.StatusOK, e.do(t, "ivan", http.MethodGet, "/api/v1/me", nil, endpointHeader, "cli.box").StatusCode)
-	e.ok(t, "me", http.MethodPost, "/api/v1/admin/users/petr/disable")
-	dir := decode[api.Directory](t, e.do(t, "ivan", http.MethodGet, "/api/v1/directory", nil))
-	require.Equal(t, map[string][]string{"ivan": {"cli.box"}}, dir.Endpoints)
+	require.Equal(t, http.StatusOK, e.do(t, "pete", http.MethodGet, "/api/v1/me", nil, endpointHeader, "cli.laptop").StatusCode)
+	require.Equal(t, http.StatusOK, e.do(t, "jack", http.MethodGet, "/api/v1/me", nil, endpointHeader, "cli.box").StatusCode)
+	e.ok(t, "me", http.MethodPost, "/api/v1/admin/users/pete/disable")
+	dir := decode[api.Directory](t, e.do(t, "jack", http.MethodGet, "/api/v1/directory", nil))
+	require.Equal(t, map[string][]string{"jack": {"cli.box"}}, dir.Endpoints)
 }

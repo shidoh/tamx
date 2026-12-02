@@ -135,7 +135,7 @@ with the token the administrator gave you:
 ```bash
 tamx login --server https://tamx.example.com:8443 --token -
 # paste the token, press Enter
-# Logged in as ivan@corp.
+# Logged in as jack@corp.
 ```
 
 `--token -` reads the token from stdin (or set `TAMX_TOKEN`), keeping it out of the shell history

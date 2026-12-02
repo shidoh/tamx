@@ -9,7 +9,7 @@ import (
 	"github.com/shidoh/tamx/internal/store"
 )
 
-// adminFixture creates admin "root" (id returned), users ivan and petr, and group backend.
+// adminFixture creates admin "root" (id returned), users jack and pete, and group backend.
 func adminFixture(t *testing.T) (*DB, int64) {
 	t.Helper()
 	ctx := context.Background()
@@ -18,7 +18,7 @@ func adminFixture(t *testing.T) (*DB, int64) {
 	require.NoError(t, err)
 	root, err := db.UserByToken(ctx, tok)
 	require.NoError(t, err)
-	for _, n := range []string{"ivan", "petr"} {
+	for _, n := range []string{"jack", "pete"} {
 		_, err := db.CreateUser(ctx, root.ID, n, false)
 		require.NoError(t, err)
 	}
@@ -31,38 +31,38 @@ func TestDisabledUserCannotAuthAndKeepsData(t *testing.T) {
 	db := openTest(t)
 	_, err := db.CreateUser(ctx, 0, "root", true)
 	require.NoError(t, err)
-	tok, err := db.CreateUser(ctx, 0, "ivan", false)
+	tok, err := db.CreateUser(ctx, 0, "jack", false)
 	require.NoError(t, err)
 
-	require.NoError(t, db.SetDisabled(ctx, 0, "ivan", true))
+	require.NoError(t, db.SetDisabled(ctx, 0, "jack", true))
 	_, err = db.UserByToken(ctx, tok)
 	require.ErrorIs(t, err, store.ErrUnauthorized)
 
 	users, err := db.ListUsers(ctx)
 	require.NoError(t, err)
 	require.Len(t, users, 2)
-	require.Equal(t, "ivan", users[0].Name)
+	require.Equal(t, "jack", users[0].Name)
 	require.True(t, users[0].Disabled)
 
-	require.NoError(t, db.SetDisabled(ctx, 0, "ivan", false))
+	require.NoError(t, db.SetDisabled(ctx, 0, "jack", false))
 	u, err := db.UserByToken(ctx, tok)
 	require.NoError(t, err)
-	require.Equal(t, "ivan", u.Name)
+	require.Equal(t, "jack", u.Name)
 	require.ErrorIs(t, db.SetDisabled(ctx, 0, "ghost", true), store.ErrNotFound)
 }
 
 func TestListUsersShowsEndpoints(t *testing.T) {
 	ctx := context.Background()
 	db, _ := adminFixture(t)
-	tok, err := db.RotateToken(ctx, 0, "ivan")
+	tok, err := db.RotateToken(ctx, 0, "jack")
 	require.NoError(t, err)
-	ivan, err := db.UserByToken(ctx, tok)
+	jack, err := db.UserByToken(ctx, tok)
 	require.NoError(t, err)
-	touch(t, db, ivan.ID, "claude.m1")
+	touch(t, db, jack.ID, "claude.m1")
 
 	users, err := db.ListUsers(ctx)
 	require.NoError(t, err)
-	require.Equal(t, []string{"ivan", "petr", "root"}, []string{users[0].Name, users[1].Name, users[2].Name})
+	require.Equal(t, []string{"jack", "pete", "root"}, []string{users[0].Name, users[1].Name, users[2].Name})
 	require.True(t, users[2].Admin)
 	require.Len(t, users[0].Endpoints, 1)
 	require.Equal(t, "claude.m1", users[0].Endpoints[0].Name)
@@ -77,32 +77,32 @@ func TestLastAdminCannotBeRemoved(t *testing.T) {
 	require.ErrorIs(t, db.SetAdmin(ctx, root, "root", false), store.ErrLastAdmin)
 	require.ErrorIs(t, db.SetDisabled(ctx, root, "root", true), store.ErrLastAdmin)
 
-	require.NoError(t, db.SetAdmin(ctx, root, "ivan", true))
+	require.NoError(t, db.SetAdmin(ctx, root, "jack", true))
 	require.NoError(t, db.SetAdmin(ctx, root, "root", false))
-	require.ErrorIs(t, db.SetDisabled(ctx, root, "ivan", true), store.ErrLastAdmin)
+	require.ErrorIs(t, db.SetDisabled(ctx, root, "jack", true), store.ErrLastAdmin)
 	// a non-admin can be disabled even when he is not counted
-	require.NoError(t, db.SetDisabled(ctx, root, "petr", true))
+	require.NoError(t, db.SetDisabled(ctx, root, "pete", true))
 	require.ErrorIs(t, db.SetAdmin(ctx, root, "ghost", true), store.ErrNotFound)
 }
 
 func TestGroupsOpenManagersAndDelete(t *testing.T) {
 	ctx := context.Background()
 	db, root := adminFixture(t)
-	require.NoError(t, db.AddMember(ctx, root, "backend", "petr"))
-	require.NoError(t, db.AddManager(ctx, root, "backend", "ivan"))
-	require.NoError(t, db.AddManager(ctx, root, "backend", "ivan")) // idempotent
+	require.NoError(t, db.AddMember(ctx, root, "backend", "pete"))
+	require.NoError(t, db.AddManager(ctx, root, "backend", "jack"))
+	require.NoError(t, db.AddManager(ctx, root, "backend", "jack")) // idempotent
 	require.NoError(t, db.SetGroupOpen(ctx, root, "backend", true))
 	require.ErrorIs(t, db.AddManager(ctx, root, "backend", "ghost"), store.ErrNotFound)
 	require.ErrorIs(t, db.SetGroupOpen(ctx, root, "nogroup", true), store.ErrNotFound)
 
 	g, err := db.Group(ctx, "backend")
 	require.NoError(t, err)
-	require.Equal(t, store.Group{Name: "backend", Open: true, Managers: []string{"ivan"}, Members: []string{"petr"}}, g)
+	require.Equal(t, store.Group{Name: "backend", Open: true, Managers: []string{"jack"}, Members: []string{"pete"}}, g)
 	_, err = db.Group(ctx, "nogroup")
 	require.ErrorIs(t, err, store.ErrNotFound)
 
-	require.NoError(t, db.RemoveManager(ctx, root, "backend", "ivan"))
-	require.ErrorIs(t, db.RemoveManager(ctx, root, "backend", "ivan"), store.ErrNotFound)
+	require.NoError(t, db.RemoveManager(ctx, root, "backend", "jack"))
+	require.ErrorIs(t, db.RemoveManager(ctx, root, "backend", "jack"), store.ErrNotFound)
 
 	require.NoError(t, db.DeleteGroup(ctx, root, "backend"))
 	require.ErrorIs(t, db.DeleteGroup(ctx, root, "backend"), store.ErrNotFound)
@@ -117,23 +117,23 @@ func TestGroupsOpenManagersAndDelete(t *testing.T) {
 func TestDisabledUserSkippedInDeliveryAndDirectory(t *testing.T) {
 	ctx := context.Background()
 	db, root := adminFixture(t)
-	require.NoError(t, db.AddMember(ctx, root, "backend", "ivan"))
-	require.NoError(t, db.AddMember(ctx, root, "backend", "petr"))
-	require.NoError(t, db.SetDisabled(ctx, root, "petr", true))
+	require.NoError(t, db.AddMember(ctx, root, "backend", "jack"))
+	require.NoError(t, db.AddMember(ctx, root, "backend", "pete"))
+	require.NoError(t, db.SetDisabled(ctx, root, "pete", true))
 
-	out, unknown, err := resolveDeliveries(ctx, db.sql, []string{"backend", "petr"}, root, "")
+	out, unknown, err := resolveDeliveries(ctx, db.sql, []string{"backend", "pete"}, root, "")
 	require.NoError(t, err)
-	require.Equal(t, []string{"petr"}, unknown)
+	require.Equal(t, []string{"pete"}, unknown)
 	require.Len(t, out, 1)
 
 	users, groups, err := db.Directory(ctx)
 	require.NoError(t, err)
-	require.Equal(t, []string{"ivan", "root"}, users)
+	require.Equal(t, []string{"jack", "root"}, users)
 	require.Len(t, groups, 1)
-	require.Equal(t, []string{"ivan"}, groups[0].Members)
+	require.Equal(t, []string{"jack"}, groups[0].Members)
 	g, err := db.Group(ctx, "backend")
 	require.NoError(t, err)
-	require.Equal(t, []string{"ivan"}, g.Members)
+	require.Equal(t, []string{"jack"}, g.Members)
 }
 
 func TestAuditWrittenWithEachChange(t *testing.T) {
@@ -155,7 +155,7 @@ func TestAuditWrittenWithEachChange(t *testing.T) {
 
 	all, err := db.Audit(ctx, 100)
 	require.NoError(t, err)
-	require.Len(t, all, 5) // root, ivan, petr created; group created; opened
+	require.Len(t, all, 5) // root, jack, pete created; group created; opened
 	require.Equal(t, "", all[4].Actor, "the first admin is created by the system")
 	require.Equal(t, "user.create", all[4].Action)
 	require.Equal(t, "admin=true", all[4].Detail)
