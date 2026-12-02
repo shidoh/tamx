@@ -269,6 +269,8 @@ func TestPostFromOtherOriginIsRefused(t *testing.T) {
 		{"Origin", "https://evil.example"},
 		{"Origin", strings.Replace(w.srv.URL, "http://", "https://", 1)}, // same host, other scheme
 		{"Referer", "https://evil.example/admin/users"},
+		{"Referer", strings.Replace(w.srv.URL, "http://", "https://", 1) + "/admin/users"}, // same host, other scheme
+		{"Origin", "null"}, // forced by a no-referrer page or a sandboxed frame
 	} {
 		resp := w.send(t, http.MethodPost, "/admin/logout", form, c, hdr...)
 		require.Equal(t, http.StatusForbidden, resp.StatusCode, hdr)
@@ -281,13 +283,16 @@ func TestPostFromOtherOriginIsRefused(t *testing.T) {
 	require.Equal(t, http.StatusForbidden, resp.StatusCode)
 	require.Nil(t, sessionCookie(resp))
 	require.Equal(t, 1, w.s.sessions.len())
+	resp = w.send(t, http.MethodPost, "/admin/login", url.Values{"token": {w.tokens["me"]}}, nil,
+		"Origin", "null")
+	require.Equal(t, http.StatusForbidden, resp.StatusCode)
+	require.Nil(t, sessionCookie(resp))
+	require.Equal(t, 1, w.s.sessions.len())
 
-	// Our own origin, our own referer, none at all, or the "null" origin a no-referrer page
-	// sends: allowed, the CSRF token decides.
+	// Our own origin, our own referer, or none at all: allowed, the CSRF token decides.
 	for _, hdr := range [][]string{
 		{"Origin", w.srv.URL},
 		{"Referer", w.srv.URL + "/admin/users"},
-		{"Origin", "null"},
 		nil,
 	} {
 		c := w.login(t, "me")
@@ -380,7 +385,7 @@ func TestLogout(t *testing.T) {
 
 	// Logout is POST only.
 	resp = w.send(t, http.MethodGet, "/admin/logout", nil, other)
-	require.NotEqual(t, http.StatusSeeOther, resp.StatusCode)
+	require.Equal(t, http.StatusMethodNotAllowed, resp.StatusCode)
 	w.requireSignedIn(t, other)
 }
 

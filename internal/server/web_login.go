@@ -109,23 +109,28 @@ func validPost(w http.ResponseWriter, r *http.Request, sess session) bool {
 	return got != "" && subtle.ConstantTimeCompare([]byte(got), []byte(sess.CSRF)) == 1
 }
 
-// sameOrigin checks Origin against our scheme and host, else Referer against our host. With
-// neither it allows the request (old browsers); the CSRF token is still required then. Our
-// pages send Referrer-Policy: no-referrer, so browsers post our own forms with Origin "null":
-// that counts as no Origin.
+// sameOrigin checks Origin, else Referer, against our own scheme and host. Our pages send
+// Referrer-Policy: same-origin, so browsers post our forms with the real Origin; any other
+// value, "null" included (a no-referrer page or a sandboxed frame), is refused. With neither
+// header the request is allowed (old browsers); the CSRF token is still required for a session.
 func sameOrigin(r *http.Request) bool {
-	if o := r.Header.Get("Origin"); o != "" && o != "null" {
-		scheme := "http"
-		if isHTTPS(r) {
-			scheme = "https"
-		}
-		return o == scheme+"://"+r.Host
+	self := requestOrigin(r)
+	if o := r.Header.Get("Origin"); o != "" {
+		return o == self
 	}
 	if ref := r.Header.Get("Referer"); ref != "" {
 		u, err := url.Parse(ref)
-		return err == nil && u.Host == r.Host
+		return err == nil && u.Scheme+"://"+u.Host == self
 	}
 	return true
+}
+
+// requestOrigin is scheme://host as the browser reached us.
+func requestOrigin(r *http.Request) string {
+	if isHTTPS(r) {
+		return "https://" + r.Host
+	}
+	return "http://" + r.Host
 }
 
 // signOut drops sess, expires the cookie and sends the browser to the login page with notice.
