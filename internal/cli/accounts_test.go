@@ -61,18 +61,18 @@ func TestCLIAccountsSendInboxRead(t *testing.T) {
 	require.Contains(t, out, "Sent fam#1")
 	out, err = run(t, ivanHome, "inbox")
 	require.NoError(t, err)
-	require.Regexp(t, `\n1\. fam#1 \S+ \S+ \[info\] me\+cli\.laptop: hi fam`, out)
+	require.Regexp(t, `\n1  \S+ \S+ \[info\] me\+cli\.laptop: hi fam`, out)
 
 	_, err = run(t, ivanHome, "send", "--to", "me", "--subject", "back", "--body", "b")
 	require.NoError(t, err)
 	out, err = run(t, cfgPath, "inbox")
 	require.NoError(t, err)
-	require.Regexp(t, `\n1\. fam#2 \S+ \S+ \[info\] ivan\+cli\.laptop: back`, out)
+	require.Regexp(t, `\n1  \S+ \S+ \[info\] ivan\+cli\.laptop: back`, out)
 	out, err = run(t, cfgPath, "--account", "work", "inbox")
 	require.NoError(t, err)
 	require.Equal(t, "No messages.\n", out)
 
-	_, err = run(t, cfgPath, "read", "2")
+	_, err = run(t, cfgPath, "read", "#2")
 	require.ErrorContains(t, err, "<team>#<id>")
 	out, err = run(t, cfgPath, "read", "fam#2")
 	require.NoError(t, err)
@@ -81,7 +81,7 @@ func TestCLIAccountsSendInboxRead(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, saved, 1)
 
-	out, err = run(t, cfgPath, "reply", "--account", "home", "2", "--body", "ok")
+	out, err = run(t, cfgPath, "reply", "--account", "home", "#2", "--body", "ok")
 	require.NoError(t, err)
 	require.Contains(t, out, "Replied fam#3")
 

@@ -18,7 +18,7 @@ func header(id int64, at time.Time, read bool) accounts.Header {
 
 func localMinute(t time.Time) string { return t.Local().Format("2006-01-02 15:04") }
 
-func TestFormatHeadersNumberedWithTimes(t *testing.T) {
+func TestFormatHeadersRefsWithTimes(t *testing.T) {
 	t1 := time.Date(2026, 12, 2, 2, 43, 5, 0, time.UTC)
 	t2 := t1.Add(-time.Hour)
 	hs := make([]accounts.Header, 0, 10)
@@ -30,8 +30,23 @@ func TestFormatHeadersNumberedWithTimes(t *testing.T) {
 	lines := strings.Split(mcpserver.FormatHeaders(hs, mcpserver.Summary{Folder: "Inbox", Total: 11, Unread: 1}), "\n")
 	require.Len(t, lines, 13)
 	require.Equal(t, "Inbox: 11 letters, 1 unread (newest first)", lines[1])
-	require.Equal(t, " 1. acme#20 "+localMinute(t1)+" [info] me: s (0 files) *", lines[2])
-	require.Equal(t, "11. acme#3 "+localMinute(t2)+" [info] me: s (0 files)", lines[12])
+	require.Equal(t, "acme#20 "+localMinute(t1)+" [info] me: s (0 files) *", lines[2], "agents get letter numbers, no positions")
+	require.Equal(t, "acme#3 "+localMinute(t2)+" [info] me: s (0 files)", lines[12])
+}
+
+// The CLI numbers the lines by position and shows no letter numbers: commands take the positions.
+func TestFormatNumberedPositionsOnly(t *testing.T) {
+	t1 := time.Date(2026, 12, 2, 2, 43, 5, 0, time.UTC)
+	hs := make([]accounts.Header, 0, 10)
+	for i := 0; i < 10; i++ {
+		hs = append(hs, header(int64(57-i), t1, i > 0))
+	}
+	lines := strings.Split(mcpserver.FormatNumbered(hs, mcpserver.Summary{Folder: "Inbox", Total: 10, Unread: 1}), "\n")
+	require.Len(t, lines, 12)
+	require.Equal(t, "Inbox: 10 letters, 1 unread (newest first)", lines[1])
+	require.Equal(t, " 1  "+localMinute(t1)+" [info] me: s (0 files) *", lines[2])
+	require.Equal(t, "10  "+localMinute(t1)+" [info] me: s (0 files)", lines[11])
+	require.NotContains(t, strings.Join(lines, "\n"), "acme#")
 }
 
 func TestFormatHeadersShowingOf(t *testing.T) {

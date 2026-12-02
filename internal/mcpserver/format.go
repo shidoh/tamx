@@ -50,14 +50,26 @@ func Ref(team string, id int64) string {
 	return model.MessageRef{Team: team, ID: id}.String()
 }
 
-// FormatHeaders renders an inbox listing; other people's fields are sanitized.
+// FormatHeaders renders an inbox listing for an agent: each line starts with the letter number
+// ("acme#57") its tools take. Other people's fields are sanitized.
 func FormatHeaders(hs []accounts.Header, sum Summary) string {
+	return formatList(hs, sum, func(_ int, h accounts.Header) string { return Ref(h.Team, h.ID) })
+}
+
+// FormatNumbered renders an inbox listing for a person: each line starts with its position, which
+// the CLI commands take (they remember the last listing), and the letter numbers are left out.
+func FormatNumbered(hs []accounts.Header, sum Summary) string {
+	width := len(strconv.Itoa(len(hs)))
+	return formatList(hs, sum, func(i int, _ accounts.Header) string { return fmt.Sprintf("%*d ", width, i+1) })
+}
+
+// formatList renders the warning, the summary and one line per header, led by lead.
+func formatList(hs []accounts.Header, sum Summary, lead func(i int, h accounts.Header) string) string {
 	if len(hs) == 0 {
 		return "No messages."
 	}
 	lines := make([]string, 0, len(hs)+2)
 	lines = append(lines, inboxWarning, sum.line(hs))
-	width := len(strconv.Itoa(len(hs)))
 	for i, h := range hs {
 		mark := ""
 		if !h.Read {
@@ -67,7 +79,7 @@ func FormatHeaders(hs []accounts.Header, sum Summary) string {
 		if len(h.Groups) > 0 {
 			from += " to " + clean(strings.Join(h.Groups, ", "))
 		}
-		lines = append(lines, fmt.Sprintf("%*d. %s %s [%s] %s: %s (%d files)%s", width, i+1, Ref(h.Team, h.ID),
+		lines = append(lines, fmt.Sprintf("%s %s [%s] %s: %s (%d files)%s", lead(i, h),
 			h.CreatedAt.Local().Format(listTimeLayout), clean(h.Kind), from, clean(h.Subject), h.AttachmentCount, mark))
 	}
 	return strings.Join(lines, "\n")
@@ -274,10 +286,11 @@ func FormatUnavailable(failed []accounts.Failure) string {
 	return strings.Join(lines, "\n")
 }
 
-// FormatInbox renders letters merged from several accounts, then the accounts that did not answer.
-// Error texts come from other servers too, so with any failure the warning line comes first.
-func FormatInbox(hs []accounts.Header, sum Summary, failed []accounts.Failure) string {
-	out := FormatHeaders(hs, sum)
+// FormatInbox renders letters merged from several accounts, then the accounts that did not answer;
+// format is FormatHeaders or FormatNumbered. Error texts come from other servers too, so with any
+// failure the warning line comes first.
+func FormatInbox(hs []accounts.Header, sum Summary, failed []accounts.Failure, format func([]accounts.Header, Summary) string) string {
+	out := format(hs, sum)
 	if len(failed) == 0 {
 		return out
 	}

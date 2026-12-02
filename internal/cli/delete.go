@@ -17,12 +17,12 @@ const archiveCmd = "tamx move --to-folder Archive "
 func newDeleteCmd(deps Deps) *cobra.Command {
 	var everyone bool
 	cmd := &cobra.Command{
-		Use:   "delete [--everyone] TEAM#ID|TEAM#FROM-TO...",
+		Use:   "delete [--everyone] POSITION|FROM-TO|TEAM#ID|TEAM#FROM-TO...",
 		Short: "Delete letters",
 		Long: "Delete your copies of letters addressed to you personally; group letters are archived instead " +
 			"(tamx move --to-folder Archive). With --everyone an administrator, or a manager of every group a letter " +
-			"was written to, deletes it for everyone. A range FROM-TO covers the letters in it you may delete and " +
-			"skips other numbers; listed numbers must all be deletable or nothing is deleted; " + refHelp + ".",
+			"was written to, deletes it for everyone. A range covers the letters in it you may delete and " +
+			"skips the rest; single letters must all be deletable or nothing is deleted; " + refHelp + ".",
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := deps.open(clientTag)
@@ -30,7 +30,7 @@ func newDeleteCmd(deps Deps) *cobra.Command {
 				return err
 			}
 			s.fillTeams(cmd)
-			sels, err := s.set.GroupSelectors(args, account(cmd))
+			sels, err := s.selections(args, account(cmd))
 			if err != nil {
 				return err
 			}
@@ -39,15 +39,17 @@ func newDeleteCmd(deps Deps) *cobra.Command {
 			archive := func(refs []string) string { return archiveCmd + strings.Join(refs, " ") }
 			outs := make([]mcpserver.DeleteOutcome, 0, len(sels))
 			for _, sel := range sels {
-				res, err := sel.Client.Delete(ctx, api.DeleteRequest{IDs: sel.IDs, Ranges: sel.Ranges, Everyone: everyone})
-				if err != nil {
-					err = withArchiveHint(err, archiveCmd+"<number>")
-					if len(outs) > 0 { // other accounts already deleted: that cannot be undone, so say it
-						err = fmt.Errorf("%w\nBefore that, on other accounts: %s", err, mcpserver.FormatDeleted(outs, archive))
+				for _, req := range requests(sel) {
+					res, err := req.Client.Delete(ctx, api.DeleteRequest{IDs: req.IDs, Ranges: req.Ranges, Everyone: everyone})
+					if err != nil {
+						err = withArchiveHint(err, archiveCmd+"<position or number>")
+						if len(outs) > 0 { // earlier requests already deleted: that cannot be undone, so say it
+							err = fmt.Errorf("%w\nBefore that: %s", err, mcpserver.FormatDeleted(outs, archive))
+						}
+						return err
 					}
-					return err
+					outs = append(outs, mcpserver.DeleteOutcome{Team: req.Account.Team, Result: res})
 				}
-				outs = append(outs, mcpserver.DeleteOutcome{Team: sel.Account.Team, Result: res})
 			}
 			return line(cmd, mcpserver.FormatDeleted(outs, archive))
 		},

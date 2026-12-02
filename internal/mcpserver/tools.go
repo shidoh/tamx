@@ -270,7 +270,7 @@ func (t *tools) inbox(ctx context.Context, _ *mcp.CallToolRequest, in inboxIn) (
 		if err != nil {
 			return fail("%v", err), nil, nil
 		}
-		return text(FormatInbox(hs, Summary{Folder: ListLabel(folder, in.Awaiting), Total: totals.Total, Unread: totals.Unread}, failed)), nil, nil
+		return text(FormatInbox(hs, Summary{Folder: ListLabel(folder, in.Awaiting), Total: totals.Total, Unread: totals.Unread}, failed, FormatHeaders)), nil, nil
 	}
 	c, acc, err := t.set.ForName(in.Account)
 	if err != nil {
@@ -280,7 +280,7 @@ func (t *tools) inbox(ctx context.Context, _ *mcp.CallToolRequest, in inboxIn) (
 	if err != nil {
 		return t.apiFail(acc.Name, err), nil, nil
 	}
-	return text(FormatHeaders(accounts.Tag(acc.Team, list.Messages),
+	return text(FormatHeaders(accounts.Tag(acc, list.Messages),
 		Summary{Folder: ListLabel(folder, in.Awaiting), Total: list.Total, Unread: list.Unread})), nil, nil
 }
 

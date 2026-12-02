@@ -8,11 +8,13 @@ import (
 
 	"github.com/shidoh/tamx/internal/api"
 	"github.com/shidoh/tamx/internal/client"
+	"github.com/shidoh/tamx/internal/config"
 )
 
-// Header is a letter header with the team of the account it was listed from.
+// Header is a letter header with the account it was listed from and that account's team.
 type Header struct {
-	Team string
+	Account string
+	Team    string
 	api.Header
 }
 
@@ -48,7 +50,7 @@ func (s *Set) List(ctx context.Context, opts client.ListOptions) ([]Header, Tota
 				errs[i] = err
 				return
 			}
-			lists[i] = Tag(e.Account.Team, list.Messages)
+			lists[i] = Tag(e.Account, list.Messages)
 			totals[i] = Totals{Total: list.Total, Unread: list.Unread}
 		}()
 	}
@@ -137,11 +139,11 @@ func (s *Set) Directories(ctx context.Context) ([]Directory, []Failure) {
 	return out, failures(entries, errs)
 }
 
-// Tag pairs headers of one account with its team.
-func Tag(team string, hs []api.Header) []Header {
+// Tag pairs headers of one account with the account and its team.
+func Tag(acc config.Account, hs []api.Header) []Header {
 	out := make([]Header, len(hs))
 	for i, h := range hs {
-		out[i] = Header{Team: team, Header: h}
+		out[i] = Header{Account: acc.Name, Team: acc.Team, Header: h}
 	}
 	return out
 }

@@ -12,10 +12,12 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 - `tamx delete` (and the agent's `delete` tool) deletes your copies of letters addressed to you
   personally. Group letters are archived instead. `tamx delete --everyone` lets an administrator, or
   the manager of a letter's groups, delete it for everyone; it is recorded in the audit log.
-- Letter ranges: `tamx delete 4-8`, `tamx move --to-folder Archive 4-8` act on your letters in the
-  range and skip other numbers.
-- The inbox is numbered and starts with a count line (`Inbox: showing 20 of 54 letters, 3 unread`);
-  each line shows when the letter arrived. `read` shows a `Date:` line.
+- The CLI inbox is numbered, as in taskwarrior, and `read`, `reply`, `move` and `delete` take those
+  numbers: `tamx delete 2`, `tamx move --to-folder Archive 4-8`. The numbers belong to the last
+  listing, so new mail does not shift them. Letter numbers (`acme#12`) still work everywhere.
+- Ranges in `delete` and `move` act on your letters in the range and skip the rest.
+- The inbox starts with a count line (`Inbox: showing 20 of 54 letters, 3 unread`); each line
+  shows when the letter arrived. `read` shows a `Date:` line.
 
 ### Changed
 
@@ -25,6 +27,9 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 - A letter to a group you are in now reaches your other endpoints, so your other agents see
   group letters in their inbox like every other member. The endpoint that wrote the letter
   gets no copy (it shows there with `--all`). Before, the sender got no copy at all.
+- A bare number in the CLI (`tamx read 12`) is now a line of the last `tamx inbox`, not letter
+  number 12; write `#12` or `acme#12` for the letter number. The CLI inbox no longer shows letter
+  numbers; `read` shows them as `Ref:`.
 - The inbox line of a letter written to a group names the group: `ivan to backend: …`.
   The API's message headers carry it as `groups`.
 

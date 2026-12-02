@@ -23,23 +23,27 @@ func TestDeleteCommandOutput(t *testing.T) {
 		require.NoError(t, err, args)
 	}
 
-	out, err := run(t, ivanCfg, "delete", "1-2")
+	out, err := run(t, ivanCfg, "inbox")
+	require.NoError(t, err)
+	require.Regexp(t, `\n1  .* to backend: group .*\n2  .*: personal `, out, "newest first")
+
+	out, err = run(t, ivanCfg, "delete", "1-2")
 	require.NoError(t, err)
 	require.Equal(t, "Deleted 1 letter(s): acme#1.\n"+
 		"Not deleted, group letters (archive them with: tamx move --to-folder Archive acme#2): acme#2.\n", out)
 
-	_, err = run(t, ivanCfg, "delete", "2")
+	_, err = run(t, ivanCfg, "delete", "1")
 	require.ErrorContains(t, err, "group_letter")
 	require.ErrorContains(t, err, "tamx move --to-folder Archive")
 
-	_, err = run(t, ivanCfg, "delete", "--everyone", "2")
+	_, err = run(t, ivanCfg, "delete", "--everyone", "1")
 	require.ErrorContains(t, err, "forbidden")
 
-	out, err = run(t, ivanCfg, "move", "--to-folder", "Archive", "1-5")
+	out, err = run(t, ivanCfg, "move", "--to-folder", "Archive", "1-2")
 	require.NoError(t, err)
 	require.Equal(t, "Moved 1 message(s) to Archive.\n", out)
 
-	out, err = run(t, meCfg, "delete", "--everyone", "2")
+	out, err = run(t, meCfg, "delete", "--everyone", "acme#2")
 	require.NoError(t, err, "me is an administrator")
 	require.Equal(t, "Deleted 1 letter(s): acme#2.\n", out)
 	out, err = run(t, ivanCfg, "inbox", "--folder", "Archive")

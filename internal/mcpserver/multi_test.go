@@ -77,8 +77,8 @@ func TestMultiInboxReadReplyMove(t *testing.T) {
 	lines := strings.Split(text, "\n")
 	require.Len(t, lines, 4, text)
 	require.Equal(t, "Inbox: 2 letters, 2 unread (newest first)", lines[1], "totals add up over accounts")
-	require.Regexp(t, `^1\. b#1 \S+ \S+ \[info\] ivan: from home`, lines[2], "newest first")
-	require.Regexp(t, `^2\. acme#1 \S+ \S+ \[info\] ivan: from work`, lines[3])
+	require.Regexp(t, `^b#1 \S+ \S+ \[info\] ivan: from home`, lines[2], "newest first")
+	require.Regexp(t, `^acme#1 \S+ \S+ \[info\] ivan: from work`, lines[3])
 
 	text, _ = call(t, me, "inbox", map[string]any{"limit": 1})
 	require.NotContains(t, text, "from work", "limit applies after the merge")
@@ -123,7 +123,7 @@ func TestMultiInboxUnavailableAccount(t *testing.T) {
 
 	text, isErr := call(t, me, "inbox", nil)
 	require.False(t, isErr, text)
-	require.Regexp(t, `\n1\. b#1 \S+ \S+ \[info\] ivan: still here`, text)
+	require.Regexp(t, `\nb#1 \S+ \S+ \[info\] ivan: still here`, text)
 	require.Regexp(t, `(?m)^\[tamx\] account dead unavailable: \S.*$`, text)
 
 	text, isErr = call(t, me, "directory", nil)

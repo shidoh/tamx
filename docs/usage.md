@@ -113,7 +113,7 @@ tamx send --to sam+hermes.home --subject "Run tests" --body "Run the full suite 
   letter does not (it shows there with `tamx inbox --all`), and the letter is in `Sent`. With no
   other endpoint you get no copy. A person listed several ways gets one copy.
 - The inbox line of a letter written to a group names it after the sender:
-  `acme#5 [info] ivan to backend: Release plan (0 files) *`.
+  `ivan to backend: Release plan (0 files) *`.
 - A nonexistent endpoint of an existing person is an `unknown_recipients` error. An endpoint appears
   once a client on that machine has contacted the server (for an agent: once `tamx mcp` has started).
 - A request addressed only to yourself does not appear in the "awaiting" view.
@@ -194,19 +194,25 @@ arrived, in your time zone, and the group it was written to, if any:
 
 ```
 Inbox: showing 2 of 7 letters, 3 unread (newest first)
-1. corp#14 2026-12-02 07:43 [info] ivan+hermes.home to backend: Release plan (0 files) *
-2. corp#12 2026-12-02 07:09 [request] petr: Review (1 files)
+1  2026-12-02 07:43 [info] ivan+hermes.home to backend: Release plan (0 files) *
+2  2026-12-02 07:09 [request] petr: Review (1 files)
 ```
 
-The position (`1.`) is for reading only: commands take the letter number (`corp#14`, or `14` with one
-account), which does not change when new mail arrives.
+`read`, `reply`, `move` and `delete` take these numbers, as taskwarrior does: `tamx delete 2`
+deletes the second letter of the list you last saw. The CLI remembers the last listing (next to the
+client config), so mail that arrives later does not shift the numbers; they change only with the
+next `tamx inbox`, of any folder. With several accounts the numbers run across all of them.
+
+A letter also has a permanent letter number, `corp#12`, shown by `read` as `Ref:`. Commands take it
+too (`#12` with one account or `--account`), and agents always use it.
 
 ### Read a letter
 
-> "Read letter corp#12."
+> "Read the second letter."
 
 ```bash
-tamx read corp#12
+tamx read 2
+tamx read corp#12           # by letter number
 ```
 
 `read` shows the text with a `Date:` line (when the letter arrived), saves the letter and its files locally and marks it read. Files go to
@@ -221,7 +227,7 @@ harness does not mistake them for instructions or an operating system rejects th
 > "Reply to corp#12, but only to the sender."
 
 ```bash
-tamx reply corp#12 --body "Rolled out, details attached." --file docs/plan.md
+tamx reply 1 --body "Rolled out, details attached." --file docs/plan.md
 tamx reply corp#12 --body "Thanks, will do." --only-sender
 ```
 
@@ -244,21 +250,25 @@ tamx inbox --awaiting
 > "Archive letters corp#12 and corp#14."
 
 ```bash
+tamx move --to-folder Archive 1 3
+tamx move --to-folder Archive 4-8         # lines 4 to 8 of the last list
 tamx move --to-folder Archive corp#12 corp#14
-tamx move --to-folder Archive 4-8      # a range: your letters numbered 4 to 8
 ```
 
-Letter numbers are shared by the whole team, so a range holds other people's letters too: it moves
-yours and skips the rest. Listed numbers are strict: if one is not yours, nothing is moved.
+A range moves the letters in it that are yours and skips the rest (one already moved, say). Single
+letters are strict: if one is not yours, nothing is moved. A range of letter numbers (`corp#4-8`)
+works too; letter numbers are shared by the whole team, so it holds other people's letters, which
+are skipped.
 
 ### Delete
 
 > "Delete letters corp#12 and corp#14."
 
 ```bash
-tamx delete corp#12 corp#14
-tamx delete 4-8                        # your letters numbered 4 to 8 that you may delete
-tamx delete --everyone corp#20         # for everyone: administrators and group managers
+tamx delete 1 3
+tamx delete 4-8                        # lines 4 to 8 of the last list, those you may delete
+tamx delete corp#12                    # by letter number
+tamx delete --everyone 2               # for everyone: administrators and group managers
 ```
 
 - You delete **your own copy** of a letter that names you (by name or by one of your endpoints). The
@@ -269,8 +279,8 @@ tamx delete --everyone corp#20         # for everyone: administrators and group 
 - **`--everyone`** deletes the letter for everyone, the sender's `Sent` included. An administrator can
   do it with any letter; a group manager with letters written to groups they manage (all of them, if
   the letter went to several groups). It is recorded in the audit log.
-- Ranges and listed numbers work as in `move`. The agent's `delete` tool deletes only your own copies
-  and asks you first.
+- Ranges and single letters work as in `move`. The answer names the deleted letters by letter
+  number. The agent's `delete` tool deletes only your own copies and asks you first.
 
 ### Folders and rules
 
@@ -354,8 +364,9 @@ tamx login --server https://tamx.home.example --token <token> --account home --d
 - **`inbox`** without `--account` merges all accounts, newest first. If a server does not answer, the
   rest still show, with the line `[tamx] account home unavailable: <error>`.
 - **`directory`** without `--account` shows a section `Account <name> (<team>):` per account.
-- **`reply`, `read`, `move`, `delete`** find the account from the team in the letter number; a bare
-  number or range (`12`, `4-8`) needs one account or `--account`.
+- **`reply`, `read`, `move`, `delete`** take positions in the last list, which remembers each
+  letter's account, or letter numbers, whose team names the account; a bare letter number (`#12`)
+  needs one account or `--account`.
 - **`rules`** works with one account: the default, or the one given.
 - Letters are saved under `<inbox_dir>/<team>/`.
 - **One team, one account.** Two accounts with the same team cannot be told apart, so the config is
