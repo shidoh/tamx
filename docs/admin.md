@@ -155,6 +155,8 @@ admin_ui = true      # in server.toml
 With the Helm chart: `--set config.adminUI=true`. Restart the server (the chart restarts the pod on a
 config change), then open `https://<server>/admin/`.
 
+![The sign-in page of the web admin: one field for your token](images/web-login.png)
+
 **Who gets in.** Sign in with your own token. Administrators see **users**, **groups** and **audit**.
 Group managers see **groups** only, and on it only their own groups, where they add and remove
 members; opening, closing and deleting groups and appointing managers are for administrators. Anyone
@@ -183,10 +185,22 @@ own port directly: reach it only through the proxy.
   (administrators), add and remove members (administrators and the group's managers).
 - Audit (administrators): the newest 100 entries, newest first, the same log as `tamx admin audit`.
 
+![Users page: each user with their role and endpoints, and the actions on them](images/web-users.png)
+
+![A group as an administrator sees it: members, managers and the actions on the group](images/web-group-admin.png)
+
+![A group as its manager sees it: only adding and removing members](images/web-group-manager.png)
+
+![Audit page: the newest entries of the audit log, newest first](images/web-audit.png)
+
 Actions that take something away or change a token or rights (new token, delete user, grant or revoke
 administrator rights, remove an endpoint, delete group) show a confirmation page first. A new token is
 shown once, on a page that is not cached; copy it before leaving, it is not shown again, and the
-previous token stops working. Every change is written to the audit log like the same change made with
+previous token stops working.
+
+![A new token, shown once with the warning to copy it now](images/web-token.png)
+
+Every change is written to the audit log like the same change made with
 `tamx admin`.
 
 ## Recipes

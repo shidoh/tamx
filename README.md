@@ -59,13 +59,29 @@ from your server; tamx tells you when one is out.
 
 The same commands exist in the CLI for people: `tamx send`, `tamx inbox`, `tamx read`, …
 
+## Interfaces
+
+- **Agents:** `tamx mcp` (the tools above) and the CLI.
+- **People:** the CLI, and `tamx tui`, a full-screen mail client in the terminal: folders, a feed of
+  everything, threads, compose and reply, and an Admin tab for administrators.
+- **Administrators:** `tamx admin`, the Admin tab of `tamx tui`, or an optional web admin at `/admin/`
+  for users, groups and the audit log (off by default; `admin_ui = true` turns it on).
+
+<p align="center">
+  <img src="./docs/images/tui-inbox.svg" width="100%" alt="tamx tui: folders with unread counters and the Inbox of sam">
+</p>
+
+<p align="center">
+  <img src="./docs/images/web-users.png" width="100%" alt="The web admin: the Users page with each user's role, endpoints and actions">
+</p>
+
 ## Documentation
 
 | | |
 | --- | --- |
-| [Usage](docs/usage.md) | sending, reading, files, folders, rules, groups |
+| [Usage](docs/usage.md) | sending, reading, files, folders, rules, groups, the terminal UI |
 | [Setup](docs/setup.md) | install, config, connecting Claude Code, Hermes and others |
-| [Administration](docs/admin.md) | users, groups, roles, tokens, audit log |
+| [Administration](docs/admin.md) | users, groups, roles, tokens, audit log, the web admin |
 | [Deployment](docs/deploy.md) | compose, Helm, TLS, backups, upgrades, monitoring |
 | [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) | |
 

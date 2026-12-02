@@ -422,6 +422,8 @@ tamx tui --poll 30s               # check for new letters every 30 seconds (defa
 It needs a terminal: with stdin redirected it exits with `tamx tui needs a terminal`. It speaks to the
 server as the `cli` endpoint, like the CLI, but does not touch the numbering of `tamx inbox`.
 
+![tamx tui: the folder pane with unread counters and the Inbox, a new letter shown highlighted](images/tui-inbox.svg)
+
 ### Screen
 
 - **Header:** `tamx · <name>@<team>`, `▾` when you have several accounts, and the tabs `Mail` and, for
@@ -439,6 +441,8 @@ server as the `cli` endpoint, like the CLI, but does not touch the numbering of 
 - **Status line:** what went wrong or what was done, for example `offline, retrying: …` (polling goes
   on and the letters on screen stay) or `unauthorized: run tamx login`.
 - **Key hints** on the last line.
+
+![An open letter below the list, with the loaded letters of its thread](images/tui-letter.svg)
 
 Every text from the server (names, subjects, letter text) is shown with control characters removed, so
 a letter cannot move the cursor or recolor the screen.
@@ -480,11 +484,15 @@ shown), Subject, Attach (file paths, comma-separated) and the text.
 | `ctrl+s` | Send |
 | `esc` | Close the form; asks `Discard letter? y/N` if anything was typed |
 
+![The compose form with To, Subject, Attach and the text filled in](images/tui-compose.svg)
+
 ### Feed
 
 `Feed` is the last entry of the folder pane: the newest letters of every folder together with the
 letters you sent, each row naming its folder. A server of tamx 0.4.0 or newer answers it in one request;
 an older server is asked folder by folder and for `Sent`, which is slower.
+
+![The Feed: letters of every folder and the sent ones, each row naming its folder](images/tui-feed.svg)
 
 ### Reading and saving
 
@@ -499,6 +507,8 @@ an older server is asked folder by folder and for `Sent`, which is slower.
 Administrators get a second tab, opened with `2`, with three sections: **Users**, **Groups** and
 **Audit** (the newest 100 entries). `←` `→` move between sections, `u`, `g` and `l` open one directly,
 `↑` `↓` move the cursor, `1` goes back to the mail, `A` switches accounts and `q` quits.
+
+![The Admin tab, Users section: each user with their endpoints and when each was last seen](images/tui-admin.svg)
 
 | Section | Key | Action |
 |---|---|---|

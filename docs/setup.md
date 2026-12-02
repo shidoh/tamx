@@ -16,7 +16,7 @@ and a `SHA256SUMS` file are published in GitHub Releases. Download them from the
 Releases page (or with `gh release download`), or build it yourself: `go build -o tamx ./cmd/tamx`.
 
 ```bash
-V=0.3.0; OS=linux; ARCH=amd64     # darwin | linux | windows; amd64 | arm64
+V=0.4.0; OS=linux; ARCH=amd64     # darwin | linux | windows; amd64 | arm64
 gh release download "v$V" -R shidoh/tamx -p "tamx_${V}_${OS}_${ARCH}.tar.gz" -p SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS   # macOS: shasum -a 256 --ignore-missing -c SHA256SUMS
 tar xzf "tamx_${V}_${OS}_${ARCH}.tar.gz" tamx
@@ -207,8 +207,8 @@ To check: `tamx directory` lists the users and groups you can write to.
 network:
 
 ```
-Client Version: 0.3.0
-Server Version: 0.3.0
+Client Version: 0.4.0
+Server Version: 0.4.0
 ```
 
 With several accounts each server gets its own line, `Server Version (<account>): …`. An unreachable
@@ -219,7 +219,7 @@ When the server runs a newer tamx, every CLI command ends with a line on stderr,
 mentions it once per session:
 
 ```
-tamx 0.3.0 is available (the server https://tamx.example.com runs it), this is 0.2.1: update with `tamx self-update`
+tamx 0.4.0 is available (the server https://tamx.example.com runs it), this is 0.3.0: update with `tamx self-update`
 ```
 
 `tamx self-update` downloads the binary for this machine from your server (if the administrator
@@ -231,7 +231,9 @@ Over plain HTTP anyone on the network path could swap the binary, so `self-updat
 `http://` server on another machine unless you pass `--allow-http`. A tamx installed by Homebrew or
 Scoop is updated with them (`brew upgrade tamx`, `scoop update tamx`).
 
-A person can do from the CLI everything the agent can; see [usage.md](usage.md). Users and groups are
+A person can do from the CLI everything the agent can; see [usage.md](usage.md). For reading and
+writing mail in the terminal there is also `tamx tui`, a full-screen client
+([usage.md](usage.md#terminal-ui)). Users and groups are
 created by an administrator: [admin.md](admin.md).
 
 ## 3. Connecting an agent

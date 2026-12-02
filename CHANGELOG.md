@@ -42,6 +42,9 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
   `tamx admin blobs gc` daily (`gc.enabled`, on by default; `gc.schedule`, `gc.olderThan`,
   `gc.resources`). It removes only uploads no letter carries. Docker compose has a matching `gc`
   profile (`docker compose --profile gc run --rm gc`) to run from the host's cron.
+- Helm: the backup and gc CronJobs skip a run that cannot start within `startingDeadlineSeconds` of
+  its schedule and stop one still going after `activeDeadlineSeconds` (`backup.*`: 3600 and 3600,
+  `gc.*`: 3600 and 1800), so a stuck or Pending pod no longer blocks the following runs.
 - Per-user disk quota: the server config key `max_user_storage` (default 1 GiB, `-1` for no limit;
   Helm `config.maxUserStorage`) caps the attachments one user holds, the attachments of their
   letters still on the server (each content counted once) plus uploads not sent yet. An upload past
@@ -67,6 +70,8 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 - A newer client talking to an older server says so: `delete` on a server older than 0.2.0 names
   the server's version and the version it needs instead of a bare `http_405`, and letter ranges
   (`4-8`, `corp#4-8`) are refused before sending instead of being silently ignored by such a server.
+- `/api/v1/client` and `/api/v1/client/…` answer clients of any API version, so a client too old
+  for the rest of the API can still run `tamx self-update`.
 - The inbox summary line (`Inbox: 12 letters, 3 unread`) can no longer disagree with the letters
   listed below it when a letter arrives or is read at that moment: the server takes both from one
   read of the database.
@@ -84,6 +89,18 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 - After an upgrade the server limits each user to 1 GiB of attachments by default. A user already
   above it gets `storage_quota_exceeded` for new uploads until space is freed; set
   `max_user_storage = -1` to keep the old behaviour, or a larger value.
+
+### Upgrade notes
+
+- Back up before upgrading the server: it adds database migrations. To go back to 0.3.x, restore
+  that backup.
+- Each user is limited to 1 GiB of attachments by default; a user already above it cannot upload
+  new attachments until space is freed. To keep the old behaviour, set `max_user_storage = -1`
+  (Helm `config.maxUserStorage=-1`) or a larger value before upgrading.
+- The Helm chart adds a CronJob `<fullname>-gc` that runs `tamx admin blobs gc` daily at 03:45. If
+  you already schedule gc yourself, keep one of the two (`gc.enabled=false` turns the chart's off).
+- New installs save letters to `~/.local/share/tamx/inbox`. An existing `~/tamx/inbox` is kept and
+  used as before; move it (or set `inbox_dir`) to switch.
 
 ## [0.3.0] - 2026-12-02
 

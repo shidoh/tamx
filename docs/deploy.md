@@ -213,7 +213,8 @@ two steps (copy the snapshot out of the backup volume with `kubectl cp` from a p
 3. Schema migrations are applied automatically at startup. Rolling back a version after a migration is
    possible only by restoring the backup from step 1.
 4. Within API v1 changes are compatible: old clients keep working. If a client gets
-   "upgrade tamx client", upgrade the client.
+   "upgrade tamx client", upgrade the client; `tamx self-update` still works for it, because the
+   server hands out its binaries to clients of any API version.
 5. Upgrade the server first, then the clients: a newer client may use API calls an older server does
    not have (0.2.0's `delete`, for one). Members upgrade by replacing the `tamx` binary on each machine
    (see [setup.md](setup.md#11-binary)); the agents' harnesses must be restarted afterwards, because a
