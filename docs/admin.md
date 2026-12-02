@@ -171,7 +171,9 @@ travels unencrypted`) and the token you type at sign-in is sent in clear text. U
 only ([deploy.md](deploy.md#3-tls)). Behind a reverse proxy, forward `Host` and `X-Forwarded-Proto` as
 the browser sent them: the server compares the `Origin` of every form with the address it believes it
 was reached at, and sign-in answers `403 Forbidden` when they differ. nginx needs
-`proxy_set_header Host $host;` and `proxy_set_header X-Forwarded-Proto $scheme;`.
+`proxy_set_header Host $host;` and `proxy_set_header X-Forwarded-Proto $scheme;`. The server trusts
+`X-Forwarded-Proto` from whoever connects, so when a proxy terminates TLS, do not expose the server's
+own port directly: reach it only through the proxy.
 
 **What it does.**
 
