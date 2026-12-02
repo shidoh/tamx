@@ -20,6 +20,7 @@ type tickMsg struct{}
 
 // listLoadedMsg carries load number seq, of the letters of folder.
 type listLoadedMsg struct {
+	gen    int
 	seq    int
 	folder string
 	list   api.MessageList
@@ -29,12 +30,14 @@ type listLoadedMsg struct {
 // countsMsg carries unread counters by folder; err is the first failed count, if any, and
 // the folders that failed are left out of counts.
 type countsMsg struct {
+	gen    int
 	counts map[string]int
 	err    error
 }
 
 // rulesMsg carries the rules, which name folders letters may be filed into.
 type rulesMsg struct {
+	gen   int
 	rules api.RuleList
 	err   error
 }
@@ -72,24 +75,24 @@ func (a app) startLoad() app {
 
 // loadView loads the letters of the open folder as load number a.loadSeq.
 func (a app) loadView() tea.Cmd {
-	mail, folder, seq, folders := a.mail(), a.folder, a.loadSeq, countedFolders(a.folders())
+	mail, folder, seq, gen, folders := a.mail(), a.folder, a.loadSeq, a.gen, countedFolders(a.folders())
 	return func() tea.Msg {
 		ctx, cancel := a.call()
 		defer cancel()
 		if folder == feedView {
 			list, err := loadFeed(ctx, mail, folders, listLimit)
-			return listLoadedMsg{seq: seq, folder: folder, list: list, err: err}
+			return listLoadedMsg{gen: gen, seq: seq, folder: folder, list: list, err: err}
 		}
 		list, err := mail.List(ctx, client.ListOptions{Folder: folder, Limit: listLimit})
-		return listLoadedMsg{seq: seq, folder: folder, list: list, err: err}
+		return listLoadedMsg{gen: gen, seq: seq, folder: folder, list: list, err: err}
 	}
 }
 
 // countUnread counts the unread letters of folders, one request each.
 func (a app) countUnread(folders []string) tea.Cmd {
-	mail := a.mail()
+	mail, gen := a.mail(), a.gen
 	return func() tea.Msg {
-		msg := countsMsg{counts: map[string]int{}}
+		msg := countsMsg{gen: gen, counts: map[string]int{}}
 		for _, f := range folders {
 			ctx, cancel := a.call()
 			list, err := mail.List(ctx, client.ListOptions{Folder: f, Unread: true, Limit: 1})
@@ -108,12 +111,12 @@ func (a app) countUnread(folders []string) tea.Cmd {
 
 // loadRules loads the rules.
 func (a app) loadRules() tea.Cmd {
-	mail := a.mail()
+	mail, gen := a.mail(), a.gen
 	return func() tea.Msg {
 		ctx, cancel := a.call()
 		defer cancel()
 		rules, err := mail.Rules(ctx)
-		return rulesMsg{rules: rules, err: err}
+		return rulesMsg{gen: gen, rules: rules, err: err}
 	}
 }
 

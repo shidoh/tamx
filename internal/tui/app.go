@@ -40,6 +40,9 @@ const (
 	minSplitHeight = 8
 )
 
+// adminTab marks the header of an account whose user is an admin.
+const adminTab = "[Admin]"
+
 // focus is the pane the arrow keys move in.
 type focus int
 
@@ -54,15 +57,19 @@ var paneStyle = lipgloss.NewStyle().Border(lipgloss.NormalBorder())
 
 // meMsg carries the answer to /me of the current account.
 type meMsg struct {
+	gen int
 	me  api.Me
 	err error
 }
 
 // app is the root model.
 type app struct {
-	opts   Options
-	me     *api.Me // nil until /me answers
-	status string
+	opts Options
+	// cur indexes the open account in opts.Accounts; gen counts the switches, and an answer
+	// that carries an older gen is for an account that is no longer open and is dropped.
+	cur, gen int
+	me       *api.Me // nil until /me answers
+	status   string
 	// listConn says why the last load of the list failed and countConn why the last count or
 	// rules load did; each is empty once its own request succeeds.
 	listConn, countConn string
@@ -141,18 +148,63 @@ func (a app) Init() tea.Cmd {
 	if len(a.opts.Accounts) == 0 {
 		return nil
 	}
-	mail := a.mail()
-	loadMe := func() tea.Msg {
+	return tea.Batch(a.loadMe(), a.loadRules(), a.loadView(), a.nextTick())
+}
+
+// loadMe asks /me of the open account.
+func (a app) loadMe() tea.Cmd {
+	mail, gen := a.mail(), a.gen
+	return func() tea.Msg {
 		ctx, cancel := a.call()
 		defer cancel()
 		me, err := mail.Me(ctx)
-		return meMsg{me: me, err: err}
+		return meMsg{gen: gen, me: me, err: err}
 	}
-	return tea.Batch(loadMe, a.loadRules(), a.loadView(), a.nextTick())
 }
 
+// account is the open account.
+func (a app) account() Account { return a.opts.Accounts[a.cur] }
+
 // mail is the mailbox of the open account.
-func (a app) mail() Mailbox { return a.opts.Accounts[0].Mail }
+func (a app) mail() Mailbox { return a.account().Mail }
+
+// msgGen is the generation an answer was asked in; ok is false for a message that is not one.
+func msgGen(msg tea.Msg) (gen int, ok bool) {
+	switch m := msg.(type) {
+	case meMsg:
+		return m.gen, true
+	case rulesMsg:
+		return m.gen, true
+	case listLoadedMsg:
+		return m.gen, true
+	case countsMsg:
+		return m.gen, true
+	case letterMsg:
+		return m.gen, true
+	case threadMsg:
+		return m.gen, true
+	case savedMsg:
+		return m.gen, true
+	case actionMsg:
+		return m.gen, true
+	case directoryMsg:
+		return m.gen, true
+	case sentMsg:
+		return m.gen, true
+	}
+	return 0, false
+}
+
+// switchAccount opens the next account in config order with a clean view: Inbox, nothing
+// marked new, no letter, prompt or notice. Answers still on their way for the previous account
+// are dropped by their generation. The tick chain goes on as it is.
+func (a app) switchAccount() (app, tea.Cmd) {
+	next := New(a.opts).(app)
+	next.cur, next.gen = (a.cur+1)%len(a.opts.Accounts), a.gen+1
+	next.width, next.height, next.execProcess = a.width, a.height, a.execProcess
+	next.loadSeq = a.loadSeq + 1
+	return next, tea.Batch(next.loadMe(), next.loadRules(), next.loadView())
+}
 
 // call returns the context of one API call: bounded by apiTimeout, ended with Options.Context.
 func (a app) call() (context.Context, context.CancelFunc) {
@@ -160,6 +212,9 @@ func (a app) call() (context.Context, context.CancelFunc) {
 }
 
 func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if gen, ok := msgGen(msg); ok && gen != a.gen {
+		return a, nil
+	}
 	switch msg := msg.(type) {
 	case meMsg:
 		if msg.err != nil {
@@ -210,6 +265,8 @@ func (a app) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a.promptKey(msg)
 	}
 	switch {
+	case k == "A" && len(a.opts.Accounts) > 1:
+		return a.switchAccount()
 	case k == "c":
 		return a.newLetter()
 	case (k == "r" || k == "R") && a.open != nil:
@@ -361,12 +418,18 @@ func (a app) statusLine() string {
 
 // header names the signed-in user once /me answered, the account until then.
 func (a app) header() string {
+	h := "tamx"
 	switch {
 	case a.me != nil:
-		return "tamx · " + safetext.Line(a.me.Name, maxNameRunes) + "@" + safetext.Line(a.me.Team, maxNameRunes)
+		h += " · " + safetext.Line(a.me.Name, maxNameRunes) + "@" + safetext.Line(a.me.Team, maxNameRunes)
 	case len(a.opts.Accounts) > 0:
-		return "tamx · " + a.opts.Accounts[0].Name
-	default:
-		return "tamx"
+		h += " · " + a.account().Name
 	}
+	if len(a.opts.Accounts) > 1 {
+		h += " ▾"
+	}
+	if a.me != nil && a.me.Admin {
+		h += "  " + adminTab
+	}
+	return h
 }

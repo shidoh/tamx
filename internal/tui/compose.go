@@ -69,12 +69,14 @@ type composeForm struct {
 
 // directoryMsg answers Directory for recipient completion.
 type directoryMsg struct {
+	gen int
 	dir api.Directory
 	err error
 }
 
 // sentMsg answers sending the letter.
 type sentMsg struct {
+	gen int
 	ref api.MessageRef
 	err error
 }
@@ -82,12 +84,12 @@ type sentMsg struct {
 // newLetter opens the form for a new letter and loads the directory for completion.
 func (a app) newLetter() (app, tea.Cmd) {
 	a.compose = &composeForm{field: fieldTo}
-	mail := a.mail()
+	mail, gen := a.mail(), a.gen
 	return a, func() tea.Msg {
 		ctx, cancel := a.call()
 		defer cancel()
 		dir, err := mail.Directory(ctx)
-		return directoryMsg{dir: dir, err: err}
+		return directoryMsg{gen: gen, dir: dir, err: err}
 	}
 }
 
@@ -355,15 +357,15 @@ func (a app) sendLetter() (app, tea.Cmd) {
 	}
 	c.sending, c.err = true, ""
 	a.compose = &c
-	mail, parent := a.mail(), a.opts.Context
+	mail, parent, gen := a.mail(), a.opts.Context, a.gen
 	return a, func() tea.Msg {
 		atts, err := uploadFiles(parent, mail, files)
 		if err != nil {
-			return sentMsg{err: err}
+			return sentMsg{gen: gen, err: err}
 		}
 		req.Attachments = atts
 		ref, err := mail.SendRetry(parent, apiTimeout, req)
-		return sentMsg{ref: ref, err: err}
+		return sentMsg{gen: gen, ref: ref, err: err}
 	}
 }
 
@@ -418,7 +420,7 @@ func sendStatus(err error) string {
 
 // team is the team of the open account, from /me when the config does not name it.
 func (a app) team() string {
-	if t := a.opts.Accounts[0].Team; t != "" || a.me == nil {
+	if t := a.account().Team; t != "" || a.me == nil {
 		return t
 	}
 	return a.me.Team

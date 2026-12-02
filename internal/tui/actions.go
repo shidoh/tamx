@@ -42,6 +42,7 @@ type prompt struct {
 // actionMsg answers an action on letter id; gone tells that the letter left the view, so an
 // open pane of it closes.
 type actionMsg struct {
+	gen  int
 	id   int64
 	gone bool
 	err  error
@@ -83,11 +84,11 @@ func (a app) actionKey(k string) (m app, cmd tea.Cmd, ok bool) {
 
 // runAction runs fn against the mailbox and answers with an actionMsg for letter id.
 func (a app) runAction(id int64, gone bool, fn func(context.Context, Mailbox) error) tea.Cmd {
-	mail := a.mail()
+	mail, gen := a.mail(), a.gen
 	return func() tea.Msg {
 		ctx, cancel := a.call()
 		defer cancel()
-		return actionMsg{id: id, gone: gone, err: fn(ctx, mail)}
+		return actionMsg{gen: gen, id: id, gone: gone, err: fn(ctx, mail)}
 	}
 }
 

@@ -59,6 +59,7 @@ type openLetter struct {
 
 // letterMsg answers a Get of letter id and the MarkRead that followed it.
 type letterMsg struct {
+	gen     int
 	id      int64
 	msg     api.Message
 	err     error
@@ -67,6 +68,7 @@ type letterMsg struct {
 
 // threadMsg carries letters of the thread of letter id found by paging down to pagedTo.
 type threadMsg struct {
+	gen           int
 	id            int64
 	found         []api.Header
 	pagedTo       int64
@@ -76,6 +78,7 @@ type threadMsg struct {
 
 // savedMsg answers saving letter id.
 type savedMsg struct {
+	gen   int
 	id    int64
 	dir   string
 	paths []string
@@ -87,18 +90,18 @@ func (a app) openSelected() (app, tea.Cmd) {
 	if len(a.list.Messages) == 0 {
 		return a, nil
 	}
-	id, mail := a.list.Messages[a.cursor].ID, a.mail()
+	id, mail, gen := a.list.Messages[a.cursor].ID, a.mail(), a.gen
 	a.opening = id
 	return a, func() tea.Msg {
 		ctx, cancel := a.call()
 		m, err := mail.Get(ctx, id)
 		cancel()
 		if err != nil {
-			return letterMsg{id: id, err: err}
+			return letterMsg{gen: gen, id: id, err: err}
 		}
 		ctx, cancel = a.call()
 		defer cancel()
-		return letterMsg{id: id, msg: m, markErr: mail.MarkRead(ctx, id)}
+		return letterMsg{gen: gen, id: id, msg: m, markErr: mail.MarkRead(ctx, id)}
 	}
 }
 
@@ -191,13 +194,13 @@ func (a app) loadThread() (app, tea.Cmd) {
 	next := *o
 	next.paging = true
 	a.open = &next
-	mail, folder, id, thread, pagedTo := a.mail(), a.folder, o.msg.ID, o.msg.ThreadID, o.pagedTo
+	gen, mail, folder, id, thread, pagedTo := a.gen, a.mail(), a.folder, o.msg.ID, o.msg.ThreadID, o.pagedTo
 	listed := a.list.Messages
 	return a, func() tea.Msg {
 		ctx, cancel := a.call()
 		opts := threadListOptions(ctx, mail, folder)
 		cancel()
-		msg := threadMsg{id: id, pagedTo: pageStart(id, pagedTo, listed, listCovers(opts, folder))}
+		msg := threadMsg{gen: gen, id: id, pagedTo: pageStart(id, pagedTo, listed, listCovers(opts, folder))}
 		if msg.pagedTo <= thread {
 			msg.started = true
 			return msg
@@ -288,7 +291,7 @@ func (a app) saveLetter() (app, tea.Cmd) {
 	}
 	o := *a.open
 	o.saveErr = ""
-	dir := a.opts.Accounts[0].InboxDir
+	dir := a.account().InboxDir
 	if dir == "" {
 		o.saveErr = errNoInboxDir.Error()
 		a.open = &o
@@ -296,12 +299,12 @@ func (a app) saveLetter() (app, tea.Cmd) {
 	}
 	o.saving = true
 	a.open = &o
-	mail, m, parent := a.mail(), o.msg, a.opts.Context
+	mail, m, parent, gen := a.mail(), o.msg, a.opts.Context, a.gen
 	return a, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(parent, transferTimeout)
 		defer cancel()
 		saved, paths, err := localstore.Save(ctx, dir, m, mail.Download)
-		return savedMsg{id: m.ID, dir: saved, paths: paths, err: err}
+		return savedMsg{gen: gen, id: m.ID, dir: saved, paths: paths, err: err}
 	}
 }
 
