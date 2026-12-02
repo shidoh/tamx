@@ -177,9 +177,11 @@ func TestThreadPagingStopsAfterFivePages(t *testing.T) {
 	require.Contains(t, m.View().Content, "(older letters of this thread not loaded)")
 }
 
-func TestThreadPagingStopsAtThreadStart(t *testing.T) {
+func TestThreadPagingOverAllFoldersStartsAtOpenLetter(t *testing.T) {
 	mail := longThread(false)
-	all := mail.lists["Inbox"].Messages
+	all := mail.lists[model.FolderAll].Messages
+	reply := &all[400-250] // letter 250
+	reply.ThreadID, reply.From, reply.Folder, reply.Subject = 1, "sam", "Sent", "my reply"
 	mail.lists["Inbox"] = api.MessageList{Messages: append([]api.Header{all[0]}, all[250:301]...)} // 400, 150..100
 	m := start(t, New(samOptions(mail)))
 	m, _ = send(t, m, tea.WindowSizeMsg{Width: 100, Height: 40})
@@ -189,11 +191,48 @@ func TestThreadPagingStopsAtThreadStart(t *testing.T) {
 	m, _ = send(t, m, key('t'))
 
 	calls := mail.listCalls()
-	require.Len(t, calls, 2, "letters 99..50, then 49..1 reach letter 1, where the thread starts")
-	require.Equal(t, int64(100), calls[0].BeforeID, "paging starts below the loaded letters")
+	require.Equal(t, client.ListOptions{Folder: model.FolderAll, All: true, Limit: listLimit, BeforeID: 400}, calls[0],
+		"every folder is paged from the open letter down: the Inbox list says nothing of Sent")
+	require.Contains(t, letterPaneText(t, m), "my reply")
+}
+
+func TestThreadPagingStopsAtThreadStart(t *testing.T) {
+	var inbox []api.Header
+	for id := int64(150); id >= 1; id-- {
+		thread := int64(2)
+		if id == 150 || id == 1 {
+			thread = 1
+		}
+		inbox = append(inbox, api.Header{ID: id, ThreadID: thread, From: "jack", Subject: "old", CreatedAt: testDay})
+	}
+	mail := &fakeMailbox{oldServer: true, lists: inboxOf(inbox...),
+		letters: map[int64]api.Message{150: {ID: 150, ThreadID: 1, From: "jack", Subject: "latest", CreatedAt: testDay}}}
+	m := start(t, New(samOptions(mail)))
+	m, _ = send(t, m, tea.WindowSizeMsg{Width: 100, Height: 40})
+	m, _ = send(t, m, enterKey)
+	mail.listCalls()
+
+	m, _ = send(t, m, key('t'))
+
+	calls := mail.listCalls()
+	require.Len(t, calls, 2, "letters 100..51, then 50..1 reach letter 1, where the thread starts")
+	require.Equal(t, int64(101), calls[0].BeforeID, "paging the listed folder starts below the loaded letters")
 	content := m.View().Content
 	require.Contains(t, content, "Thread: 2 letters")
 	require.NotContains(t, content, "not loaded")
+}
+
+func TestLateAnswerToEarlierOpenIsDropped(t *testing.T) {
+	mail := twoLetters()
+	m := start(t, New(samOptions(mail)))
+
+	m, openFirst := m.Update(enterKey)
+	m, _ = send(t, m, downKey)
+	m, openSecond := m.Update(enterKey)
+	m, _ = drive(t, m, openSecond)
+	m, _ = drive(t, m, openFirst)
+
+	require.Equal(t, int64(3), m.(app).open.msg.ID, "the letter opened last stays shown")
 }
 
 func TestThreadPagingOnOldServerUsesCurrentFolder(t *testing.T) {

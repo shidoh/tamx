@@ -182,34 +182,26 @@ func cmpID(x, y int64) int {
 }
 
 // loadThread pages older letters, up to threadPages pages, for more of the open letter's
-// thread, starting below the lowest letter loaded; it stops at the thread's first letter,
-// whose id is the thread id.
+// thread; it stops at the thread's first letter, whose id is the thread id.
 func (a app) loadThread() (app, tea.Cmd) {
 	o := a.open
 	if o == nil || o.paging || o.started || o.msg.ThreadID == 0 {
 		return a, nil
 	}
-	before := o.msg.ID
-	for _, h := range a.list.Messages {
-		before = min(before, h.ID)
-	}
-	if o.pagedTo > 0 {
-		before = min(before, o.pagedTo)
-	}
 	next := *o
-	if before <= o.msg.ThreadID {
-		next.started = true
-		a.open = &next
-		return a, nil
-	}
 	next.paging = true
 	a.open = &next
-	mail, folder, id, thread := a.mail(), a.folder, o.msg.ID, o.msg.ThreadID
+	mail, folder, id, thread, pagedTo := a.mail(), a.folder, o.msg.ID, o.msg.ThreadID, o.pagedTo
+	listed := a.list.Messages
 	return a, func() tea.Msg {
 		ctx, cancel := a.call()
 		opts := threadListOptions(ctx, mail, folder)
 		cancel()
-		msg := threadMsg{id: id, pagedTo: before}
+		msg := threadMsg{id: id, pagedTo: pageStart(id, pagedTo, listed, listCovers(opts, folder))}
+		if msg.pagedTo <= thread {
+			msg.started = true
+			return msg
+		}
 		for range threadPages {
 			opts.BeforeID = msg.pagedTo
 			ctx, cancel := a.call()
@@ -233,6 +225,30 @@ func (a app) loadThread() (app, tea.Cmd) {
 		msg.more = true
 		return msg
 	}
+}
+
+// listCovers tells whether the list of the open folder holds every letter that the pages opts
+// asks for above its lowest one: the pages are the list's own query.
+func listCovers(opts client.ListOptions, folder string) bool {
+	if opts.Folder == model.FolderAll {
+		return folder == feedView
+	}
+	return opts.Folder == folder
+}
+
+// pageStart is the id to page below: the open letter id, lowered to where earlier paging got
+// and, when the list covers what is paged, to the lowest listed letter.
+func pageStart(id, pagedTo int64, listed []api.Header, covered bool) int64 {
+	before := id
+	if covered {
+		for _, h := range listed {
+			before = min(before, h.ID)
+		}
+	}
+	if pagedTo > 0 {
+		before = min(before, pagedTo)
+	}
+	return before
 }
 
 // threadListOptions are the pages to look for a thread in: every folder on a server with the

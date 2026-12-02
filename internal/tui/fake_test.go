@@ -59,17 +59,18 @@ func (f *fakeMailbox) List(_ context.Context, o client.ListOptions) (api.Message
 		return api.MessageList{Unread: f.unread[o.Folder]}, nil
 	}
 	list := f.lists[o.Folder]
-	if o.BeforeID > 0 {
+	if o.BeforeID > 0 || (o.Limit > 0 && len(list.Messages) > o.Limit) {
 		return olderThan(list, o.BeforeID, o.Limit), nil
 	}
 	return list, nil
 }
 
-// olderThan is a page of list as the server answers before=id: letters below id, at most limit.
+// olderThan is a page of list as the server answers before=id (0: no bound) and limit: letters
+// below id, at most limit.
 func olderThan(list api.MessageList, id int64, limit int) api.MessageList {
 	var page []api.Header
 	for _, h := range list.Messages {
-		if h.ID < id && (limit <= 0 || len(page) < limit) {
+		if (id <= 0 || h.ID < id) && (limit <= 0 || len(page) < limit) {
 			page = append(page, h)
 		}
 	}
