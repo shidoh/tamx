@@ -44,6 +44,7 @@ tamx admin user add petya --admin         # an administrator
 tamx admin user list                      # rights, state, last visit per endpoint
 tamx admin user disable jack
 tamx admin user enable jack
+tamx admin user delete jack               # for good; asks first (--yes without a terminal)
 tamx admin user admin petya               # grant administrator rights
 tamx admin user unadmin petya             # revoke them
 tamx admin user token jack                # issue a new token
@@ -69,8 +70,19 @@ one-time secret link), and have them run `tamx login` right away. Do not paste i
 deliveries. Their existing letters, folders and rules are kept, and `enable` restores everything.
 `list` marks them `[disabled]`.
 
-**Last administrator.** The last administrator cannot be revoked with `unadmin` or disabled; the
-server answers with a `conflict` error. Grant admin rights to someone else first.
+**Deleted users.** `delete` cannot be undone. It asks `Delete user jack for good? [y/N]` on a
+terminal; from a script or an agent it refuses unless `--yes` is given. The token stops working at
+once, and the user's endpoints, rules, copies of letters (their inbox and folders), group memberships,
+manager roles and pending uploads are removed. They disappear from `list`, `tamx directory` and group
+member lists, and letters to them fail with `unknown_recipients`. Letters they sent stay with their
+recipients and still show them as the sender, and their attachments keep counting where they did.
+The name stays taken: `tamx admin user add jack` (or a group named `jack`) fails with
+`conflict: name jack belonged to a deleted user; choose another name`, so nobody can pose as the
+sender of the old letters. An administrator cannot delete themself (`forbidden`). The deletion is
+logged as `user.delete`.
+
+**Last administrator.** The last administrator cannot be revoked with `unadmin`, disabled or deleted;
+the server answers with a `conflict` error. Grant admin rights to someone else first.
 
 **Rotating a token.** `tamx admin user token NAME` prints a new token and the old one stops working at
 once. The person runs `tamx login --server … --token <new>` again (the same account name is updated).
@@ -138,8 +150,14 @@ tamx admin user disable jack              # token stops working, they drop out o
 tamx admin audit --limit 5                # confirm
 ```
 
-Their letters and rules stay. Disabling is reversible; there is no command that deletes a user.
-If their machine may be compromised, disabling already blocks the token.
+Their letters and rules stay. Disabling is reversible; if their machine may be compromised, it
+already blocks the token. Once nothing of theirs is needed any more, delete them for good:
+
+```bash
+tamx admin user delete jack               # removes their copies of letters, rules, endpoints, group roles
+```
+
+Letters they sent stay with the recipients, and the name cannot be given to anyone else.
 
 **A team lead manages their group**
 

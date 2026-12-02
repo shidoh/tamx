@@ -25,6 +25,7 @@ func newAdminUserCmd(deps Deps) *cobra.Command {
 		}),
 		userActionCmd(deps, "disable", "Disable a user: the token stops working, letters addressed to them are refused (unknown_recipients)", "Disabled %s."),
 		userActionCmd(deps, "enable", "Enable a disabled user", "Enabled %s."),
+		newAdminUserDeleteCmd(deps),
 		userActionCmd(deps, "admin", "Grant administrator rights", "%s is now an administrator."),
 		userActionCmd(deps, "unadmin", "Revoke administrator rights (not from the last administrator)", "%s is no longer an administrator."),
 		simpleCmd(deps, "endpoints NAME", "List a user's endpoints and when each was last seen", 1, func(ctx context.Context, c *client.Client, a []string) (string, error) {
@@ -53,6 +54,50 @@ func userActionCmd(deps Deps, action, short, done string) *cobra.Command {
 	return simpleCmd(deps, action+" NAME", short, 1, func(ctx context.Context, c *client.Client, a []string) (string, error) {
 		return fmt.Sprintf(done, a[0]), c.AdminUserAction(ctx, a[0], action)
 	})
+}
+
+// newAdminUserDeleteCmd deletes a user for good. It cannot be undone, so it asks first on a
+// terminal and needs --yes otherwise.
+func newAdminUserDeleteCmd(deps Deps) *cobra.Command {
+	var yes bool
+	cmd := simpleCmd(deps, "delete NAME", "Delete a user for good: token, endpoints, rules, their copies of letters "+
+		"and group roles go; letters they sent stay; the name cannot be used again", 1,
+		func(ctx context.Context, c *client.Client, a []string) (string, error) {
+			return fmt.Sprintf("Deleted %s.", a[0]), c.AdminDeleteUser(ctx, a[0])
+		})
+	deleteUser := cmd.RunE
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if !yes {
+			ok, err := deps.confirmUserDelete(cmd, args[0])
+			if err != nil || !ok {
+				return orNothingDeleted(cmd, err)
+			}
+		}
+		return deleteUser(cmd, args)
+	}
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask before deleting")
+	return cmd
+}
+
+// confirmUserDelete asks whether to delete the user; without a terminal it refuses.
+func (d Deps) confirmUserDelete(cmd *cobra.Command, name string) (bool, error) {
+	if !d.stdinIsTerminal() {
+		return false, fmt.Errorf("deleting a user cannot be undone and asks first, and stdin is not a terminal: "+
+			"pass --yes to delete %s", name)
+	}
+	prompt := fmt.Sprintf("User %s loses their token, endpoints, rules, copies of letters and group roles; "+
+		"letters they sent stay.\nDelete user %s for good? [y/N] ", name, name)
+	if _, err := fmt.Fprint(cmd.ErrOrStderr(), prompt); err != nil {
+		return false, err
+	}
+	return readYes(cmd.InOrStdin())
+}
+
+func orNothingDeleted(cmd *cobra.Command, err error) error {
+	if err != nil {
+		return err
+	}
+	return line(cmd, "Nothing deleted.")
 }
 
 func newAdminUserAddCmd(deps Deps) *cobra.Command {

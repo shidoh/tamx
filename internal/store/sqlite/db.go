@@ -115,6 +115,9 @@ var migrations = []string{
 	// since_message_id tells a group from an earlier one of the same name: letters with a greater id
 	// were written after it was created. Existing groups get 0 and keep all their letters.
 	`ALTER TABLE groups ADD COLUMN since_message_id INTEGER NOT NULL DEFAULT 0;`,
+	// deleted_at marks a deleted user. The row stays so his sent letters keep their sender and
+	// his name stays taken; a deleted user is also disabled, so every enabled-only query skips him.
+	`ALTER TABLE users ADD COLUMN deleted_at TEXT;`,
 }
 
 // inTx runs fn in a transaction and commits it when fn succeeds.

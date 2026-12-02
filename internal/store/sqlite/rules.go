@@ -100,7 +100,7 @@ func (d *DB) ListRules(ctx context.Context, userID int64) ([]model.Rule, error) 
 // GroupsOf returns the names of the groups the named user belongs to.
 func (d *DB) GroupsOf(ctx context.Context, userName string) ([]string, error) {
 	var id int64
-	err := d.sql.QueryRowContext(ctx, `SELECT id FROM users WHERE name=?`, userName).Scan(&id)
+	err := d.sql.QueryRowContext(ctx, `SELECT id FROM users WHERE name=? AND deleted_at IS NULL`, userName).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("%w: user %q", store.ErrNotFound, userName)
 	}

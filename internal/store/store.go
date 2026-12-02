@@ -42,6 +42,10 @@ type Store interface {
 	ListUsers(ctx context.Context) ([]UserInfo, error)
 	SetDisabled(ctx context.Context, actor int64, name string, disabled bool) error
 	SetAdmin(ctx context.Context, actor int64, name string, admin bool) error
+	// DeleteUser deletes a user for good: his token, endpoints, rules, copies of letters and group
+	// roles go, the letters he sent stay under his name, and the name stays taken. Deleting the
+	// actor himself is ErrForbidden, the last enabled administrator ErrLastAdmin.
+	DeleteUser(ctx context.Context, actor int64, name string) error
 	CreateGroup(ctx context.Context, actor int64, name string) error
 	DeleteGroup(ctx context.Context, actor int64, name string) error
 	SetGroupOpen(ctx context.Context, actor int64, name string, open bool) error

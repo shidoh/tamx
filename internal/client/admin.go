@@ -52,6 +52,11 @@ func (c *Client) AdminUserAction(ctx context.Context, name, action string) error
 	return c.do(ctx, http.MethodPost, "/admin/users/"+url.PathEscape(name)+"/"+url.PathEscape(action), nil, nil)
 }
 
+// AdminDeleteUser deletes a user for good; the letters they sent stay.
+func (c *Client) AdminDeleteUser(ctx context.Context, name string) error {
+	return c.do(ctx, http.MethodDelete, "/admin/users/"+url.PathEscape(name), nil, nil)
+}
+
 // AdminDeleteGroup deletes a group with its memberships.
 func (c *Client) AdminDeleteGroup(ctx context.Context, name string) error {
 	return c.do(ctx, http.MethodDelete, groupPath(name), nil, nil)

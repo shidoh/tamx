@@ -108,7 +108,7 @@ func lookupIDs(ctx context.Context, q queryer, group, user string) (gid, uid int
 	if err = q.QueryRowContext(ctx, `SELECT id FROM groups WHERE name=?`, group).Scan(&gid); err != nil {
 		return 0, 0, notFound(err, "group "+group)
 	}
-	if err = q.QueryRowContext(ctx, `SELECT id FROM users WHERE name=?`, user).Scan(&uid); err != nil {
+	if err = q.QueryRowContext(ctx, `SELECT id FROM users WHERE name=? AND deleted_at IS NULL`, user).Scan(&uid); err != nil {
 		return 0, 0, notFound(err, "user "+user)
 	}
 	return gid, uid, nil

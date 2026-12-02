@@ -32,14 +32,19 @@ func hashToken(token string) string {
 }
 
 // nameFree fails with ErrConflict naming who holds name, a user or a group (they share one namespace).
+// A deleted user keeps his name, so nobody can pose as the sender of his letters.
 func nameFree(ctx context.Context, tx *sql.Tx, name string) error {
-	var users, groups int
+	var users, deleted, groups int
 	err := tx.QueryRowContext(ctx,
-		`SELECT (SELECT COUNT(*) FROM users WHERE name=?), (SELECT COUNT(*) FROM groups WHERE name=?)`,
-		name, name).Scan(&users, &groups)
+		`SELECT (SELECT COUNT(*) FROM users WHERE name=? AND deleted_at IS NULL),
+		        (SELECT COUNT(*) FROM users WHERE name=? AND deleted_at IS NOT NULL),
+		        (SELECT COUNT(*) FROM groups WHERE name=?)`,
+		name, name, name).Scan(&users, &deleted, &groups)
 	switch {
 	case err != nil:
 		return err
+	case deleted > 0:
+		return fmt.Errorf("%w: name %s belonged to a deleted user; choose another name", store.ErrConflict, name)
 	case users > 0:
 		return fmt.Errorf("%w: name %s is already taken by a user", store.ErrConflict, name)
 	case groups > 0:
@@ -82,7 +87,7 @@ func (d *DB) RotateToken(ctx context.Context, actor int64, name string) (string,
 		return "", err
 	}
 	err = d.inTx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE users SET token_hash=? WHERE name=?`, hash, name)
+		res, err := tx.ExecContext(ctx, `UPDATE users SET token_hash=? WHERE name=? AND deleted_at IS NULL`, hash, name)
 		if err != nil {
 			return err
 		}
@@ -113,11 +118,12 @@ func (d *DB) UserByToken(ctx context.Context, token string) (store.User, error) 
 	return u, err
 }
 
-// ListUsers lists every user, disabled ones included, with their endpoints, sorted by name.
+// ListUsers lists every user, disabled ones included and deleted ones not, with their endpoints, sorted by name.
 func (d *DB) ListUsers(ctx context.Context) ([]store.UserInfo, error) {
 	rows, err := d.sql.QueryContext(ctx,
 		`SELECT u.name, u.is_admin, u.disabled, e.name, e.last_seen
-		 FROM users u LEFT JOIN endpoints e ON e.user_id=u.id ORDER BY u.name, e.name`)
+		 FROM users u LEFT JOIN endpoints e ON e.user_id=u.id
+		 WHERE u.deleted_at IS NULL ORDER BY u.name, e.name`)
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +174,8 @@ func (d *DB) SetAdmin(ctx context.Context, actor int64, name string, admin bool)
 func (d *DB) changeUser(ctx context.Context, actor int64, name, action, update string, value bool) error {
 	return d.inTx(ctx, func(tx *sql.Tx) error {
 		var admin, disabled bool
-		err := tx.QueryRowContext(ctx, `SELECT is_admin, disabled FROM users WHERE name=?`, name).Scan(&admin, &disabled)
+		err := tx.QueryRowContext(ctx, `SELECT is_admin, disabled FROM users WHERE name=? AND deleted_at IS NULL`, name).
+			Scan(&admin, &disabled)
 		if err != nil {
 			return notFound(err, "user "+name)
 		}
@@ -176,13 +183,8 @@ func (d *DB) changeUser(ctx context.Context, actor int64, name, action, update s
 			return err
 		}
 		if admin && !disabled {
-			var left int
-			if err := tx.QueryRowContext(ctx,
-				`SELECT COUNT(*) FROM users WHERE is_admin=1 AND disabled=0`).Scan(&left); err != nil {
+			if err := keepAnAdmin(ctx, tx, name); err != nil {
 				return err
-			}
-			if left == 0 {
-				return fmt.Errorf("%w: %s is the last administrator", store.ErrLastAdmin, name)
 			}
 		}
 		return writeAudit(ctx, tx, actor, action, name, "")

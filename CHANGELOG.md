@@ -9,6 +9,13 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ### Added
 
+- `tamx admin user delete NAME` deletes a user for good (`DELETE /api/v1/admin/users/{name}`): the
+  token stops working, and their endpoints, rules, copies of letters, group memberships and manager
+  roles are removed; they disappear from `admin user list`, `directory` and group member lists, and
+  letters to them fail with `unknown_recipients`. Letters they sent stay with their recipients under
+  their name, and the name cannot be reused (`name jack belonged to a deleted user; choose another
+  name`). It asks first on a terminal and needs `--yes` otherwise. Administrators cannot delete
+  themselves or the last administrator. Logged as `user.delete`.
 - `tamx version` prints the version of the client and of the server, one line per account
   (`Server Version (<account>): …`) when you have several, or only `--account`'s. `--client` prints
   only the client's, without the network. An unreachable server is reported and the command exits

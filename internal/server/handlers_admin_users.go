@@ -23,6 +23,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, p string) {
 	mux.HandleFunc("POST "+p+"/admin/users/{name}/enable", s.admin(s.userChange(func(ctx context.Context, actor int64, name string) error {
 		return s.st.SetDisabled(ctx, actor, name, false)
 	})))
+	mux.HandleFunc("DELETE "+p+"/admin/users/{name}", s.admin(s.userChange(s.st.DeleteUser)))
 	mux.HandleFunc("POST "+p+"/admin/users/{name}/admin", s.admin(s.userChange(func(ctx context.Context, actor int64, name string) error {
 		return s.st.SetAdmin(ctx, actor, name, true)
 	})))
