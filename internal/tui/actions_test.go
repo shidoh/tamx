@@ -255,3 +255,15 @@ func TestActionsIgnoredInFolderPane(t *testing.T) {
 	require.Empty(t, deletes)
 	require.Nil(t, m.(app).prompt)
 }
+
+func TestRefusalClearsOnNextKey(t *testing.T) {
+	mail := twoLetters()
+	mail.actErr = &client.APIError{Status: 403, Code: "forbidden", Message: "not your letter"}
+	m := start(t, New(samOptions(mail)))
+	m, _ = send(t, m, key('d'))
+	require.Contains(t, m.View().Content, "forbidden: not your letter")
+
+	m, _ = send(t, m, key('j'))
+
+	require.NotContains(t, m.View().Content, "forbidden: not your letter")
+}

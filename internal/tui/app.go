@@ -80,7 +80,7 @@ type app struct {
 	listConn, countConn string
 	// letterConn says why opening, paging the thread of or marking read a letter failed.
 	letterConn string
-	// actionConn is the server's refusal of the last delete, move or mute; empty once one succeeds.
+	// actionConn is the server's refusal of the last delete, move or mute; the next key clears it.
 	actionConn    string
 	width, height int
 	focus         focus
@@ -278,7 +278,7 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (a app) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	k := msg.String()
-	a.notice = ""
+	a.notice, a.actionConn = "", ""
 	if a.compose != nil {
 		return a.composeKey(msg)
 	}
