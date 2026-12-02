@@ -3,6 +3,8 @@ package tui
 import (
 	"context"
 	"errors"
+	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"time"
@@ -30,7 +32,7 @@ const (
 	// borderCells is what a pane border takes from a side, and from top plus bottom.
 	borderCells = 2
 	// keyHints is the last line of the screen.
-	keyHints = "tab pane  ↑↓ move  enter open  d del  D del all  m move  M mute  t thread  a attachments  esc back  q quit"
+	keyHints = "tab pane  ↑↓ move  enter open  c compose  r reply  R reply sender  d del  D del all  m move  M mute  t thread  a attachments  esc back  q quit"
 	// minListPaneHeight is the list pane's height, borders included, above an open letter.
 	minListPaneHeight = 4
 	// minSplitHeight is the pane height below which an open letter and the list do not share
@@ -98,6 +100,12 @@ type app struct {
 	opening int64
 	// prompt is the question open on the status line, nil when none.
 	prompt *prompt
+	// compose is the letter being written, nil when none; it takes every key while open.
+	compose *composeForm
+	// notice tells how the last thing done went (a letter sent); the next key clears it.
+	notice string
+	// execProcess runs the editor with the terminal handed over: tea.ExecProcess.
+	execProcess func(*exec.Cmd, tea.ExecCallback) tea.Cmd
 }
 
 // New returns the root model of the TUI.
@@ -111,8 +119,12 @@ func New(o Options) tea.Model {
 	if o.Context == nil {
 		o.Context = context.Background()
 	}
+	if o.Getenv == nil {
+		o.Getenv = os.Getenv
+	}
 	// Init loads the folder and, after the rules, every counter.
-	return app{opts: o, folder: inboxFolder, folderAt: inboxFolder, loading: true, counting: true}
+	return app{opts: o, folder: inboxFolder, folderAt: inboxFolder, loading: true, counting: true,
+		execProcess: tea.ExecProcess}
 }
 
 // Run shows the TUI until the person quits or ctx is cancelled.
@@ -170,6 +182,14 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.onSaved(msg), nil
 	case actionMsg:
 		return a.onAction(msg)
+	case directoryMsg:
+		return a.onDirectory(msg), nil
+	case sentMsg:
+		return a.onSent(msg)
+	case editedMsg:
+		return a.onEdited(msg), nil
+	case tea.PasteMsg:
+		return a.onPaste(msg), nil
 	case tickMsg:
 		return a.onTick()
 	case tea.WindowSizeMsg:
@@ -182,8 +202,18 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (a app) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	k := msg.String()
+	a.notice = ""
+	if a.compose != nil {
+		return a.composeKey(msg)
+	}
 	if a.prompt != nil {
 		return a.promptKey(msg)
+	}
+	switch {
+	case k == "c":
+		return a.newLetter()
+	case (k == "r" || k == "R") && a.open != nil:
+		return a.reply(k == "r"), nil
 	}
 	if isActionKey(k) {
 		if m, cmd, ok := a.actionKey(k); ok {
@@ -239,8 +269,12 @@ func clamp(i, n int) int { return max(min(i, n-1), 0) }
 func (a app) View() tea.View {
 	w, h := a.size()
 	lines := []string{a.header()}
-	lines = append(lines, strings.Split(a.panes(w, h-chromeLines), "\n")...)
-	lines = append(lines, a.statusLine(), keyHints)
+	hints, panes := keyHints, a.panes
+	if a.compose != nil {
+		hints, panes = composeHints, a.composePane
+	}
+	lines = append(lines, strings.Split(panes(w, h-chromeLines), "\n")...)
+	lines = append(lines, a.statusLine(), hints)
 	for i, l := range lines {
 		lines[i] = ansi.Truncate(l, w, "")
 	}
@@ -310,11 +344,14 @@ func (a app) mainHeights(h int) (list, letter int) {
 // statusLine joins what went wrong: the account's /me, then the last list load, then the
 // last count, the same failure shown once.
 func (a app) statusLine() string {
+	if a.compose != nil && a.compose.discarding {
+		return "Discard letter? y/N"
+	}
 	if a.prompt != nil {
 		return a.promptLine()
 	}
 	var parts []string
-	for _, s := range []string{a.status, a.listConn, a.countConn, a.letterConn, a.actionConn} {
+	for _, s := range []string{a.notice, a.status, a.listConn, a.countConn, a.letterConn, a.actionConn} {
 		if s != "" && !slices.Contains(parts, s) {
 			parts = append(parts, s)
 		}

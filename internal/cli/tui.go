@@ -48,7 +48,7 @@ func newTUICmd(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return tui.Run(cmd.Context(), tui.Options{Accounts: accs, Poll: poll})
+			return tui.Run(cmd.Context(), tui.Options{Accounts: accs, Poll: poll, Getenv: deps.getenv()})
 		},
 	}
 	cmd.Flags().DurationVar(&poll, "poll", tui.DefaultPoll, "how often to check for new letters (at least 5s)")

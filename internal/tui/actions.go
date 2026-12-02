@@ -198,6 +198,11 @@ func (a app) onAction(msg actionMsg) (app, tea.Cmd) {
 			a.focus = focusList
 		}
 	}
+	return a.reload()
+}
+
+// reload loads the open view and counts every folder again, after a change made from the TUI.
+func (a app) reload() (app, tea.Cmd) {
 	a = a.startLoad()
 	a.counting = true
 	return a, tea.Batch(a.loadView(), a.countUnread(countedFolders(a.folders())))

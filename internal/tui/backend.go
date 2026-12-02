@@ -70,6 +70,8 @@ type Options struct {
 	// Editor builds the command that edits a draft at path; nil means $VISUAL, $EDITOR, then vi
 	// (notepad on Windows).
 	Editor func(path string) *exec.Cmd
+	// Getenv reads the environment ($VISUAL, $EDITOR); nil means os.Getenv.
+	Getenv func(string) string
 }
 
 // DefaultPoll is the reload interval when Options.Poll is zero.

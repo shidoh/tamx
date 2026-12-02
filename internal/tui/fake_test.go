@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"io"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -36,12 +37,28 @@ type fakeMailbox struct {
 	// and added.
 	actErr error
 
+	// dir answers Directory and version Version. UploadFile answers a ref named after the
+	// file and SendRetry answers sent (or sendErr); both are recorded in order in sendLog.
+	dir     api.Directory
+	version api.VersionInfo
+	sent    api.MessageRef
+	sendErr error
+
 	mu           sync.Mutex
 	calls        []client.ListOptions
 	gets, marked []int64
 	deletes      []api.DeleteRequest
 	moves        []movedTo
 	added        []api.Rule
+	uploads      []uploaded
+	sends        []api.SendRequest
+	sendLog      []string
+}
+
+// uploaded is one UploadFile call.
+type uploaded struct {
+	path    string
+	maxSize int64
 }
 
 // movedTo is one Move call.
@@ -159,17 +176,30 @@ func (f *fakeMailbox) actionCalls() ([]api.DeleteRequest, []movedTo, []api.Rule)
 }
 
 func (f *fakeMailbox) Rules(context.Context) (api.RuleList, error)      { return f.rules, nil }
-func (f *fakeMailbox) Directory(context.Context) (api.Directory, error) { return api.Directory{}, nil }
-func (f *fakeMailbox) Version(context.Context) (api.VersionInfo, error) {
-	return api.VersionInfo{}, nil
+func (f *fakeMailbox) Directory(context.Context) (api.Directory, error) { return f.dir, nil }
+func (f *fakeMailbox) Version(context.Context) (api.VersionInfo, error) { return f.version, nil }
+
+func (f *fakeMailbox) UploadFile(_ context.Context, path string, maxSize int64) (api.AttachmentRef, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.uploads = append(f.uploads, uploaded{path: path, maxSize: maxSize})
+	f.sendLog = append(f.sendLog, "upload "+path)
+	return api.AttachmentRef{Name: filepath.Base(path), SHA256: "sha-" + filepath.Base(path)}, nil
 }
 
-func (f *fakeMailbox) UploadFile(context.Context, string, int64) (api.AttachmentRef, error) {
-	return api.AttachmentRef{}, nil
+func (f *fakeMailbox) SendRetry(_ context.Context, _ time.Duration, r api.SendRequest) (api.MessageRef, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sends = append(f.sends, r)
+	f.sendLog = append(f.sendLog, "send")
+	return f.sent, f.sendErr
 }
 
-func (f *fakeMailbox) SendRetry(context.Context, time.Duration, api.SendRequest) (api.MessageRef, error) {
-	return api.MessageRef{}, nil
+// sendCalls returns the uploads, the sends and their order so far.
+func (f *fakeMailbox) sendCalls() ([]uploaded, []api.SendRequest, []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.uploads, f.sends, f.sendLog
 }
 
 func (f *fakeMailbox) Download(_ context.Context, sha string, _ int64, w io.Writer) error {
