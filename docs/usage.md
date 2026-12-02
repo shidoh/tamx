@@ -453,7 +453,7 @@ a letter cannot move the cursor or recolor the screen.
 | `esc` | Back to the letter list |
 | `t` | Load older letters of the open letter's thread (up to 5 pages per press) |
 | `a` | Move to the attachments of the open letter; `enter` there saves the letter with all its files |
-| `d` | Delete your copy of the letter |
+| `d` | Delete your copy of the letter; asks `y/N` |
 | `D` | Delete the letter for everyone (administrators and group managers); asks `y/N` |
 | `m` | Move the letter: type the folder, `enter` |
 | `M` | Mute the sender (`s`), the group (`g`) or the thread (`t`) |
@@ -464,7 +464,8 @@ a letter cannot move the cursor or recolor the screen.
 | `q` or `ctrl+c` | Quit |
 
 `d`, `D`, `m` and `M` act on the open letter while it has focus, or else on the letter under the cursor
-when the list has focus. In the folder pane they do nothing.
+when the list has focus. In the folder pane they do nothing. A `y/N` question stays on the letter it
+was asked about, even if a refresh moves the list meanwhile; only `y` (or `Y`) deletes.
 `esc` cancels any question on the status line.
 
 **Writing a letter.** The form has To (not for replies: the server picks the recipients, which are

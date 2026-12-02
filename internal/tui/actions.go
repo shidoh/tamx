@@ -18,7 +18,8 @@ import (
 type promptKind int
 
 const (
-	promptEveryone promptKind = iota // delete for everyone? y/N
+	promptDelete   promptKind = iota // delete this letter (own copy)? y/N
+	promptEveryone                   // delete for everyone? y/N
 	promptMove                       // the folder to move to
 	promptMute                       // what to mute: sender, group or thread
 )
@@ -71,13 +72,7 @@ func (a app) actionKey(k string) (m app, cmd tea.Cmd, ok bool) {
 	if !ok {
 		return a, nil, false
 	}
-	if k == "d" {
-		return a, a.runAction(t.id, true, func(ctx context.Context, mail Mailbox) error {
-			_, err := mail.Delete(ctx, api.DeleteRequest{IDs: []int64{t.id}})
-			return err
-		}), true
-	}
-	kinds := map[string]promptKind{"D": promptEveryone, "m": promptMove, "M": promptMute}
+	kinds := map[string]promptKind{"d": promptDelete, "D": promptEveryone, "m": promptMove, "M": promptMute}
 	a.prompt = &prompt{kind: kinds[k], target: t}
 	return a, nil, true
 }
@@ -104,21 +99,22 @@ func (a app) promptKey(msg tea.KeyPressMsg) (app, tea.Cmd) {
 	}
 	p := *a.prompt
 	switch p.kind {
-	case promptEveryone:
-		return a.confirmKey(p.target, k)
+	case promptDelete, promptEveryone:
+		return a.confirmKey(p.target, p.kind == promptEveryone, k)
 	case promptMove:
 		return a.moveKey(p, msg)
 	}
 	return a.muteKey(p.target, k)
 }
 
-// confirmKey answers Delete for everyone: only y or Y deletes; n or enter backs out.
-func (a app) confirmKey(t letterRef, k string) (app, tea.Cmd) {
+// confirmKey answers a delete question about letter t, captured when it was asked: only y or
+// Y deletes (for everyone, or only this user's copy); n or enter backs out.
+func (a app) confirmKey(t letterRef, everyone bool, k string) (app, tea.Cmd) {
 	switch k {
 	case "y", "Y":
 		a.prompt = nil
 		return a, a.runAction(t.id, true, func(ctx context.Context, mail Mailbox) error {
-			_, err := mail.Delete(ctx, api.DeleteRequest{IDs: []int64{t.id}, Everyone: true})
+			_, err := mail.Delete(ctx, api.DeleteRequest{IDs: []int64{t.id}, Everyone: everyone})
 			return err
 		})
 	case "n", "N", "enter":
@@ -222,6 +218,8 @@ func actionStatus(err error) string {
 func (a app) promptLine() string {
 	p := a.prompt
 	switch p.kind {
+	case promptDelete:
+		return "Delete this letter? y/N"
 	case promptEveryone:
 		return "Delete for everyone? y/N"
 	case promptMove:

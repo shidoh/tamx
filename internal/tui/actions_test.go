@@ -27,6 +27,7 @@ func TestDeleteOwnCopy(t *testing.T) {
 	mail.listCalls()
 
 	m, _ = send(t, m, key('d'))
+	m, _ = send(t, m, key('y'))
 
 	deletes, _, _ := mail.actionCalls()
 	require.Equal(t, []api.DeleteRequest{{IDs: []int64{4}}}, deletes)
@@ -39,7 +40,8 @@ func TestDeleteAppliesToCursorLetter(t *testing.T) {
 	m := start(t, New(samOptions(mail)))
 
 	m, _ = send(t, m, downKey)
-	_, _ = send(t, m, key('d'))
+	m, _ = send(t, m, key('d'))
+	_, _ = send(t, m, key('y'))
 
 	deletes, _, _ := mail.actionCalls()
 	require.Equal(t, []api.DeleteRequest{{IDs: []int64{3}}}, deletes)
@@ -52,10 +54,58 @@ func TestDeleteOfOpenLetterClosesIt(t *testing.T) {
 	require.NotNil(t, m.(app).open)
 
 	m, _ = send(t, m, key('d'))
+	m, _ = send(t, m, key('y'))
 
 	deletes, _, _ := mail.actionCalls()
 	require.Equal(t, []api.DeleteRequest{{IDs: []int64{4}}}, deletes)
 	require.Nil(t, m.(app).open)
+}
+
+func TestDeleteOwnCopyNeedsConfirm(t *testing.T) {
+	mail := twoLetters()
+	m := start(t, New(samOptions(mail)))
+
+	m, _ = send(t, m, key('d'))
+	require.Contains(t, m.View().Content, "Delete this letter? y/N")
+	for _, k := range []tea.KeyPressMsg{key('x'), key('d'), key('q'), downKey} {
+		m, _ = send(t, m, k)
+	}
+	require.Contains(t, m.View().Content, "Delete this letter? y/N", "other keys leave the question open")
+	require.Equal(t, 0, m.(app).cursor, "the cursor does not move under a prompt")
+	for _, back := range []tea.KeyPressMsg{key('n'), key('N'), enterKey, escKey} {
+		m, _ = send(t, m, back)
+		require.Nil(t, m.(app).prompt)
+		m, _ = send(t, m, key('d'))
+	}
+	deletes, _, _ := mail.actionCalls()
+	require.Empty(t, deletes, "nothing deleted without y")
+
+	m, _ = send(t, m, key('Y'))
+	deletes, _, _ = mail.actionCalls()
+	require.Equal(t, []api.DeleteRequest{{IDs: []int64{4}}}, deletes)
+	require.NotContains(t, m.View().Content, "Delete this letter?")
+}
+
+// A poll that reloads the list while the question is open does not change the letter it is about.
+func TestDeleteOwnCopyKeepsLetterAcrossPoll(t *testing.T) {
+	mail := twoLetters()
+	m := start(t, New(samOptions(mail)))
+
+	m, _ = send(t, m, key('d'))
+	mail.set(func(f *fakeMailbox) {
+		f.lists = inboxOf(
+			api.Header{ID: 9, From: "pete", To: []string{"sam"}, Subject: "fresh", CreatedAt: testDay},
+			api.Header{ID: 4, ThreadID: 3, From: "jack", To: []string{"sam"}, Subject: "Re: db schema", CreatedAt: testDay},
+		)
+	})
+	m, _ = send(t, m, tickMsg{})
+	require.Equal(t, int64(9), m.(app).list.Messages[m.(app).cursor].ID, "the new letter is under the cursor now")
+	require.Contains(t, m.View().Content, "Delete this letter? y/N")
+
+	_, _ = send(t, m, key('y'))
+
+	deletes, _, _ := mail.actionCalls()
+	require.Equal(t, []api.DeleteRequest{{IDs: []int64{4}}}, deletes)
 }
 
 func TestDeleteEveryoneNeedsConfirm(t *testing.T) {
@@ -92,7 +142,7 @@ func TestDeleteEveryoneIgnoresOtherKeys(t *testing.T) {
 }
 
 func TestEscCancelsPrompt(t *testing.T) {
-	for _, k := range []rune{'D', 'm', 'M'} {
+	for _, k := range []rune{'d', 'D', 'm', 'M'} {
 		mail := twoLetters()
 		m := start(t, New(samOptions(mail)))
 
@@ -236,6 +286,7 @@ func TestRefusalShownInStatus(t *testing.T) {
 	m := start(t, New(samOptions(mail)))
 
 	m, _ = send(t, m, key('d'))
+	m, _ = send(t, m, key('y'))
 
 	content := m.View().Content
 	require.Contains(t, content, "forbidden: not your letter")
@@ -261,6 +312,7 @@ func TestRefusalClearsOnNextKey(t *testing.T) {
 	mail.actErr = &client.APIError{Status: 403, Code: "forbidden", Message: "not your letter"}
 	m := start(t, New(samOptions(mail)))
 	m, _ = send(t, m, key('d'))
+	m, _ = send(t, m, key('y'))
 	require.Contains(t, m.View().Content, "forbidden: not your letter")
 
 	m, _ = send(t, m, key('j'))
