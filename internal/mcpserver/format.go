@@ -310,3 +310,35 @@ func plural(n int, noun string) string {
 	}
 	return fmt.Sprintf("%d %ss", n, noun)
 }
+
+// DeleteOutcome is what deleting did on the server of one team.
+type DeleteOutcome struct {
+	Team   string
+	Result api.DeleteResult
+}
+
+// FormatDeleted reports deleted letters and the group letters left in the ranges; archive is how
+// to archive those, given their refs (the CLI command or the MCP tool).
+func FormatDeleted(outs []DeleteOutcome, archive func(refs []string) string) string {
+	var deleted, group []string
+	for _, o := range outs {
+		for _, id := range o.Result.Deleted {
+			deleted = append(deleted, Ref(o.Team, id))
+		}
+		for _, id := range o.Result.GroupOnly {
+			group = append(group, Ref(o.Team, id))
+		}
+	}
+	line := fmt.Sprintf("Deleted %d letter(s)", len(deleted))
+	if len(deleted) > 0 {
+		line += ": " + strings.Join(deleted, ", ")
+	}
+	line += "."
+	if len(group) > 0 {
+		line += fmt.Sprintf("\nNot deleted, group letters (archive them with: %s): %s.", archive(group), strings.Join(group, ", "))
+	}
+	return line
+}
+
+// GroupLetterHint is added to a group_letter refusal: how to clear such a letter from the inbox.
+const GroupLetterHint = "group letters cannot be deleted by members; archive them with: "

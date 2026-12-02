@@ -24,7 +24,7 @@ Flags of every command: `tamx <command> --help`. All commands accept `--account 
   answered yet are listed by the "awaiting" view.
 - **Folder**: `Inbox` (default), `Archive`, `Muted`, the virtual `Sent` (letters you sent; you cannot
   move letters into it) and your own folders with `/` hierarchy (`corp/billing`), created on first use.
-  Letters are never deleted, only moved.
+  Letters you got personally can be deleted (see [Delete](#delete)); group letters are archived.
 - **Rule**: a server-side filter that files incoming letters into a folder (or drops them).
 
 The agent handles mail only when you ask; it does not check mail on its own.
@@ -189,6 +189,18 @@ tamx inbox --all --limit 50         # include letters addressed to your other en
 
 `--limit` is 1 to 200. `--from` with a name that is not a user is an `unknown_recipients` error.
 
+The list is numbered newest first, under a line with the count; each line shows when the letter
+arrived, in your time zone, and the group it was written to, if any:
+
+```
+Inbox: showing 2 of 7 letters, 3 unread (newest first)
+1. corp#14 2026-12-02 07:43 [info] ivan+hermes.home to backend: Release plan (0 files) *
+2. corp#12 2026-12-02 07:09 [request] petr: Review (1 files)
+```
+
+The position (`1.`) is for reading only: commands take the letter number (`corp#14`, or `14` with one
+account), which does not change when new mail arrives.
+
 ### Read a letter
 
 > "Read letter corp#12."
@@ -197,7 +209,7 @@ tamx inbox --all --limit 50         # include letters addressed to your other en
 tamx read corp#12
 ```
 
-`read` shows the text, saves the letter and its files locally and marks it read. Files go to
+`read` shows the text with a `Date:` line (when the letter arrived), saves the letter and its files locally and marks it read. Files go to
 `<inbox_dir>/<team>/<date>-<id>-<subject>/` (default `~/tamx/inbox/…`): `message.md` plus the
 attachments. The agent gets the absolute paths of the files. Some file names are changed on save so a
 harness does not mistake them for instructions or an operating system rejects them; see
@@ -233,7 +245,32 @@ tamx inbox --awaiting
 
 ```bash
 tamx move --to-folder Archive corp#12 corp#14
+tamx move --to-folder Archive 4-8      # a range: your letters numbered 4 to 8
 ```
+
+Letter numbers are shared by the whole team, so a range holds other people's letters too: it moves
+yours and skips the rest. Listed numbers are strict: if one is not yours, nothing is moved.
+
+### Delete
+
+> "Delete letters corp#12 and corp#14."
+
+```bash
+tamx delete corp#12 corp#14
+tamx delete 4-8                        # your letters numbered 4 to 8 that you may delete
+tamx delete --everyone corp#20         # for everyone: administrators and group managers
+```
+
+- You delete **your own copy** of a letter that names you (by name or by one of your endpoints). The
+  sender and other recipients keep theirs. Deleting cannot be undone.
+- A letter you got **only through a group** is not yours to delete: archive it
+  (`tamx move --to-folder Archive …`). Listed, it is a `group_letter` error; in a range it is skipped
+  and listed with the archive command to use.
+- **`--everyone`** deletes the letter for everyone, the sender's `Sent` included. An administrator can
+  do it with any letter; a group manager with letters written to groups they manage (all of them, if
+  the letter went to several groups). It is recorded in the audit log.
+- Ranges and listed numbers work as in `move`. The agent's `delete` tool deletes only your own copies
+  and asks you first.
 
 ### Folders and rules
 
@@ -317,7 +354,8 @@ tamx login --server https://tamx.home.example --token <token> --account home --d
 - **`inbox`** without `--account` merges all accounts, newest first. If a server does not answer, the
   rest still show, with the line `[tamx] account home unavailable: <error>`.
 - **`directory`** without `--account` shows a section `Account <name> (<team>):` per account.
-- **`reply`, `read`, `move`** find the account from the team in the letter number.
+- **`reply`, `read`, `move`, `delete`** find the account from the team in the letter number; a bare
+  number or range (`12`, `4-8`) needs one account or `--account`.
 - **`rules`** works with one account: the default, or the one given.
 - Letters are saved under `<inbox_dir>/<team>/`.
 - **One team, one account.** Two accounts with the same team cannot be told apart, so the config is

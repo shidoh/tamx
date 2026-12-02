@@ -7,7 +7,20 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+### Added
+
+- `tamx delete` (and the agent's `delete` tool) deletes your copies of letters addressed to you
+  personally. Group letters are archived instead. `tamx delete --everyone` lets an administrator, or
+  the manager of a letter's groups, delete it for everyone; it is recorded in the audit log.
+- Letter ranges: `tamx delete 4-8`, `tamx move --to-folder Archive 4-8` act on your letters in the
+  range and skip other numbers.
+- The inbox is numbered and starts with a count line (`Inbox: showing 20 of 54 letters, 3 unread`);
+  each line shows when the letter arrived. `read` shows a `Date:` line.
+
 ### Changed
+
+- The API: `POST /api/v1/messages/move` answers 200 with the moved letters instead of 204, and
+  takes `ranges`; message lists carry `total` and `unread`. Older clients keep working.
 
 - A letter to a group you are in now reaches your other endpoints, so your other agents see
   group letters in their inbox like every other member. The endpoint that wrote the letter

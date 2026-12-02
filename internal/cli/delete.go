@@ -1,0 +1,61 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/shidoh/tamx/internal/api"
+	"github.com/shidoh/tamx/internal/client"
+	"github.com/shidoh/tamx/internal/mcpserver"
+)
+
+const archiveCmd = "tamx move --to-folder Archive "
+
+func newDeleteCmd(deps Deps) *cobra.Command {
+	var everyone bool
+	cmd := &cobra.Command{
+		Use:   "delete [--everyone] TEAM#ID|TEAM#FROM-TO...",
+		Short: "Delete letters",
+		Long: "Delete your copies of letters addressed to you personally; group letters are archived instead " +
+			"(tamx move --to-folder Archive). With --everyone an administrator, or a manager of every group a letter " +
+			"was written to, deletes it for everyone. A range FROM-TO covers the letters in it you may delete and " +
+			"skips other numbers; listed numbers must all be deletable or nothing is deleted; " + refHelp + ".",
+		Args: cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := deps.open(clientTag)
+			if err != nil {
+				return err
+			}
+			s.fillTeams(cmd)
+			sels, err := s.set.GroupSelectors(args, account(cmd))
+			if err != nil {
+				return err
+			}
+			ctx, cancel := call(cmd)
+			defer cancel()
+			outs := make([]mcpserver.DeleteOutcome, 0, len(sels))
+			for _, sel := range sels {
+				res, err := sel.Client.Delete(ctx, api.DeleteRequest{IDs: sel.IDs, Ranges: sel.Ranges, Everyone: everyone})
+				if err != nil {
+					return withArchiveHint(err, archiveCmd+"<number>")
+				}
+				outs = append(outs, mcpserver.DeleteOutcome{Team: sel.Account.Team, Result: res})
+			}
+			return line(cmd, mcpserver.FormatDeleted(outs, func(refs []string) string { return archiveCmd + strings.Join(refs, " ") }))
+		},
+	}
+	cmd.Flags().BoolVar(&everyone, "everyone", false, "delete for everyone (administrators and group managers)")
+	return cmd
+}
+
+// withArchiveHint tells how to clear a group letter a member may not delete.
+func withArchiveHint(err error, how string) error {
+	var ae *client.APIError
+	if errors.As(err, &ae) && ae.Code == api.CodeGroupLetter {
+		return fmt.Errorf("%w; %s%s", err, mcpserver.GroupLetterHint, how)
+	}
+	return err
+}
