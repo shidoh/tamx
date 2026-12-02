@@ -130,9 +130,15 @@ func (s *Store) Stage(r io.Reader) (*Staged, error) {
 // Discard removes the staged temp file; the store is unchanged.
 func (st *Staged) Discard() { _ = os.Remove(st.tmp) }
 
-// Commit moves the staged content into the store under its hash.
+// Commit moves the staged content into the store under its hash. Content the store already
+// holds stays in place, with its mtime refreshed so gc sees a fresh upload: a reader may hold
+// the file open, and Windows cannot rename over an open file.
 func (st *Staged) Commit() error {
 	dst := st.store.path(st.SHA256)
+	if kept, err := refreshExisting(dst); err != nil || kept {
+		st.Discard()
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(dst), dirPerm); err != nil {
 		st.Discard()
 		return fmt.Errorf("blob: create shard dir: %w", err)
@@ -142,6 +148,20 @@ func (st *Staged) Commit() error {
 		return fmt.Errorf("blob: rename: %w", err)
 	}
 	return syncDir(filepath.Dir(dst))
+}
+
+// refreshExisting touches the blob at dst and reports whether it exists; a blob gc removes
+// meanwhile counts as missing, so the caller stores it again.
+func refreshExisting(dst string) (bool, error) {
+	now := time.Now()
+	err := os.Chtimes(dst, now, now)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("blob: refresh existing: %w", err)
+	}
+	return true, nil
 }
 
 // syncDir makes a rename into dir durable: without it a crash can lose the new directory
