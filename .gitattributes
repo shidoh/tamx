@@ -1,0 +1,22 @@
+# Check out text with LF on every platform: embedded templates and test fixtures must be
+# byte-identical on Windows, Linux and macOS.
+* text=auto eol=lf
+
+*.go       text eol=lf
+*.mod      text eol=lf
+*.sum      text eol=lf
+*.html     text eol=lf
+*.css      text eol=lf
+*.svg      text eol=lf
+*.md       text eol=lf
+*.toml     text eol=lf
+*.yaml     text eol=lf
+*.yml      text eol=lf
+*.sh       text eol=lf
+*.tpl      text eol=lf
+*.txt      text eol=lf
+*.service  text eol=lf
+*.example  text eol=lf
+Dockerfile text eol=lf
+Caddyfile  text eol=lf
+LICENSE    text eol=lf
