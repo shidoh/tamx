@@ -40,8 +40,8 @@ const (
 	minSplitHeight = 8
 )
 
-// adminTab marks the header of an account whose user is an admin.
-const adminTab = "[Admin]"
+// adminTab names the Admin tab in the tab bar of an account whose user is an administrator.
+const adminTab = "Admin"
 
 // focus is the pane the arrow keys move in.
 type focus int
@@ -113,6 +113,9 @@ type app struct {
 	notice string
 	// execProcess runs the editor with the terminal handed over: tea.ExecProcess.
 	execProcess func(*exec.Cmd, tea.ExecCallback) tea.Cmd
+	// tab is the tab shown and adm the state of the Admin tab.
+	tab tab
+	adm adminView
 }
 
 // New returns the root model of the TUI.
@@ -169,6 +172,8 @@ func (a app) account() Account { return a.opts.Accounts[a.cur] }
 func (a app) mail() Mailbox { return a.account().Mail }
 
 // msgGen is the generation an answer was asked in; ok is false for a message that is not one.
+// Every message that answers a call for the open account must carry its gen and be listed
+// here, or an answer for an account no longer open would be shown.
 func msgGen(msg tea.Msg) (gen int, ok bool) {
 	switch m := msg.(type) {
 	case meMsg:
@@ -190,6 +195,10 @@ func msgGen(msg tea.Msg) (gen int, ok bool) {
 	case directoryMsg:
 		return m.gen, true
 	case sentMsg:
+		return m.gen, true
+	case adminLoadedMsg:
+		return m.gen, true
+	case adminDoneMsg:
 		return m.gen, true
 	}
 	return 0, false
@@ -241,6 +250,10 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.onDirectory(msg), nil
 	case sentMsg:
 		return a.onSent(msg)
+	case adminLoadedMsg:
+		return a.onAdminLoaded(msg), nil
+	case adminDoneMsg:
+		return a.onAdminDone(msg)
 	case editedMsg:
 		return a.onEdited(msg), nil
 	case tea.PasteMsg:
@@ -264,7 +277,12 @@ func (a app) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if a.prompt != nil {
 		return a.promptKey(msg)
 	}
+	if a.tab == tabAdmin {
+		return a.adminKey(msg)
+	}
 	switch {
+	case k == "2" && a.isAdmin():
+		return a.openAdminTab()
 	case k == "A" && len(a.opts.Accounts) > 1:
 		return a.switchAccount()
 	case k == "c":
@@ -326,9 +344,12 @@ func clamp(i, n int) int { return max(min(i, n-1), 0) }
 func (a app) View() tea.View {
 	w, h := a.size()
 	lines := []string{a.header()}
-	hints, panes := keyHints, a.panes
-	if a.compose != nil {
-		hints, panes = composeHints, a.composePane
+	hints, panes := a.hints(), a.panes
+	switch {
+	case a.compose != nil:
+		panes = a.composePane
+	case a.tab == tabAdmin:
+		panes = a.adminPane
 	}
 	lines = append(lines, strings.Split(panes(w, h-chromeLines), "\n")...)
 	lines = append(lines, a.statusLine(), hints)
@@ -407,8 +428,15 @@ func (a app) statusLine() string {
 	if a.prompt != nil {
 		return a.promptLine()
 	}
+	if a.tab == tabAdmin && a.adm.prompt != nil {
+		return a.adminPromptLine()
+	}
+	shown := []string{a.notice, a.status, a.listConn, a.countConn, a.letterConn, a.actionConn}
+	if a.tab == tabAdmin {
+		shown = append(shown, a.adm.conn)
+	}
 	var parts []string
-	for _, s := range []string{a.notice, a.status, a.listConn, a.countConn, a.letterConn, a.actionConn} {
+	for _, s := range shown {
 		if s != "" && !slices.Contains(parts, s) {
 			parts = append(parts, s)
 		}
@@ -428,8 +456,8 @@ func (a app) header() string {
 	if len(a.opts.Accounts) > 1 {
 		h += " ▾"
 	}
-	if a.me != nil && a.me.Admin {
-		h += "  " + adminTab
+	if len(a.opts.Accounts) > 0 {
+		h += "  " + a.tabBar()
 	}
 	return h
 }

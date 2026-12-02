@@ -89,7 +89,9 @@ func TestSingleAccountHasNoSwitcher(t *testing.T) {
 func TestAdminTabFollowsAccount(t *testing.T) {
 	first := &fakeMailbox{me: api.Me{Name: "sam", Team: "acme", Admin: true}}
 	other := &fakeMailbox{me: api.Me{Name: "jack", Team: "club"}}
-	m := start(t, New(twoAccounts(first, other)))
+	o := twoAccounts(first, other)
+	o.Accounts[0].Admin, o.Accounts[1].Admin = &fakeAdmin{}, &fakeAdmin{}
+	m := start(t, New(o))
 	require.Contains(t, m.View().Content, adminTab)
 
 	m, _ = send(t, m, key('A'))
