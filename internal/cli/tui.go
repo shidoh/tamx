@@ -1,0 +1,75 @@
+package cli
+
+import (
+	"errors"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/shidoh/tamx/internal/accounts"
+	"github.com/shidoh/tamx/internal/client"
+	"github.com/shidoh/tamx/internal/config"
+	"github.com/shidoh/tamx/internal/tui"
+)
+
+var (
+	_ tui.Mailbox = (*client.Client)(nil)
+	_ tui.Admin   = (*client.Client)(nil)
+)
+
+// minPoll keeps a forgotten TUI from hammering the server.
+const minPoll = 5 * time.Second
+
+func newTUICmd(deps Deps) *cobra.Command {
+	var poll time.Duration
+	cmd := &cobra.Command{
+		Use:   "tui",
+		Short: "Read and write letters in a full-screen terminal UI",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if poll < minPoll {
+				return errors.New("--poll must be at least 5s")
+			}
+			if !deps.stdinIsTerminal() {
+				return errors.New("tamx tui needs a terminal")
+			}
+			s, err := deps.open(clientTag)
+			if err != nil {
+				return err
+			}
+			s.fillTeams(cmd)
+			accs, err := tuiAccounts(s, account(cmd))
+			if err != nil {
+				return err
+			}
+			return tui.Run(cmd.Context(), tui.Options{Accounts: accs, Poll: poll})
+		},
+	}
+	cmd.Flags().DurationVar(&poll, "poll", tui.DefaultPoll, "how often to check for new letters (at least 5s)")
+	return cmd
+}
+
+// tuiAccounts lists the usable accounts in config order with the chosen one (default: the
+// default account) first; an account refused for this run is left out.
+func tuiAccounts(s session, chosen string) ([]tui.Account, error) {
+	c, first, err := s.set.ForName(chosen)
+	if err != nil {
+		return nil, err
+	}
+	out := []tui.Account{tuiAccount(s.cfg.InboxDir, first, c)}
+	for _, e := range s.set.All() {
+		if e.Account.Name == first.Name {
+			continue
+		}
+		c, acc, err := s.set.ForName(e.Account.Name)
+		if err != nil {
+			continue
+		}
+		out = append(out, tuiAccount(s.cfg.InboxDir, acc, c))
+	}
+	return out, nil
+}
+
+func tuiAccount(inboxBase string, acc config.Account, c *client.Client) tui.Account {
+	return tui.Account{Name: acc.Name, Team: acc.Team, InboxDir: accounts.InboxDir(inboxBase, acc), Mail: c, Admin: c}
+}

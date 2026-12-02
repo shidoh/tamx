@@ -66,6 +66,7 @@ func NewRoot(deps Deps) *cobra.Command {
 		newHealthcheckCmd(),
 		newAdminCmd(deps),
 		newGroupCmd(deps),
+		newTUICmd(deps),
 		newSelfUpdateCmd(deps),
 	)
 	return root
