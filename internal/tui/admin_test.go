@@ -498,3 +498,43 @@ func TestLostAdminKeepsTokenBox(t *testing.T) {
 	require.Contains(t, m.View().Content, notAdminStatus)
 	require.Equal(t, calls, adm.recorded(), "no reload once the rights are gone")
 }
+
+func TestAdminFlagNeedsConfirmAndToggles(t *testing.T) {
+	adm := twoUsers()
+	m := openAdmin(t, adminOptions(&fakeMailbox{}, adm))
+	hints := lineWith(t, m.View().Content, "a admin")
+	require.Contains(t, hints, "q quit", "the hints fit 80 cells")
+
+	m, _ = send(t, m, key('a'))
+	require.Contains(t, m.View().Content, "Make jack an administrator? y/N")
+	m, _ = send(t, m, escKey)
+	m, _ = send(t, m, key('a'))
+	m, _ = send(t, m, key('n'))
+	require.Equal(t, []string{"users"}, adm.recorded(), "nothing changes without y")
+
+	m, _ = send(t, m, key('a'))
+	m, _ = send(t, m, key('y'))
+	require.Equal(t, []string{"users", "admin jack", "users"}, adm.recorded(), "the users reload after the change")
+	require.Contains(t, m.View().Content, "jack is now an administrator.")
+
+	m, _ = send(t, m, downKey)
+	m, _ = send(t, m, key('a'))
+	require.Contains(t, m.View().Content, "Remove administrator rights from pete? y/N")
+	m, _ = send(t, m, key('y'))
+	require.Equal(t, []string{"users", "admin jack", "users", "unadmin pete", "users"}, adm.recorded())
+	require.Contains(t, m.View().Content, "pete is no longer an administrator.")
+}
+
+func TestAdminFlagKeepsTheNameAsked(t *testing.T) {
+	adm := twoUsers()
+	m := openAdmin(t, adminOptions(&fakeMailbox{}, adm))
+	m, _ = send(t, m, key('a'))
+
+	// The users reload while the question is open, pete now first under the cursor.
+	reordered := []api.UserInfo{{Name: "pete", Admin: true}, {Name: "jack"}}
+	m, _ = send(t, m, adminLoadedMsg{gen: m.(app).gen, section: sectionUsers, users: reordered})
+	_, _ = send(t, m, key('y'))
+
+	require.Contains(t, adm.recorded(), "admin jack")
+	require.NotContains(t, adm.recorded(), "unadmin pete")
+}

@@ -348,8 +348,8 @@ func (a app) adminPromptKey(msg tea.KeyPressMsg) (app, tea.Cmd) {
 	return a, nil
 }
 
-// userKey handles n (new user), t (new token), e (disable or enable), x (remove an endpoint)
-// and d (delete) on the user under the cursor.
+// userKey handles n (new user), t (new token), e (disable or enable), a (grant or revoke
+// administrator rights), x (remove an endpoint) and d (delete) on the user under the cursor.
 func (a app) userKey(k string) (app, tea.Cmd) {
 	if k == "n" {
 		return a.ask(adminPrompt{question: "New user name:", typing: true, onText: askAdminFlag})
@@ -377,6 +377,8 @@ func (a app) userKey(k string) (app, tea.Cmd) {
 		return a.runAdmin(done, "", change(func(ctx context.Context, adm Admin) error {
 			return adm.AdminUserAction(ctx, name, action)
 		}))
+	case "a":
+		return a.ask(adminFlagPrompt(u))
 	case "x":
 		return a.ask(adminPrompt{question: "Remove endpoint of " + shown + ":", typing: true,
 			onText: func(a app, ep string) (app, tea.Cmd) {
@@ -393,6 +395,21 @@ func (a app) userKey(k string) (app, tea.Cmd) {
 		})
 	}
 	return a, nil
+}
+
+// adminFlagPrompt asks whether to make user u an administrator, or to remove the rights of
+// one, and makes the change on y.
+func adminFlagPrompt(u api.UserInfo) adminPrompt {
+	name, shown := u.Name, safeLine(u.Name)
+	action, question, done := "admin", "Make "+shown+" an administrator? y/N", shown+" is now an administrator."
+	if u.Admin {
+		action, question, done = "unadmin", "Remove administrator rights from "+shown+"? y/N", shown+" is no longer an administrator."
+	}
+	return adminPrompt{question: question, onYes: func(a app) (app, tea.Cmd) {
+		return a.runAdmin(done, "", change(func(ctx context.Context, adm Admin) error {
+			return adm.AdminUserAction(ctx, name, action)
+		}))
+	}}
 }
 
 // askAdminFlag asks whether the new user name is an administrator, then creates the user;

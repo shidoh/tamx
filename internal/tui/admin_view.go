@@ -15,7 +15,7 @@ const tokenWarning = "copy it now, it is not shown again"
 // Key hints of the Admin tab by section.
 const (
 	adminHintsCommon = "1 mail  ←→ section  "
-	userHints        = adminHintsCommon + "n new  t token  e disable/enable  x endpoint  d del  q quit"
+	userHints        = adminHintsCommon + "n new  t token  e on/off  a admin  x endpoint  d del  q quit"
 	groupHints       = adminHintsCommon + "n new  d del  o open/close  a/r member  m/M manager  q quit"
 	auditHints       = adminHintsCommon + "q quit"
 	tokenHints       = "enter or esc closes"
