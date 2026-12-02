@@ -106,28 +106,50 @@ func (d *DB) RotateToken(ctx context.Context, actor int64, name string) (string,
 	return token, nil
 }
 
+// tokenStampBytes is how much of the SHA-256 over the stored token hash makes a token stamp.
+const tokenStampBytes = 16
+
+// tokenStamp derives User.TokenStamp from the stored token hash: enough to notice a new token,
+// useless for signing in.
+func tokenStamp(tokenHash string) string {
+	sum := sha256.Sum256([]byte(tokenHash))
+	return hex.EncodeToString(sum[:tokenStampBytes])
+}
+
 // UserByToken finds the enabled user owning the token.
 func (d *DB) UserByToken(ctx context.Context, token string) (store.User, error) {
 	var u store.User
+	hash := hashToken(token)
 	err := d.sql.QueryRowContext(ctx,
-		`SELECT id, name, is_admin FROM users WHERE token_hash=? AND disabled=0`, hashToken(token)).
+		`SELECT id, name, is_admin FROM users WHERE token_hash=? AND disabled=0`, hash).
 		Scan(&u.ID, &u.Name, &u.Admin)
 	if errors.Is(err, sql.ErrNoRows) {
 		return store.User{}, store.ErrUnauthorized
 	}
-	return u, err
+	if err != nil {
+		return store.User{}, err
+	}
+	u.TokenStamp = tokenStamp(hash)
+	return u, nil
 }
 
 // UserByID finds the enabled, not deleted user with the id; anyone else is ErrNotFound.
 func (d *DB) UserByID(ctx context.Context, id int64) (store.User, error) {
-	var u store.User
+	var (
+		u    store.User
+		hash string
+	)
 	err := d.sql.QueryRowContext(ctx,
-		`SELECT id, name, is_admin FROM users WHERE id=? AND disabled=0 AND deleted_at IS NULL`, id).
-		Scan(&u.ID, &u.Name, &u.Admin)
+		`SELECT id, name, is_admin, token_hash FROM users WHERE id=? AND disabled=0 AND deleted_at IS NULL`, id).
+		Scan(&u.ID, &u.Name, &u.Admin, &hash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return store.User{}, fmt.Errorf("%w: user %d", store.ErrNotFound, id)
 	}
-	return u, err
+	if err != nil {
+		return store.User{}, err
+	}
+	u.TokenStamp = tokenStamp(hash)
+	return u, nil
 }
 
 // ListUsers lists every user, disabled ones included and deleted ones not, with their endpoints, sorted by name.

@@ -27,6 +27,9 @@ type User struct {
 	ID    int64
 	Name  string
 	Admin bool
+	// TokenStamp is a fingerprint of the user's current token, neither the token nor its stored
+	// hash; it changes when the token is replaced. UserByToken and UserByID fill it.
+	TokenStamp string
 }
 
 // Store is the storage interface.
@@ -40,6 +43,7 @@ type Store interface {
 	// UserByToken finds the owner of the token; a disabled user is ErrUnauthorized.
 	UserByToken(ctx context.Context, token string) (User, error)
 	// UserByID finds an enabled, not deleted user; a disabled or deleted one is ErrNotFound.
+	// Its TokenStamp tells whether the token has been replaced since a sign-in.
 	UserByID(ctx context.Context, id int64) (User, error)
 	ListUsers(ctx context.Context) ([]UserInfo, error)
 	SetDisabled(ctx context.Context, actor int64, name string, disabled bool) error

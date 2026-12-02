@@ -326,6 +326,47 @@ func TestSessionOfDisabledUserLogsOut(t *testing.T) {
 	require.Equal(t, "/admin/login", resp.Header.Get("Location"))
 }
 
+func TestSessionEndsWhenTokenRotated(t *testing.T) {
+	w := newWebEnv(t)
+	w.makeManager(t, "ops", "jack")
+	c := w.login(t, "jack")
+	other := w.login(t, "me")
+	// As the API or tamx admin would: straight through the store.
+	_, err := w.db.RotateToken(context.Background(), 0, "jack")
+	require.NoError(t, err)
+
+	resp := w.send(t, http.MethodGet, "/admin/", nil, c)
+	require.Equal(t, http.StatusSeeOther, resp.StatusCode)
+	loc := resp.Header.Get("Location")
+	require.Equal(t, "/admin/login?notice=rotated", loc)
+	require.Negative(t, sessionCookie(resp).MaxAge, "the cookie is expired")
+	_, ok := w.s.sessions.get(c.Value)
+	require.False(t, ok, "the session is gone")
+	page := w.send(t, http.MethodGet, loc, nil, nil)
+	require.Contains(t, readBody(t, page), "Signed out: your token was replaced")
+
+	w.requireSignedIn(t, other)
+}
+
+func TestOwnTokenRotationSignsOutAfterTokenPage(t *testing.T) {
+	w := newWebEnv(t)
+	w.makeManager(t, "ops", "jack")
+	other := w.login(t, "jack")
+	c := w.login(t, "me")
+
+	resp := w.adminPost(t, c, "/admin/users/me/token", nil)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	require.Len(t, tokenRE.FindStringSubmatch(readBody(t, resp)), 2, "the new token is shown")
+
+	resp = w.send(t, http.MethodGet, "/admin/users", nil, c)
+	require.Equal(t, http.StatusSeeOther, resp.StatusCode)
+	require.Equal(t, "/admin/login?notice=rotated", resp.Header.Get("Location"))
+	_, ok := w.s.sessions.get(c.Value)
+	require.False(t, ok)
+
+	w.requireSignedIn(t, other)
+}
+
 func TestSessionOfUserWithoutRoleLogsOut(t *testing.T) {
 	w := newWebEnv(t)
 	w.makeManager(t, "ops", "jack")

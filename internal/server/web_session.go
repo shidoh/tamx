@@ -22,11 +22,12 @@ const (
 )
 
 // session is a signed-in browser. It holds no token and no rights: those are looked up on
-// every request.
+// every request. TokenStamp is the user's store.User.TokenStamp at sign-in; once the token is
+// replaced the session ends.
 type session struct {
-	ID, CSRF      string
-	UserID        int64
-	Created, Seen time.Time
+	ID, CSRF, TokenStamp string
+	UserID               int64
+	Created, Seen        time.Time
 }
 
 // sessionEntry is a session with its place in the creation order.
@@ -55,9 +56,9 @@ func newSecret() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// create starts a session of userID. Expired sessions are cleared first; then, at a cap, the
+// create starts a session of userID signed in with the token stamped tokenStamp. Expired sessions are cleared first; then, at a cap, the
 // user's oldest session or the oldest overall makes room.
-func (st *sessionStore) create(userID int64) session {
+func (st *sessionStore) create(userID int64, tokenStamp string) session {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	now := st.now()
@@ -69,7 +70,7 @@ func (st *sessionStore) create(userID int64) session {
 		st.dropLocked(st.oldestLocked())
 	}
 	st.seq++
-	s := session{ID: newSecret(), CSRF: newSecret(), UserID: userID, Created: now, Seen: now}
+	s := session{ID: newSecret(), CSRF: newSecret(), TokenStamp: tokenStamp, UserID: userID, Created: now, Seen: now}
 	st.byID[s.ID] = sessionEntry{session: s, seq: st.seq}
 	st.byUser[userID] = append(st.byUser[userID], s.ID)
 	return s

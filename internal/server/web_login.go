@@ -23,6 +23,7 @@ const (
 	msgInvalidToken = "Invalid token"
 	msgNoRole       = "Nothing to administer here: you are not an administrator or a group manager"
 	msgInactive     = "Signed out: your account is no longer active"
+	msgRotated      = "Signed out: your token was replaced"
 	msgForbidden    = "Forbidden: this request did not come from a form of this site"
 	msgInternal     = "Internal error"
 )
@@ -32,6 +33,7 @@ const (
 var loginNotices = map[string]string{
 	"inactive": msgInactive,
 	"norole":   msgNoRole,
+	"rotated":  msgRotated,
 }
 
 // webHandler serves a signed-in administrator or group manager.
@@ -58,9 +60,10 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	s.webAuditRoutes(mux)
 }
 
-// web resolves the session cookie to a user who still administers something, checks that a
-// state-changing request came from our own form, names the user in the request log and calls
-// h. Rights are looked up on every request, never kept in the session.
+// web resolves the session cookie to a user who still administers something and still has the
+// token he signed in with, checks that a state-changing request came from our own form, names
+// the user in the request log and calls h. Rights are looked up on every request, never kept in
+// the session.
 func (s *server) web(h webHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c, err := r.Cookie(sessionCookieName)
@@ -84,6 +87,10 @@ func (s *server) web(h webHandler) http.HandlerFunc {
 			return
 		}
 		setLogUser(r, u.Name)
+		if subtle.ConstantTimeCompare([]byte(u.TokenStamp), []byte(sess.TokenStamp)) != 1 {
+			s.signOut(w, r, sess, "rotated")
+			return
+		}
 		gs, err := s.st.Groups(r.Context())
 		if err != nil {
 			s.webFail(w, r, err)
@@ -208,7 +215,7 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if old, err := r.Cookie(sessionCookieName); err == nil {
 		s.sessions.drop(old.Value)
 	}
-	sess := s.sessions.create(u.ID)
+	sess := s.sessions.create(u.ID, u.TokenStamp)
 	setSessionCookie(w, r, sess.ID)
 	http.Redirect(w, r, adminPrefix, http.StatusSeeOther)
 }

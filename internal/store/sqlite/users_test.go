@@ -146,3 +146,30 @@ func TestUserByIDUnknown(t *testing.T) {
 	_, err := db.UserByID(context.Background(), 4242)
 	require.ErrorIs(t, err, store.ErrNotFound)
 }
+
+func TestTokenStampFollowsToken(t *testing.T) {
+	ctx := context.Background()
+	db := openTest(t)
+	token, err := db.CreateUser(ctx, 0, "sam", true)
+	require.NoError(t, err)
+	byToken, err := db.UserByToken(ctx, token)
+	require.NoError(t, err)
+	byID, err := db.UserByID(ctx, byToken.ID)
+	require.NoError(t, err)
+	require.NotEmpty(t, byToken.TokenStamp)
+	require.Equal(t, byToken.TokenStamp, byID.TokenStamp)
+
+	var stored string
+	require.NoError(t, db.sql.QueryRow(`SELECT token_hash FROM users WHERE name='sam'`).Scan(&stored))
+	require.NotContains(t, stored, byID.TokenStamp, "the stamp is not a piece of the stored hash")
+	require.NotContains(t, byID.TokenStamp, token)
+
+	fresh, err := db.RotateToken(ctx, 0, "sam")
+	require.NoError(t, err)
+	rotated, err := db.UserByID(ctx, byID.ID)
+	require.NoError(t, err)
+	require.NotEqual(t, byID.TokenStamp, rotated.TokenStamp)
+	again, err := db.UserByToken(ctx, fresh)
+	require.NoError(t, err)
+	require.Equal(t, rotated.TokenStamp, again.TokenStamp)
+}
