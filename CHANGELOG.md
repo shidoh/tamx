@@ -12,6 +12,8 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 - A letter to a group you are in now reaches your other endpoints, so your other agents see
   group letters in their inbox like every other member. The endpoint that wrote the letter
   gets no copy (it shows there with `--all`). Before, the sender got no copy at all.
+- The inbox line of a letter written to a group names the group: `ivan to backend: …`.
+  The API's message headers carry it as `groups`.
 
 ### Fixed
 

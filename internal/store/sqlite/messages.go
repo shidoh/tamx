@@ -240,7 +240,7 @@ func listSQL(userID int64, q store.ListQuery) (string, []any) {
 	}
 
 	cols := `SELECT m.id, m.thread_id, ` + fromExpr("su") + `, m.subject, m.kind, %s, %s,
-		(SELECT COUNT(*) FROM attachments a WHERE a.message_id=m.id), m.created_at
+		(SELECT COUNT(*) FROM attachments a WHERE a.message_id=m.id), m.created_at, m.recipients_json
 		FROM messages m JOIN users su ON su.id=m.sender_id `
 	var (
 		sb   strings.Builder
@@ -300,6 +300,10 @@ func (d *DB) ListMessages(ctx context.Context, userID int64, q store.ListQuery) 
 			return nil, store.NewUnknownRecipientsError([]string{q.From})
 		}
 	}
+	groups, err := groupNames(ctx, d.sql)
+	if err != nil {
+		return nil, err
+	}
 	query, args := listSQL(userID, q)
 	rows, err := d.sql.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -312,10 +316,14 @@ func (d *DB) ListMessages(ctx context.Context, userID int64, q store.ListQuery) 
 			h       store.Header
 			kind    string
 			created string
+			to      string
 		)
 		if err := rows.Scan(&h.ID, &h.ThreadID, &h.From, &h.Subject, &kind, &h.Read, &h.Folder,
-			&h.AttachmentCount, &created); err != nil {
+			&h.AttachmentCount, &created, &to); err != nil {
 			return nil, err
+		}
+		if h.Groups, err = groupsAmong(to, groups); err != nil {
+			return nil, fmt.Errorf("recipients of message %d: %w", h.ID, err)
 		}
 		h.Kind = model.Kind(kind)
 		if h.CreatedAt, err = time.Parse(timeLayout, created); err != nil {
@@ -531,3 +539,36 @@ func fromExpr(users string) string {
 
 // nullString stores "" as NULL.
 func nullString(s string) sql.NullString { return sql.NullString{String: s, Valid: s != ""} }
+
+// groupNames returns the names of all groups.
+func groupNames(ctx context.Context, q queryer) (map[string]bool, error) {
+	rows, err := q.QueryContext(ctx, `SELECT name FROM groups`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return nil, err
+		}
+		out[n] = true
+	}
+	return out, rows.Err()
+}
+
+// groupsAmong returns the recipients (a JSON array) that are groups, in their order; nil if none.
+func groupsAmong(recipientsJSON string, groups map[string]bool) ([]string, error) {
+	var to []string
+	if err := json.Unmarshal([]byte(recipientsJSON), &to); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, n := range to {
+		if groups[n] {
+			out = append(out, n)
+		}
+	}
+	return out, nil
+}

@@ -86,6 +86,7 @@ type Header struct {
 	Folder          string
 	AttachmentCount int
 	CreatedAt       time.Time
+	Groups          []string // the groups among the recipients, in the order the sender listed them
 }
 
 // RouteInput is everything a Router may look at; the store loads it inside the transaction.
