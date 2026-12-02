@@ -16,8 +16,6 @@ func header(id int64, at time.Time, read bool) accounts.Header {
 	return accounts.Header{Team: "acme", Header: api.Header{ID: id, From: "me", Subject: "s", Kind: "info", Read: read, CreatedAt: at}}
 }
 
-func localMinute(t time.Time) string { return t.Local().Format("2006-01-02 15:04") }
-
 func TestFormatHeadersRefsWithTimes(t *testing.T) {
 	t1 := time.Date(2026, 12, 2, 2, 43, 5, 0, time.UTC)
 	t2 := t1.Add(-time.Hour)
@@ -30,8 +28,8 @@ func TestFormatHeadersRefsWithTimes(t *testing.T) {
 	lines := strings.Split(mcpserver.FormatHeaders(hs, mcpserver.Summary{Folder: "Inbox", Total: 11, Unread: 1}), "\n")
 	require.Len(t, lines, 13)
 	require.Equal(t, "Inbox: 11 letters, 1 unread (newest first)", lines[1])
-	require.Equal(t, "acme#20 "+localMinute(t1)+" [info] me: s (0 files) *", lines[2], "agents get letter numbers, no positions")
-	require.Equal(t, "acme#3 "+localMinute(t2)+" [info] me: s (0 files)", lines[12])
+	require.Equal(t, "acme#20 2026-12-02 08:13 [info] me: s (0 files) *", lines[2], "agents get letter numbers, no positions")
+	require.Equal(t, "acme#3 2026-12-02 07:13 [info] me: s (0 files)", lines[12])
 }
 
 // The CLI numbers the lines by position and shows no letter numbers: commands take the positions.
@@ -44,8 +42,8 @@ func TestFormatNumberedPositionsOnly(t *testing.T) {
 	lines := strings.Split(mcpserver.FormatNumbered(hs, mcpserver.Summary{Folder: "Inbox", Total: 10, Unread: 1}), "\n")
 	require.Len(t, lines, 12)
 	require.Equal(t, "Inbox: 10 letters, 1 unread (newest first)", lines[1])
-	require.Equal(t, " 1  "+localMinute(t1)+" [info] me: s (0 files) *", lines[2])
-	require.Equal(t, "10  "+localMinute(t1)+" [info] me: s (0 files)", lines[11])
+	require.Equal(t, " 1  2026-12-02 08:13 [info] me: s (0 files) *", lines[2])
+	require.Equal(t, "10  2026-12-02 08:13 [info] me: s (0 files)", lines[11])
 	require.NotContains(t, strings.Join(lines, "\n"), "acme#")
 }
 
@@ -70,5 +68,5 @@ func TestFormatLetterDate(t *testing.T) {
 	at := time.Date(2026, 12, 2, 2, 7, 48, 0, time.UTC)
 	m := api.Message{ID: 5, From: "me", To: []string{"backend"}, Subject: "s", Body: "b", Kind: "info", CreatedAt: at}
 	text := mcpserver.FormatLetter("acme", m, nil)
-	require.Contains(t, text, "\nTo: backend\nDate: "+at.Local().Format("2006-01-02 15:04:05 -07:00")+"\n")
+	require.Contains(t, text, "\nTo: backend\nDate: 2026-12-02 07:37:48 +05:30\n")
 }
