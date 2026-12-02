@@ -1,6 +1,7 @@
 package model
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -8,6 +9,9 @@ import (
 
 // refSep separates the team from the letter id in a message reference: "corp#12".
 const refSep = "#"
+
+// ErrAmbiguousRef is returned for a bare letter number when several accounts could own it.
+var ErrAmbiguousRef = errors.New("ambiguous with several accounts")
 
 // MessageRef names a letter on the server of a team: letter ids are unique only within one server.
 type MessageRef struct {
@@ -31,7 +35,7 @@ func ParseMessageRef(s, onlyTeam string) (MessageRef, error) {
 	}
 	if team == "" {
 		if onlyTeam == "" {
-			return MessageRef{}, fmt.Errorf("letter number %q is ambiguous with several accounts: write <team>#<id>, e.g. corp#%d", s, id)
+			return MessageRef{}, fmt.Errorf("letter number %q is %w: write <team>#<id>, e.g. corp#%d", s, ErrAmbiguousRef, id)
 		}
 		team = onlyTeam
 	}
@@ -65,7 +69,7 @@ func ParseMessageSelector(s, onlyTeam string) (MessageSelector, error) {
 	fromText, toText, isRange := strings.Cut(idText, rangeSep)
 	from, err := ParseMessageRef(prefix+fromText, onlyTeam)
 	if err != nil {
-		if isRange && !strings.Contains(err.Error(), "ambiguous") {
+		if isRange && !errors.Is(err, ErrAmbiguousRef) {
 			return MessageSelector{}, badRange(s)
 		}
 		return MessageSelector{}, err

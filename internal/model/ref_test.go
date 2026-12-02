@@ -1,6 +1,7 @@
 package model
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -22,6 +23,7 @@ func TestParseMessageRef(t *testing.T) {
 
 	_, err = ParseMessageRef("12", "")
 	require.ErrorContains(t, err, "<team>#<id>")
+	require.ErrorIs(t, err, ErrAmbiguousRef)
 
 	for _, bad := range []string{"corp#", "corp#x", "corp#0", "corp#-1", "Bad Team#1", "", "x"} {
 		_, err := ParseMessageRef(bad, "corp")
@@ -48,4 +50,7 @@ func TestParseMessageSelector(t *testing.T) {
 	}
 	_, err := ParseMessageSelector("4-8", "")
 	require.ErrorContains(t, err, "<team>#<id>", "a bare range is ambiguous with several accounts")
+	require.ErrorIs(t, err, ErrAmbiguousRef)
+	_, err = ParseMessageSelector("a-8", "")
+	require.False(t, errors.Is(err, ErrAmbiguousRef), "a malformed range is a bad range, not an ambiguous number")
 }
