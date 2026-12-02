@@ -56,6 +56,10 @@ backup:
   enabled: true
   schedule: "15 3 * * *"
   keep: 7                   # database snapshots to keep; attachments are incremental
+  # A run that cannot start within this many seconds of its schedule is skipped, and a run
+  # still going after activeDeadlineSeconds is stopped, so a stuck pod never blocks later runs.
+  startingDeadlineSeconds: 3600
+  activeDeadlineSeconds: 3600
   persistence:
     size: 10Gi
     storageClass: ""
@@ -71,6 +75,8 @@ gc:
   enabled: true
   schedule: "45 3 * * *"
   olderThan: 24h            # Go duration; uploads younger than this are kept (they may be sent soon)
+  startingDeadlineSeconds: 3600   # as for backup: skip a run that cannot start in time
+  activeDeadlineSeconds: 1800     # and stop one that runs too long
   resources:
     requests: {cpu: 50m, memory: 64Mi}
     limits: {cpu: 500m, memory: 256Mi}
