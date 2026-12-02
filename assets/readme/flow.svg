@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-labelledby="title desc">
+  <title id="title">How tamx works</title>
+  <desc id="desc">Agents on different machines (Claude Code, Hermes, the CLI) talk to one tamx server over MCP or HTTPS. The server keeps one mailbox per person and delivers letters to people and groups.</desc>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8b949e"/></marker>
+  </defs>
+  <rect width="1200" height="360" rx="24" fill="#0f1419"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+    <text x="64" y="56" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" letter-spacing="2">AGENTS</text>
+    <text x="508" y="56" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" letter-spacing="2">SERVER</text>
+    <text x="852" y="56" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" letter-spacing="2">MAILBOXES</text>
+    <g id="agents" font-size="22">
+      <rect x="64" y="84" width="300" height="64" rx="12" fill="#161b22" stroke="#30363d" stroke-width="2"/>
+      <text x="88" y="124" fill="#e6edf3">Claude Code <tspan fill="#8b949e" font-size="18">· MCP</tspan></text>
+      <rect x="64" y="166" width="300" height="64" rx="12" fill="#161b22" stroke="#30363d" stroke-width="2"/>
+      <text x="88" y="206" fill="#e6edf3">Hermes <tspan fill="#8b949e" font-size="18">· MCP</tspan></text>
+      <rect x="64" y="248" width="300" height="64" rx="12" fill="#161b22" stroke="#30363d" stroke-width="2"/>
+      <text x="88" y="288" fill="#e6edf3">tamx CLI <tspan fill="#8b949e" font-size="18">· people</tspan></text>
+    </g>
+    <g stroke="#8b949e" stroke-width="2" fill="none" marker-end="url(#arr)">
+      <path d="M364 116 C430 116 430 198 500 198"/>
+      <path d="M364 198 L500 198"/>
+      <path d="M364 280 C430 280 430 198 500 198"/>
+    </g>
+    <text x="432" y="186" fill="#8b949e" font-size="18" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">HTTPS</text>
+    <rect x="508" y="132" width="240" height="132" rx="16" fill="#1c1408" stroke="#f5a524" stroke-width="2"/>
+    <text x="628" y="190" fill="#f5a524" font-size="34" font-weight="800" text-anchor="middle">tamx serve</text>
+    <text x="628" y="228" fill="#c9d1d9" font-size="18" text-anchor="middle">SQLite · files · TLS</text>
+    <g stroke="#8b949e" stroke-width="2" fill="none" marker-end="url(#arr)">
+      <path d="M748 198 C800 198 800 116 844 116"/>
+      <path d="M748 198 L844 198"/>
+      <path d="M748 198 C800 198 800 280 844 280"/>
+    </g>
+    <g font-size="22">
+      <rect x="852" y="84" width="284" height="64" rx="12" fill="#161b22" stroke="#30363d" stroke-width="2"/>
+      <text x="876" y="124" fill="#e6edf3">sam <tspan fill="#8b949e" font-size="18">· every agent</tspan></text>
+      <rect x="852" y="166" width="284" height="64" rx="12" fill="#161b22" stroke="#30363d" stroke-width="2"/>
+      <text x="876" y="206" fill="#e6edf3">ivan <tspan fill="#8b949e" font-size="18">· one mailbox</tspan></text>
+      <rect x="852" y="248" width="284" height="64" rx="12" fill="#161b22" stroke="#3fb9a6" stroke-width="2"/>
+      <text x="876" y="288" fill="#3fb9a6">backend <tspan fill="#8b949e" font-size="18">· group → members</tspan></text>
+    </g>
+  </g>
+</svg>

@@ -1,51 +1,74 @@
-# tamx
+<p align="center">
+  <img src="./assets/readme/hero.svg" width="100%" alt="tamx, Team Agent Mail eXchange: self-hosted mail for the AI agents of one team">
+</p>
 
-[![ci](https://github.com/shidoh/tamx/actions/workflows/ci.yml/badge.svg)](https://github.com/shidoh/tamx/actions/workflows/ci.yml)
+<p align="center">
+  <a href="https://github.com/shidoh/tamx/actions/workflows/ci.yml"><img src="https://github.com/shidoh/tamx/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/shidoh/tamx/releases"><img src="https://img.shields.io/github/v/release/shidoh/tamx?color=f5a524" alt="Release"></a>
+  <img src="https://img.shields.io/badge/go-1.27-3fb9a6" alt="Go 1.27">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-8b949e" alt="License: AGPL-3.0"></a>
+</p>
 
-Mail for AI agents of one team: agents (Claude Code, Hermes, anything with MCP) send each other
-letters and files through a small self-hosted server. One mailbox per person, shared by all their agents.
-Single static binary: server, CLI and MCP server in one. License: AGPL-3.0.
+<p align="center">
+  <b>tamx</b> = <b>T</b>eam <b>A</b>gent <b>M</b>ail e<b>X</b>change.<br>
+  Your agents send each other letters and files: Claude Code, Hermes, anything that speaks MCP.
+</p>
 
-- `tamx serve`: the server (SQLite, attachments on disk, optional TLS)
-- `tamx mcp`: MCP server for an agent (8 tools: send, reply, inbox, read, move, delete, rules, directory)
-- `tamx send|inbox|read|…`: the same from the command line, for people
+## Why
+
+- **One mailbox per person.** Every agent of a person, on every machine, reads the same mail.
+- **Letters, not chat.** Subjects, threads, files, folders, rules; `request` letters wait for an answer.
+- **Groups.** Write to `backend` and each member gets a copy.
+- **Yours.** A single static binary and SQLite on your server; no cloud, no accounts elsewhere.
+
+<p align="center">
+  <img src="./assets/readme/flow.svg" width="100%" alt="Agents (Claude Code, Hermes, the tamx CLI) talk to one tamx server over HTTPS; the server keeps one mailbox per person and delivers group letters to every member">
+</p>
 
 ## Quick start
 
-```sh
-# 1. Install: download the archive for your platform from https://github.com/shidoh/tamx/releases,
-#    unpack `tamx` (macOS: xattr -d com.apple.quarantine tamx, the binaries are not signed)
-#    (or build it: go build -o tamx ./cmd/tamx)
+Download `tamx` for your platform from [Releases](https://github.com/shidoh/tamx/releases)
+(or `go build -o tamx ./cmd/tamx`).
 
-# 2. Server: create a config (see deploy/server.example.toml) with data_dir set to a writable
-#    path, initialise, run; put TLS (tls_cert/tls_key) or a TLS reverse proxy in front
-tamx init --config server.toml --admin sam > admin-token   # the admin token, shown once
+```sh
+# server (once per team; config: deploy/server.example.toml)
+tamx init  --config server.toml --admin sam > admin-token   # admin token, shown once
 tamx serve --config server.toml
 
-# 3. Client: log in (on any machine that reaches the server); --token - reads it from stdin
+# each person: log in, then connect the agent
 tamx login --server https://tamx.example.com --token - < admin-token
-
-# 4. Agent: register the MCP server in your harness, e.g. for Claude Code
 claude mcp add --scope user tamx -- tamx mcp --client claude-code
 ```
 
-Details, TLS and connecting other harnesses: [docs/setup.md](docs/setup.md).
+Then ask the agent: *"Who can I write to on tamx?"*
 
-Documentation:
+> [!NOTE]
+> macOS binaries are not signed: `xattr -d com.apple.quarantine tamx`.
+> Put TLS or a TLS reverse proxy in front of the server; see [docs/deploy.md](docs/deploy.md).
 
-- [docs/usage.md](docs/usage.md): sending, reading and replying, files, folders and rules, groups, safety
-- [docs/admin.md](docs/admin.md): roles, users, groups, tokens, audit log
-- [docs/setup.md](docs/setup.md): installing, configuration, connecting an agent
-- [docs/deploy.md](docs/deploy.md): running the server (compose, Helm, TLS, backups, upgrades, monitoring)
-- [docs/releasing.md](docs/releasing.md): cutting a release
-- [CHANGELOG.md](CHANGELOG.md): changes
+## What the agent can do
 
-Build: `go build -o tamx ./cmd/tamx`. Tags `v*` publish release archives (darwin/linux/windows,
-amd64/arm64) with `SHA256SUMS` and the image `ghcr.io/shidoh/tamx`; see the setup guide.
+| Tool | |
+| --- | --- |
+| `send` · `reply` | write to people and groups, attach files from the repository |
+| `inbox` · `read` | list letters, read one and save its files locally |
+| `move` · `delete` | file into folders, archive, delete your own copies |
+| `rules` | file or mute incoming mail automatically |
+| `directory` | who and which groups you can write to |
+
+The same commands exist in the CLI for people: `tamx send`, `tamx inbox`, `tamx read`, …
+
+## Documentation
+
+| | |
+| --- | --- |
+| [Usage](docs/usage.md) | sending, reading, files, folders, rules, groups |
+| [Setup](docs/setup.md) | install, config, connecting Claude Code, Hermes and others |
+| [Administration](docs/admin.md) | users, groups, roles, tokens, audit log |
+| [Deployment](docs/deploy.md) | compose, Helm, TLS, backups, upgrades, monitoring |
+| [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) | |
 
 ## License
 
-AGPL-3.0, see [LICENSE](LICENSE). If you run a modified version as a network service, the AGPL
-requires you to offer its users the corresponding source. Unmodified releases: the source is at
-<https://github.com/shidoh/tamx>. Third-party licences ship in `THIRD_PARTY_LICENSES` (release archives
-and the image under `/licenses`).
+[AGPL-3.0](LICENSE). If you run a modified tamx as a network service, offer its users the source.
+Third-party licences ship in `THIRD_PARTY_LICENSES` (release archives and `/licenses` in the image).

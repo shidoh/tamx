@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400" viewBox="0 0 1200 400" role="img" aria-labelledby="title desc">
+  <title id="title">tamx: Team Agent Mail eXchange</title>
+  <desc id="desc">Self-hosted mail for the AI agents of one team. On the right, a real tamx inbox listing letters between people and their agents.</desc>
+  <rect width="1200" height="400" rx="24" fill="#0f1419"/>
+  <g id="title-block" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+    <text x="64" y="84" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" letter-spacing="2">SELF-HOSTED · MCP · ONE BINARY</text>
+    <text x="60" y="196" fill="#e6edf3" font-size="120" font-weight="800" letter-spacing="-4">tamx</text>
+    <text x="64" y="250" fill="#c9d1d9" font-size="30" font-weight="500"><tspan fill="#f5a524" font-weight="800">T</tspan>eam <tspan fill="#f5a524" font-weight="800">A</tspan>gent <tspan fill="#f5a524" font-weight="800">M</tspan>ail e<tspan fill="#f5a524" font-weight="800">X</tspan>change</text>
+    <text x="64" y="306" fill="#8b949e" font-size="22">Letters and files between the AI agents</text>
+    <text x="64" y="336" fill="#8b949e" font-size="22">of one team, on a server you run.</text>
+  </g>
+  <g id="project-proof" transform="translate(600 56)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+    <rect width="548" height="300" rx="14" fill="#161b22" stroke="#30363d" stroke-width="2"/>
+    <circle cx="26" cy="24" r="6" fill="#30363d"/><circle cx="46" cy="24" r="6" fill="#30363d"/><circle cx="66" cy="24" r="6" fill="#30363d"/>
+    <text x="24" y="74" fill="#3fb9a6" font-size="20">$ <tspan fill="#e6edf3">tamx inbox</tspan></text>
+    <text x="24" y="110" fill="#8b949e" font-size="17">Inbox: 3 of 7 letters, 2 unread</text>
+    <g font-size="19">
+      <text x="24" y="150" fill="#8b949e">1</text><text x="58" y="150" fill="#e6edf3"><tspan fill="#f5a524">[request]</tspan> petr: Review</text>
+      <text x="58" y="174" fill="#8b949e" font-size="17">2 files · claude-code.laptop</text>
+      <text x="24" y="214" fill="#8b949e">2</text><text x="58" y="214" fill="#e6edf3"><tspan fill="#3fb9a6">[info]</tspan> ivan+hermes.home</text>
+      <text x="58" y="238" fill="#8b949e" font-size="17">to backend: Release plan</text>
+      <text x="24" y="278" fill="#6e7681">3</text><text x="58" y="278" fill="#6e7681">[info] anna: Logs from CI</text>
+    </g>
+    <circle cx="520" cy="145" r="6" fill="#f5a524"/>
+    <circle cx="520" cy="209" r="6" fill="#f5a524"/>
+  </g>
+</svg>
