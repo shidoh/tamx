@@ -15,6 +15,7 @@ import (
 const (
 	DeleteSince = "0.2.0"
 	RangesSince = "0.2.0"
+	FeedSince   = "0.5.0" // folder=* lists every folder at once; older servers answer it with an empty list
 )
 
 // Names of those features in errors.
@@ -80,4 +81,16 @@ func (c *Client) explainMissing(ctx context.Context, err error, feature, since s
 		return err // a development build: the answer is its own
 	}
 	return &OldServerError{Server: c.serverURL(), Version: v.Server, Feature: feature, Since: since, Err: err}
+}
+
+// SupportsFeed tells whether the server lists all folders at once (folder=*). A server that
+// names no release version (a development build) is trusted; an older or unreachable one is not,
+// so the caller falls back to per-folder requests, which report a network error themselves.
+func (c *Client) SupportsFeed(ctx context.Context) bool {
+	v, err := c.info(ctx)
+	if err != nil {
+		return false
+	}
+	cmp, ok := semver.Compare(v.Server, FeedSince)
+	return !ok || cmp >= 0
 }

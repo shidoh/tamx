@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -83,4 +84,30 @@ func TestMoveRangesSentToServerOfUnknownVersion(t *testing.T) {
 	_, err := c.Move(context.Background(), nil, []api.IDRange{{From: 4, To: 8}}, "Archive")
 	require.NoError(t, err, "a development build is not refused")
 	require.Equal(t, int32(1), moves.Load())
+}
+
+func TestSupportsFeedNewServer(t *testing.T) {
+	var moves atomic.Int32
+	c := oldServer(t, "0.5.0", &moves)
+	require.True(t, c.SupportsFeed(context.Background()))
+}
+
+func TestSupportsFeedDevServer(t *testing.T) {
+	var moves atomic.Int32
+	c := oldServer(t, "", &moves)
+	require.True(t, c.SupportsFeed(context.Background()), "a server naming no release is trusted")
+}
+
+func TestSupportsFeedOldServer(t *testing.T) {
+	var moves atomic.Int32
+	c := oldServer(t, "0.4.0", &moves)
+	require.False(t, c.SupportsFeed(context.Background()))
+}
+
+func TestSupportsFeedUnreachable(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	url := srv.URL
+	srv.Close()
+	c := client.New(url, "t", nil)
+	require.False(t, c.SupportsFeed(context.Background()))
 }
