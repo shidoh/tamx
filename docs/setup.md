@@ -210,7 +210,8 @@ Server Version: 0.3.0
 ```
 
 With several accounts each server gets its own line, `Server Version (<account>): …`. An unreachable
-server is reported on stderr and the command exits with status 1.
+server is reported on stderr and the command exits with status 1. Before the first `tamx login` there
+is no server to ask: `tamx version` prints the client line, a hint on stderr, and exits with status 0.
 
 When the server runs a newer tamx, every CLI command ends with a line on stderr, and the agent
 mentions it once per session:

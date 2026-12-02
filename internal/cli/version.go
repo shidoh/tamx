@@ -1,11 +1,13 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
 
 	"github.com/shidoh/tamx/internal/accounts"
+	"github.com/shidoh/tamx/internal/config"
 	"github.com/shidoh/tamx/internal/update"
 )
 
@@ -37,6 +39,11 @@ func newVersionCmd(deps Deps) *cobra.Command {
 // each, named, when there are several); unreachable servers are reported in the error.
 func printServerVersions(cmd *cobra.Command, deps Deps) error {
 	s, err := deps.open(clientTag)
+	if errors.Is(err, config.ErrNotConfigured) {
+		// Right after installing, before any login, version still succeeds.
+		_, werr := fmt.Fprintln(cmd.ErrOrStderr(), "Server Version: no account yet; run \"tamx login\" to add one")
+		return werr
+	}
 	if err != nil {
 		return fmt.Errorf("server version: %w", err)
 	}

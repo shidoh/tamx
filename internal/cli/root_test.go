@@ -33,6 +33,15 @@ func TestVersionClientOnlyNeedsNoConfig(t *testing.T) {
 	require.Equal(t, "Client Version: 1.2.3\n", out)
 }
 
+func TestVersionBeforeLoginPrintsClientAndSucceeds(t *testing.T) {
+	withVersions(t, "1.2.3", "0.3.0")
+	missing := filepath.Join(t.TempDir(), "none.toml")
+	out, stderr, code := runWith(t, cli.Deps{ConfigPath: missing}, "version")
+	require.Zero(t, code, stderr)
+	require.Equal(t, "Client Version: 1.2.3\n", out)
+	require.Contains(t, stderr, "tamx login")
+}
+
 func TestVersionOnePerAccount(t *testing.T) {
 	withVersions(t, "1.2.3", "0.3.0")
 	work, home := newEnv(t), newEnvTeam(t, "fam")
