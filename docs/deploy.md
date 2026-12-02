@@ -226,6 +226,8 @@ two steps (copy the snapshot out of the backup volume with `kubectl cp` from a p
   (attachments per day × average size × 365) per year ahead; the chart default is 5Gi.
 - **Backup:** attachments once plus N database snapshots; the chart default is 10Gi. If the backup
   volume is smaller than the data volume, it fills up first, so watch both.
+- **No per-user quota:** there is no limit on the total size one user stores, only per letter and
+  on uploads not yet sent. Alert on volume usage (for example at 80%) rather than relying on limits.
 
 ## 10. Token rotation
 
