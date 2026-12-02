@@ -448,7 +448,7 @@ a letter cannot move the cursor or recolor the screen.
 | Key | Action |
 |---|---|
 | `↑` `↓` or `k` `j` | Move in the focused pane; in an open letter, scroll it |
-| `tab` | Switch focus between the letter list and the folders |
+| `tab` | Switch focus between the letter list and the folders; from the open letter, back to the list |
 | `enter` | Open the folder or the letter under the cursor |
 | `esc` | Back to the letter list |
 | `t` | Load older letters of the open letter's thread (up to 5 pages per press) |
@@ -463,7 +463,8 @@ a letter cannot move the cursor or recolor the screen.
 | `2` / `1` | Open the Admin tab / back to the mail (administrators) |
 | `q` or `ctrl+c` | Quit |
 
-`d`, `D`, `m` and `M` act on the open letter while it has focus, else on the letter under the cursor.
+`d`, `D`, `m` and `M` act on the open letter while it has focus, or else on the letter under the cursor
+when the list has focus. In the folder pane they do nothing.
 `esc` cancels any question on the status line.
 
 **Writing a letter.** The form has To (not for replies: the server picks the recipients, which are
@@ -503,6 +504,7 @@ Administrators get a second tab, opened with `2`, with three sections: **Users**
 | Users | `n` | New user: type the name, then answer whether they are an administrator |
 | Users | `t` | New token for the user (asks `y/N`; the old one stops working) |
 | Users | `e` | Disable or enable the user |
+| Users | `a` | Make the user an administrator, or remove the rights of one (asks `y/N`) |
 | Users | `x` | Remove an endpoint of the user: type it, `enter` |
 | Users | `d` | Delete the user for good (asks `y/N`) |
 | Groups | `n` | New group: type the name |
@@ -512,6 +514,8 @@ Administrators get a second tab, opened with `2`, with three sections: **Users**
 | Groups | `m` / `M` | Add / remove a manager: type the name |
 
 A new token is shown once in a box (`copy it now, it is not shown again`); `enter` or `esc` closes it.
+The box opens the Admin tab if you went back to the mail meanwhile, and `A` waits until a change
+under way has answered, so a token is not lost.
 
 ### Known limits
 
