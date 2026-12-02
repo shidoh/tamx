@@ -425,7 +425,7 @@ func Run(ctx context.Context, cfg Config) error {
 		return fmt.Errorf("config: %w", err)
 	}
 	logStartup(log, cfg)
-	db, err := openDB(cfg.DataDir)
+	db, err := openDB(cfg)
 	if err != nil {
 		return err
 	}
@@ -479,9 +479,9 @@ const (
 )
 
 // openDB opens the server database and makes it and its WAL files private.
-func openDB(dataDir string) (*sqlite.DB, error) {
-	path := filepath.Join(dataDir, dbFileName)
-	db, err := sqlite.Open(path)
+func openDB(cfg Config) (*sqlite.DB, error) {
+	path := filepath.Join(cfg.DataDir, dbFileName)
+	db, err := sqlite.Open(path, sqlite.WithTeam(cfg.Team))
 	if err != nil {
 		return nil, err
 	}
@@ -526,7 +526,7 @@ func Init(cfg Config, adminName string) (string, error) {
 	if err := os.MkdirAll(cfg.DataDir, ownerDirPerm); err != nil {
 		return "", fmt.Errorf("create data dir: %w", err)
 	}
-	db, err := openDB(cfg.DataDir)
+	db, err := openDB(cfg)
 	if err != nil {
 		return "", err
 	}

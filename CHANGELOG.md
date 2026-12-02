@@ -29,6 +29,8 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ### Fixed
 
+- The audit log names a letter deleted for everyone by its letter number (`corp#12`) instead of a
+  bare id. Older entries keep the bare id.
 - A newer client talking to an older server says so: `delete` on a server older than 0.2.0 names
   the server's version and the version it needs instead of a bare `http_405`, and letter ranges
   (`4-8`, `corp#4-8`) are refused before sending instead of being silently ignored by such a server.

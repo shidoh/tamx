@@ -133,13 +133,20 @@ func (d *DB) inTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
 
 // DB is the SQLite-backed store.
 type DB struct {
-	sql *sql.DB
+	sql  *sql.DB
+	team string // names letters in the audit log as "<team>#<id>"; empty: bare ids
 }
+
+// Option configures a DB at Open.
+type Option func(*DB)
+
+// WithTeam sets the server's team, used to record letters in the audit log by letter number.
+func WithTeam(team string) Option { return func(d *DB) { d.team = team } }
 
 var _ store.Store = (*DB)(nil)
 
 // Open opens (creating if needed) the database at path and applies migrations.
-func Open(path string) (*DB, error) {
+func Open(path string, opts ...Option) (*DB, error) {
 	q := url.Values{}
 	// busy_timeout goes first: switching to WAL takes a lock another process may hold.
 	q.Add("_pragma", "busy_timeout(5000)")
@@ -152,6 +159,9 @@ func Open(path string) (*DB, error) {
 	// One connection serialises writers and avoids SQLITE_BUSY.
 	conn.SetMaxOpenConns(1)
 	db := &DB{sql: conn}
+	for _, opt := range opts {
+		opt(db)
+	}
 	if err := db.migrate(); err != nil {
 		_ = conn.Close()
 		return nil, err

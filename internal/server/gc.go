@@ -33,7 +33,7 @@ func GCBlobs(ctx context.Context, cfg Config, olderThan time.Duration, now time.
 	if _, err := os.Stat(dbPath); err != nil {
 		return GCResult{}, fmt.Errorf("gc: database: %w", err)
 	}
-	db, err := openDB(cfg.DataDir)
+	db, err := openDB(cfg)
 	if err != nil {
 		return GCResult{}, err
 	}

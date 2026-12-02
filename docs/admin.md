@@ -112,7 +112,8 @@ groups). Joining a closed group is not possible; ask a manager.
 ## Audit log
 
 Every change to users and groups (who, what, to whom, when) is written to the log in the same
-transaction as the change. Tokens never reach it.
+transaction as the change. Tokens never reach it. A letter deleted for everyone is logged as
+`message.delete` with its letter number (`corp#12`), its sender and its recipients.
 
 ```bash
 tamx admin audit                          # newest first, 50 entries by default

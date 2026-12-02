@@ -2,6 +2,8 @@ package sqlite
 
 import (
 	"context"
+	"fmt"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -221,4 +223,21 @@ func TestDeleteForEveryoneRecreatedGroupKeepsNoOldLetters(t *testing.T) {
 	res, err = f.del(t, f.admin, store.Selection{IDs: []int64{old.ID}}, true)
 	require.NoError(t, err)
 	require.Equal(t, []int64{old.ID}, res.Deleted, "the administrator still can")
+}
+
+func TestDeleteForEveryoneAuditsLetterNumber(t *testing.T) {
+	ctx := context.Background()
+	db, err := Open(filepath.Join(t.TempDir(), "tamx.db"), WithTeam("acme"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	u := seedUsers(t, db, "sam", "jack")
+	m := send(t, db, u["sam"], model.KindInfo, "jack")
+
+	_, err = db.DeleteMessages(ctx, store.User{ID: u["sam"], Name: "sam", Admin: true}, store.Selection{IDs: []int64{m.ID}}, true)
+	require.NoError(t, err)
+
+	audit, err := db.Audit(ctx, 1)
+	require.NoError(t, err)
+	require.Equal(t, "message.delete", audit[0].Action)
+	require.Equal(t, fmt.Sprintf("acme#%d", m.ID), audit[0].Target)
 }

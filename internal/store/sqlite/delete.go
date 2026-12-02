@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/shidoh/tamx/internal/model"
 	"github.com/shidoh/tamx/internal/store"
 )
 
@@ -23,7 +24,7 @@ func (d *DB) DeleteMessages(ctx context.Context, actor store.User, sel store.Sel
 	err := d.inTx(ctx, func(tx *sql.Tx) error {
 		var err error
 		if everyone {
-			res, err = deleteForEveryone(ctx, tx, actor, sel)
+			res, err = deleteForEveryone(ctx, tx, actor, sel, d.team)
 		} else {
 			res, err = deleteOwnCopies(ctx, tx, actor, sel)
 		}
@@ -122,7 +123,7 @@ func dropCopy(ctx context.Context, tx *sql.Tx, userID, id int64) error {
 	return err
 }
 
-func deleteForEveryone(ctx context.Context, tx *sql.Tx, actor store.User, sel store.Selection) (store.DeleteResult, error) {
+func deleteForEveryone(ctx context.Context, tx *sql.Tx, actor store.User, sel store.Selection, team string) (store.DeleteResult, error) {
 	var res store.DeleteResult
 	scope, err := loadDeleteScope(ctx, tx, actor)
 	if err != nil {
@@ -143,7 +144,7 @@ func deleteForEveryone(ctx context.Context, tx *sql.Tx, actor store.User, sel st
 		if why != "" {
 			return res, fmt.Errorf("%w: message %d %s; only an administrator deletes it for everyone", store.ErrForbidden, id, why)
 		}
-		if err := purgeLetter(ctx, tx, actor.ID, ls[0]); err != nil {
+		if err := purgeLetter(ctx, tx, actor.ID, team, ls[0]); err != nil {
 			return res, err
 		}
 		res.Deleted = append(res.Deleted, id)
@@ -161,7 +162,7 @@ func deleteForEveryone(ctx context.Context, tx *sql.Tx, actor store.User, sel st
 			if why != "" {
 				continue
 			}
-			if err := purgeLetter(ctx, tx, actor.ID, l); err != nil {
+			if err := purgeLetter(ctx, tx, actor.ID, team, l); err != nil {
 				return res, err
 			}
 			res.Deleted = append(res.Deleted, l.id)
@@ -270,7 +271,7 @@ func holdsLetter(ctx context.Context, q queryer, u store.User, l letterRow) (boo
 
 // purgeLetter removes a letter for everyone and records it in the audit log. Replies stay and
 // no longer point at it; its attachment files are left for gc.
-func purgeLetter(ctx context.Context, tx *sql.Tx, actor int64, l letterRow) error {
+func purgeLetter(ctx context.Context, tx *sql.Tx, actor int64, team string, l letterRow) error {
 	for _, q := range []string{
 		`DELETE FROM send_keys WHERE message_id=?`,
 		`DELETE FROM deliveries WHERE message_id=?`,
@@ -283,5 +284,13 @@ func purgeLetter(ctx context.Context, tx *sql.Tx, actor int64, l letterRow) erro
 		}
 	}
 	detail := "from " + l.sender + " to " + strings.Join(l.to, ", ")
-	return writeAudit(ctx, tx, actor, "message.delete", strconv.FormatInt(l.id, 10), detail)
+	return writeAudit(ctx, tx, actor, "message.delete", letterNumber(team, l.id), detail)
+}
+
+// letterNumber names a letter as "<team>#<id>", or by its bare id when the team is unknown.
+func letterNumber(team string, id int64) string {
+	if team == "" {
+		return strconv.FormatInt(id, 10)
+	}
+	return model.MessageRef{Team: team, ID: id}.String()
 }
