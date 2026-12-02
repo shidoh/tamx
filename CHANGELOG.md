@@ -13,8 +13,9 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
   personally. Group letters are archived instead. `tamx delete --everyone` lets an administrator, or
   the manager of a letter's groups, delete it for everyone; it is recorded in the audit log.
 - The CLI inbox is numbered, as in taskwarrior, and `read`, `reply`, `move` and `delete` take those
-  numbers: `tamx delete 2`, `tamx move --to-folder Archive 4-8`. The numbers belong to the last
-  listing, so new mail does not shift them. Letter numbers (`acme#12`) still work everywhere.
+  numbers: `tamx delete 2`, `tamx move --to-folder Archive 4-8`, `tamx mute --thread 3`. The
+  numbers belong to the last listing that showed letters, so new mail does not shift them. Letter
+  numbers (`acme#12`) still work everywhere.
 - Ranges in `delete` and `move` act on your letters in the range and skip the rest.
 - The inbox starts with a count line (`Inbox: showing 20 of 54 letters, 3 unread`); each line
   shows when the letter arrived. `read` shows a `Date:` line.
