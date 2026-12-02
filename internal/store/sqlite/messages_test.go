@@ -359,3 +359,23 @@ func TestListAllFoldersEndpointFilter(t *testing.T) {
 	all.All = true
 	require.Equal(t, []int64{sent.ID, targeted.ID}, ids(inbox(t, db, u["jack"], all)))
 }
+
+// A letter the user sends only to his own other endpoint is listed once: by its delivery where
+// that delivery is visible, as the Sent copy elsewhere.
+func TestListAllFoldersOwnLetterToOtherEndpoint(t *testing.T) {
+	db := openTest(t)
+	u := seedUsers(t, db, "jack")
+	touch(t, db, u["jack"], "hermes.home")
+	touch(t, db, u["jack"], "cli.laptop")
+	m := send(t, db, u["jack"], model.KindInfo, "jack+hermes.home")
+
+	q := store.ListQuery{Folder: model.FolderAll, Endpoint: "cli.laptop"}
+	hs := inbox(t, db, u["jack"], q)
+	require.Equal(t, []int64{m.ID}, ids(hs))
+	require.Equal(t, model.FolderSent, hs[0].Folder)
+
+	q.All = true
+	hs = inbox(t, db, u["jack"], q)
+	require.Equal(t, []int64{m.ID}, ids(hs))
+	require.Equal(t, model.FolderInbox, hs[0].Folder)
+}

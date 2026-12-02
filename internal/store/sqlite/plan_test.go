@@ -63,5 +63,6 @@ func TestAllFoldersListUsesIndexes(t *testing.T) {
 		joined := strings.Join(plan, "\n")
 		t.Logf("%+v:\n%s", q, joined)
 		require.NotRegexp(t, `SCAN (dl|own|deliveries)\b`, joined)
+		require.Contains(t, joined, "deliveries_user_folder", joined)
 	}
 }

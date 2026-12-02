@@ -277,15 +277,17 @@ func listFilterSQL(userID int64, q store.ListQuery) (string, []any, string) {
 }
 
 // allFoldersSQL lists the user's deliveries in every folder and the letters he sent without a
-// copy of his own; a letter he sent himself is listed once, by its delivery. The outer query
+// copy of his own visible to q.Endpoint; a letter he sent himself is listed once, by its
+// delivery where the endpoint sees it, otherwise as the Sent copy. The outer query
 // exposes the columns by name, so listSQL pages it on id and countMessages counts is_read.
 func allFoldersSQL(userID int64, q store.ListQuery) (string, []any) {
 	base, args := deliveriesSQL(userID, q, "")
 	if !q.UnreadOnly { // sent letters are read
 		sent, sentArgs := sentSQL(userID, q)
+		ownCond, ownArgs := endpointCond("own", q)
 		base += ` UNION ALL ` + sent +
-			` AND NOT EXISTS (SELECT 1 FROM deliveries own WHERE own.message_id=m.id AND own.user_id=?)`
-		args = append(append(args, sentArgs...), userID)
+			` AND NOT EXISTS (SELECT 1 FROM deliveries own WHERE own.message_id=m.id AND own.user_id=?` + ownCond + `)`
+		args = append(append(append(args, sentArgs...), userID), ownArgs...)
 	}
 	return `SELECT * FROM (` + base + `) WHERE 1`, args
 }
@@ -319,12 +321,20 @@ func deliveriesSQL(userID int64, q store.ListQuery, folder string) (string, []an
 	if q.UnreadOnly {
 		sb.WriteString(` AND dl.is_read=0`)
 	}
-	if q.Endpoint != "" && !q.All {
-		sb.WriteString(` AND (dl.target_endpoint IS NULL OR dl.target_endpoint=?)
-			AND (dl.except_endpoint IS NULL OR dl.except_endpoint<>?)`)
-		args = append(args, q.Endpoint, q.Endpoint)
+	cond, condArgs := endpointCond("dl", q)
+	sb.WriteString(cond)
+	return withFrom(&sb, append(args, condArgs...), q.From)
+}
+
+// endpointCond hides deliveries (table alias) targeted at another endpoint of the user than
+// q.Endpoint; it is empty without an endpoint or with q.All.
+func endpointCond(alias string, q store.ListQuery) (string, []any) {
+	if q.Endpoint == "" || q.All {
+		return "", nil
 	}
-	return withFrom(&sb, args, q.From)
+	return ` AND (` + alias + `.target_endpoint IS NULL OR ` + alias + `.target_endpoint=?)
+			AND (` + alias + `.except_endpoint IS NULL OR ` + alias + `.except_endpoint<>?)`,
+		[]any{q.Endpoint, q.Endpoint}
 }
 
 // withFrom adds the sender filter of a listing.
