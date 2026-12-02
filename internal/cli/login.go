@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -68,6 +70,10 @@ func newLoginCmd(deps Deps) *cobra.Command {
 			cfg = withAccount(cfg, o, config.Account{Name: o.account, ServerURL: o.server, Token: o.token, Team: me.Team})
 			if err := config.Save(path, cfg); err != nil {
 				return err
+			}
+			if plainRemote(o.server) {
+				fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s is plain HTTP: the token and letters cross the network "+
+					"unencrypted; use https:// unless you trust every network in between\n", field(o.server))
 			}
 			return printf(cmd, "Logged in as %s@%s.\n", field(me.Name), field(me.Team))
 		},
@@ -163,4 +169,18 @@ func fillMissingTeams(cmd *cobra.Command, deps Deps, cfg config.Client, skip str
 		out.Accounts[i].Team = me.Team
 	}
 	return out
+}
+
+// plainRemote reports a plain-HTTP server URL whose host is not this machine.
+func plainRemote(server string) bool {
+	u, err := url.Parse(server)
+	if err != nil || !strings.EqualFold(u.Scheme, "http") {
+		return false
+	}
+	host := u.Hostname()
+	if strings.EqualFold(host, "localhost") {
+		return false
+	}
+	ip := net.ParseIP(host)
+	return ip == nil || !ip.IsLoopback()
 }

@@ -29,6 +29,11 @@ func newDeleteCmd(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if !everyone {
+				if err := s.checkNotSent(args); err != nil {
+					return err
+				}
+			}
 			s.fillTeams(cmd)
 			sels, err := s.selections(args, account(cmd))
 			if err != nil {

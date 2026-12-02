@@ -7,6 +7,30 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+### Security
+
+- Saved letters and attachments (`~/tamx/inbox/…`) are owner-only (0700/0600) instead of readable by
+  the group: other local users (`staff` on macOS) could read them.
+- `tamx login` warns when the server is plain HTTP on another machine: the token and the letters
+  cross the network unencrypted.
+- More harness instruction and configuration files are renamed on save (`opencode.json`, `CRUSH.md`,
+  `QWEN.md`, `.aider.conf.yml`, `.continuerules`, `.envrc`, `.cursorignore`).
+- The release workflow pins GoReleaser and builds without a module cache; the image pins its base
+  images by digest. `SECURITY.md` describes the prompt-injection risk and what bounds an agent.
+
+### Added
+
+- Helm: `config.maxPendingUploads`.
+
+### Fixed
+
+- `delete` and `move` with positions from a `Sent` listing explain that sent letters are the
+  recipients' copies instead of answering `not_found`.
+- `move` that fails after an earlier account or request already moved letters says how many.
+- The CLI's last-list file is named after the whole config file name
+  (`config.toml.last-list.json`), so two configs in one folder never share it; the old
+  `config.last-list.json` can be deleted.
+
 ## [0.2.0] - 2026-12-02
 
 Cleaning up the inbox: deleting and archiving letters, numbered inbox lines that commands take,

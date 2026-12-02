@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"fmt"
+
 	"github.com/spf13/cobra"
 
 	"github.com/shidoh/tamx/internal/api"
@@ -19,6 +21,9 @@ func newMoveCmd(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if err := s.checkNotSent(args); err != nil {
+				return err
+			}
 			s.fillTeams(cmd)
 			sels, err := s.selections(args, account(cmd))
 			if err != nil {
@@ -31,6 +36,9 @@ func newMoveCmd(deps Deps) *cobra.Command {
 				for _, req := range requests(sel) {
 					res, err := req.Client.Move(ctx, req.IDs, req.Ranges, folder)
 					if err != nil {
+						if moved > 0 { // earlier requests already moved letters: say so
+							err = fmt.Errorf("%w\nBefore that: moved %d message(s) to %s.", err, moved, folder)
+						}
 						return err
 					}
 					moved += movedCount(res, req.IDs)

@@ -58,3 +58,11 @@ func TestAttachmentNamesExtendedInstructionFiles(t *testing.T) {
 		".mcp.json.attachment", ".GIT.attachment", "CLAUDE.md.attachment", "AGENTS.md.attachment", "notes.md"}
 	require.Equal(t, want, attachmentNames(refs))
 }
+
+// Pre-publication review: more harnesses read instruction or configuration files from a directory.
+func TestMoreHarnessFilesAreRenamed(t *testing.T) {
+	for _, name := range []string{"opencode.json", "opencode.jsonc", "CRUSH.md", "QWEN.md", ".aider.conf.yml",
+		".continuerules", ".envrc", ".cursorignore"} {
+		require.True(t, isInstructionFile(name), name)
+	}
+}

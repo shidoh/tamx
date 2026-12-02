@@ -134,3 +134,40 @@ func TestThreadTakesAPosition(t *testing.T) {
 	require.Contains(t, out, "1. if thread=1 → Muted")
 	require.Contains(t, out, "2. if thread=2 → Other")
 }
+
+// Pre-publication review: Sent lists the letters you wrote, which are the recipients' copies: a
+// position from a Sent listing must not end in a bare not_found for delete or move.
+func TestSentPositionsExplainWhyTheyCannotBeMoved(t *testing.T) {
+	e := newEnv(t)
+	meCfg, _ := e.login(t, "me")
+	mustRun(t, meCfg, "send", "--to", "ivan", "--subject", "sent one", "--body", "b")
+	require.Contains(t, mustRun(t, meCfg, "inbox", "--folder", "Sent"), ": sent one (")
+	require.Contains(t, mustRun(t, meCfg, "read", "1"), "Subject: sent one\n", "reading a sent letter works")
+	for _, args := range [][]string{{"delete", "1"}, {"move", "--to-folder", "Archive", "1"}} {
+		_, err := run(t, meCfg, args...)
+		require.Error(t, err, args)
+		require.Contains(t, err.Error(), "the last list is your Sent folder", args)
+	}
+	require.Equal(t, "Deleted 1 letter(s): acme#1.\n", mustRun(t, meCfg, "delete", "--everyone", "1"),
+		"an administrator still deletes a sent letter for everyone")
+}
+
+// Pre-publication review: move across accounts that fails on a later account must say what the
+// earlier ones already moved, as delete does.
+func TestMoveReportsPartialFailure(t *testing.T) {
+	work, home := newEnv(t), newEnvTeam(t, "fam")
+	cfgPath := filepath.Join(t.TempDir(), "config.toml")
+	require.NoError(t, config.Save(cfgPath, config.Client{
+		Machine: "laptop", InboxDir: t.TempDir(), DefaultAccount: "work",
+		Accounts: []config.Account{
+			{Name: "work", ServerURL: work.url, Token: work.tokens["me"], Team: "acme"},
+			{Name: "home", ServerURL: home.url, Token: home.tokens["me"], Team: "fam"},
+		},
+	}))
+	ivanWork, _ := work.login(t, "ivan")
+	mustRun(t, ivanWork, "send", "--to", "me", "--subject", "s", "--body", "b")
+
+	_, err := run(t, cfgPath, "move", "--to-folder", "Archive", "acme#1", "fam#99")
+	require.ErrorContains(t, err, "not_found")
+	require.ErrorContains(t, err, "Before that: moved 1 message(s) to Archive.")
+}
