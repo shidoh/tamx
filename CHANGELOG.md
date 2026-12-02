@@ -7,6 +7,13 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-02
+
+Two new ways to work with tamx: `tamx tui`, a full-screen terminal UI for people, and an optional
+admin web UI (off by default). Also: per-user storage quota, attachment cleanup in the Helm chart,
+narrower delete rights for group managers and a separate letter list for each agent. Back up the
+server before upgrading: this release migrates the database.
+
 ### Added
 
 - Admin web UI at `/admin/`, off by default (`admin_ui = true` in `server.toml`, Helm
@@ -353,7 +360,8 @@ First release: team mail between people and groups, used by their AI agents
 - The Helm chart has been checked with `helm lint` and `helm template`, not on a live
   cluster.
 
-[Unreleased]: https://github.com/shidoh/tamx/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/shidoh/tamx/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/shidoh/tamx/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/shidoh/tamx/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/shidoh/tamx/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/shidoh/tamx/compare/v0.1.1...v0.2.0
