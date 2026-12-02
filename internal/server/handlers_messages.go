@@ -248,7 +248,12 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request, u store.User
 			Groups: h.Groups,
 		})
 	}
-	writeJSON(w, http.StatusOK, api.MessageList{Messages: out})
+	total, unread, err := s.st.CountMessages(r.Context(), u.ID, q)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, api.MessageList{Messages: out, Total: total, Unread: unread})
 }
 
 func (s *server) handleGet(w http.ResponseWriter, r *http.Request, u store.User) {
@@ -289,13 +294,39 @@ func (s *server) handleMove(w http.ResponseWriter, r *http.Request, u store.User
 	if !ok {
 		return
 	}
-	if len(in.IDs) == 0 {
-		badRequest(w, "ids must not be empty")
-		return
-	}
-	if err := s.st.Move(r.Context(), u.ID, in.IDs, in.Folder); err != nil {
+	moved, err := s.st.Move(r.Context(), u.ID, selection(in.IDs, in.Ranges), in.Folder)
+	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	noContent(w)
+	writeJSON(w, http.StatusOK, api.MoveResult{Moved: nonNil(moved)})
+}
+
+func (s *server) handleDelete(w http.ResponseWriter, r *http.Request, u store.User) {
+	in, ok := readJSON[api.DeleteRequest](s, w, r)
+	if !ok {
+		return
+	}
+	res, err := s.st.DeleteMessages(r.Context(), u, selection(in.IDs, in.Ranges), in.Everyone)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, api.DeleteResult{Deleted: nonNil(res.Deleted), GroupOnly: res.GroupOnly})
+}
+
+func selection(ids []int64, ranges []api.IDRange) store.Selection {
+	sel := store.Selection{IDs: ids}
+	for _, r := range ranges {
+		sel.Ranges = append(sel.Ranges, store.IDRange{From: r.From, To: r.To})
+	}
+	return sel
+}
+
+// nonNil makes an empty list encode as [] rather than null.
+func nonNil(ids []int64) []int64 {
+	if ids == nil {
+		return []int64{}
+	}
+	return ids
 }

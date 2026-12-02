@@ -36,11 +36,12 @@ func newInboxCmd(deps Deps) *cobra.Command {
 			defer cancel()
 			opts := client.ListOptions{Folder: folder, Unread: unread, Awaiting: awaiting, From: from, Limit: limit, All: all}
 			if account(cmd) == "" && !s.set.Single() {
-				hs, failed, err := s.set.List(ctx, opts)
+				hs, totals, failed, err := s.set.List(ctx, opts)
 				if err != nil {
 					return err
 				}
-				return line(cmd, mcpserver.FormatInbox(hs, failed))
+				sum := mcpserver.Summary{Folder: mcpserver.ListLabel(folder, awaiting), Total: totals.Total, Unread: totals.Unread}
+				return showList(cmd, s, mcpserver.FormatInbox(hs, sum, failed, mcpserver.FormatNumbered), hs)
 			}
 			c, acc, err := s.set.ForName(account(cmd))
 			if err != nil {
@@ -50,7 +51,9 @@ func newInboxCmd(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return line(cmd, mcpserver.FormatHeaders(accounts.Tag(acc.Team, list.Messages)))
+			sum := mcpserver.Summary{Folder: mcpserver.ListLabel(folder, awaiting), Total: list.Total, Unread: list.Unread}
+			hs := accounts.Tag(acc, list.Messages)
+			return showList(cmd, s, mcpserver.FormatNumbered(hs, sum), hs)
 		},
 	}
 	cmd.Flags().StringVar(&folder, "folder", "Inbox", "folder to list (Sent shows letters you sent)")
@@ -60,4 +63,12 @@ func newInboxCmd(deps Deps) *cobra.Command {
 	cmd.Flags().BoolVar(&all, "all", false, "also show letters sent to your other endpoints")
 	cmd.Flags().IntVar(&limit, "limit", defaultInboxLimit, "maximum letters to show")
 	return cmd
+}
+
+// showList prints a listing and remembers it, so that commands can take its positions.
+func showList(cmd *cobra.Command, s session, text string, hs []accounts.Header) error {
+	if err := line(cmd, text); err != nil {
+		return err
+	}
+	return saveList(s.listPath, newWorkList(hs))
 }

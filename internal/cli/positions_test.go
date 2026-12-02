@@ -1,0 +1,108 @@
+package cli_test
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/shidoh/tamx/internal/config"
+)
+
+// The inbox numbers its lines by position, without letter numbers, and the commands take those
+// positions from the last listing: mail that arrives later does not shift them.
+func TestCommandsTakePositionsOfTheLastList(t *testing.T) {
+	e := newEnv(t)
+	meCfg, _ := e.login(t, "me")
+	ivanCfg, _ := e.login(t, "ivan")
+	for _, s := range []string{"a", "b", "c"} {
+		mustRun(t, meCfg, "send", "--to", "ivan", "--subject", s, "--body", "body "+s)
+	}
+
+	out := mustRun(t, ivanCfg, "inbox")
+	require.NotContains(t, out, "acme#")
+	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	require.Len(t, lines, 5)
+	require.Regexp(t, `^1  \d{4}-\d\d-\d\d \d\d:\d\d \[info\] me\+cli\.laptop: c \(0 files\) \*$`, lines[2])
+	require.Regexp(t, `^3  .*: a \(0 files\) \*$`, lines[4])
+
+	require.Equal(t, "No messages.\n", mustRun(t, meCfg, "inbox"), "another user's listing is kept apart")
+	mustRun(t, meCfg, "send", "--to", "ivan", "--subject", "d", "--body", "late")
+
+	out = mustRun(t, ivanCfg, "read", "3")
+	require.Contains(t, out, "Subject: a\n")
+	require.Contains(t, out, "Ref: acme#1\n")
+
+	require.Equal(t, "Deleted 1 letter(s): acme#3.\n", mustRun(t, ivanCfg, "delete", "1"), "position 1 is still c, not the later d")
+	require.Contains(t, mustRun(t, ivanCfg, "reply", "2", "--body", "ok"), "Replied acme#5")
+	require.Equal(t, "Moved 2 message(s) to Archive.\n", mustRun(t, ivanCfg, "move", "--to-folder", "Archive", "2-3"))
+
+	out = mustRun(t, ivanCfg, "inbox")
+	require.Contains(t, out, ": d (0 files)")
+	require.NotContains(t, out, ": a (0 files)")
+	require.Contains(t, mustRun(t, meCfg, "inbox"), "Re: b")
+}
+
+func TestPositionsNeedAList(t *testing.T) {
+	e := newEnv(t)
+	meCfg, _ := e.login(t, "me")
+	ivanCfg, _ := e.login(t, "ivan")
+	mustRun(t, meCfg, "send", "--to", "ivan", "--subject", "s", "--body", "b")
+
+	_, err := run(t, ivanCfg, "read", "1")
+	require.ErrorContains(t, err, "run tamx inbox first")
+	require.Contains(t, mustRun(t, ivanCfg, "read", "acme#1"), "Subject: s\n", "letter numbers work without a list")
+	require.Contains(t, mustRun(t, ivanCfg, "read", "#1"), "Subject: s\n", "so does a bare letter number with one account")
+
+	mustRun(t, ivanCfg, "inbox")
+	for _, args := range [][]string{{"read", "2"}, {"delete", "1-2"}, {"move", "--to-folder", "Archive", "0"}} {
+		_, err = run(t, ivanCfg, args...)
+		require.Error(t, err, args)
+		require.Contains(t, err.Error(), "position", args)
+	}
+	_, err = run(t, ivanCfg, "read", "1-1")
+	require.ErrorContains(t, err, "one letter")
+	_, err = run(t, ivanCfg, "delete", "2-1")
+	require.ErrorContains(t, err, "bad position range")
+}
+
+// A range of positions can name more letters than one request may carry ranges: the CLI splits it.
+func TestDeleteLongPositionRange(t *testing.T) {
+	e := newEnv(t)
+	meCfg, _ := e.login(t, "me")
+	ivanCfg, _ := e.login(t, "ivan")
+	const n = 105
+	for i := 0; i < n; i++ {
+		mustRun(t, meCfg, "send", "--to", "ivan", "--subject", fmt.Sprint(i), "--body", "b")
+	}
+	mustRun(t, ivanCfg, "inbox", "--limit", "200")
+	out := mustRun(t, ivanCfg, "delete", fmt.Sprintf("1-%d", n))
+	require.True(t, strings.HasPrefix(out, fmt.Sprintf("Deleted %d letter(s): ", n)), out)
+	require.Equal(t, "No messages.\n", mustRun(t, ivanCfg, "inbox"))
+}
+
+// With several accounts the positions run across them, so no letter needs its team spelled out.
+func TestPositionsAcrossAccounts(t *testing.T) {
+	work, home := newEnv(t), newEnvTeam(t, "fam")
+	cfgPath := filepath.Join(t.TempDir(), "config.toml")
+	require.NoError(t, config.Save(cfgPath, config.Client{
+		Machine: "laptop", InboxDir: t.TempDir(), DefaultAccount: "work",
+		Accounts: []config.Account{
+			{Name: "work", ServerURL: work.url, Token: work.tokens["me"], Team: "acme"},
+			{Name: "home", ServerURL: home.url, Token: home.tokens["me"], Team: "fam"},
+		},
+	}))
+	ivanWork, _ := work.login(t, "ivan")
+	ivanHome, _ := home.login(t, "ivan")
+	mustRun(t, ivanWork, "send", "--to", "me", "--subject", "from work", "--body", "w")
+	mustRun(t, ivanHome, "send", "--to", "me", "--subject", "from home", "--body", "h")
+
+	out := mustRun(t, cfgPath, "inbox")
+	require.Regexp(t, `\n1  .*: from home .*\n2  .*: from work `, out)
+	require.Contains(t, mustRun(t, cfgPath, "read", "2"), "Ref: acme#1\n")
+	_, err := run(t, cfgPath, "--account", "work", "read", "1")
+	require.ErrorContains(t, err, "the listed letter fam#1 is of account home, not of --account work")
+	require.Equal(t, "Deleted 2 letter(s): fam#1, acme#1.\n", mustRun(t, cfgPath, "delete", "1-2"))
+}

@@ -103,3 +103,62 @@ type Router func(RouteInput) model.Action
 
 // ErrNoRecipients means the message has nobody to be addressed to.
 var ErrNoRecipients = errors.New("no_recipients")
+
+// ErrBadSelection means a selection of letters is empty or has a bad id or range.
+var ErrBadSelection = errors.New("bad_selection")
+
+// Limits of one selection: they bound how long a move or delete holds the write lock.
+const (
+	MaxRangeWidth = 1000 // letter numbers one range may span
+	MaxRanges     = 100  // ranges in one selection
+	MaxListedIDs  = 1000 // listed ids in one selection
+)
+
+// IDRange is the letter numbers From..To, both included.
+type IDRange struct{ From, To int64 }
+
+// Selection names letters by number and by range. Listed ids are strict: each must be acted on
+// or the request fails. Ranges are lenient: they cover the letters in them the caller may act on.
+type Selection struct {
+	IDs    []int64
+	Ranges []IDRange
+}
+
+// Validate checks that the selection names something and that its ids and ranges are sane.
+func (s Selection) Validate() error {
+	if len(s.IDs) == 0 && len(s.Ranges) == 0 {
+		return fmt.Errorf("%w: no letters given", ErrBadSelection)
+	}
+	if len(s.Ranges) > MaxRanges || len(s.IDs) > MaxListedIDs {
+		return fmt.Errorf("%w: at most %d ranges and %d listed letters at once", ErrBadSelection, MaxRanges, MaxListedIDs)
+	}
+	for _, id := range s.IDs {
+		if id <= 0 {
+			return fmt.Errorf("%w: letter number %d", ErrBadSelection, id)
+		}
+	}
+	for _, r := range s.Ranges {
+		if r.From <= 0 || r.To < r.From {
+			return fmt.Errorf("%w: range %d-%d", ErrBadSelection, r.From, r.To)
+		}
+		if r.To-r.From+1 > MaxRangeWidth {
+			return fmt.Errorf("%w: range %d-%d spans more than %d letters", ErrBadSelection, r.From, r.To, MaxRangeWidth)
+		}
+	}
+	return nil
+}
+
+var (
+	// ErrForbidden means the caller may not do this to the letter.
+	ErrForbidden = errors.New("forbidden")
+	// ErrGroupLetter means the caller got the letter only through a group: they archive it, the
+	// group's administrator or manager deletes it.
+	ErrGroupLetter = errors.New("group_letter")
+)
+
+// DeleteResult lists the letters deleted and, for a user deleting own copies, the group letters
+// in the ranges that were left (to be archived instead). Both ascending.
+type DeleteResult struct {
+	Deleted   []int64
+	GroupOnly []int64
+}

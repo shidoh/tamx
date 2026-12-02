@@ -133,7 +133,7 @@ func TestFillTeamsRefusesDuplicateTeam(t *testing.T) {
 	_, acc, _, err := s.ForRef("corp#1", "")
 	require.NoError(t, err)
 	require.Equal(t, "work", acc.Name)
-	_, failed, _ := s.List(context.Background(), client.ListOptions{})
+	_, _, failed, _ := s.List(context.Background(), client.ListOptions{})
 	require.Len(t, failed, 1)
 	require.Equal(t, "old", failed[0].Account)
 }

@@ -166,6 +166,7 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+p+"/messages", s.authed(s.handleSend))
 	mux.HandleFunc("GET "+p+"/messages", s.authed(s.handleList))
 	mux.HandleFunc("POST "+p+"/messages/move", s.authed(s.handleMove))
+	mux.HandleFunc("POST "+p+"/messages/delete", s.authed(s.handleDelete))
 	mux.HandleFunc("GET "+p+"/messages/{id}", s.authed(s.handleGet))
 	mux.HandleFunc("POST "+p+"/messages/{id}/read", s.authed(s.handleRead))
 	mux.HandleFunc("GET "+p+"/rules", s.authed(s.handleRulesList))
@@ -323,6 +324,10 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, api.CodeUnknownTeam, err.Error())
 	case errors.Is(err, store.ErrUnauthorized):
 		writeError(w, http.StatusUnauthorized, api.CodeUnauthorized, "token rejected: user is disabled or token is invalid")
+	case errors.Is(err, store.ErrGroupLetter):
+		writeError(w, http.StatusConflict, api.CodeGroupLetter, err.Error())
+	case errors.Is(err, store.ErrForbidden):
+		writeError(w, http.StatusForbidden, api.CodeForbidden, err.Error())
 	case errors.Is(err, store.ErrNotFound):
 		writeError(w, http.StatusNotFound, api.CodeNotFound, err.Error())
 	case errors.Is(err, store.ErrLastAdmin), errors.Is(err, store.ErrConflict):
@@ -337,7 +342,7 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 
 func isBadRequest(err error) bool {
 	for _, target := range []error{
-		store.ErrBadRule, store.ErrNoRecipients, errBadParam,
+		store.ErrBadRule, store.ErrNoRecipients, store.ErrBadSelection, errBadParam,
 		model.ErrBadName, model.ErrBadEndpoint, model.ErrBadFolder, model.ErrReservedFolder,
 	} {
 		if errors.Is(err, target) {

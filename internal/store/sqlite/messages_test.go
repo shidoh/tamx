@@ -156,12 +156,12 @@ func TestMoveAndReservedFolder(t *testing.T) {
 	m2, err := db.CreateMessage(ctx, store.NewMessage{SenderID: u["me"], To: []string{"ivan"}, Subject: "2", Body: "b", Kind: model.KindInfo}, nil)
 	require.NoError(t, err)
 
-	require.ErrorIs(t, db.Move(ctx, u["ivan"], []int64{m1.ID}, model.FolderSent), model.ErrReservedFolder)
-	require.ErrorIs(t, db.Move(ctx, u["ivan"], []int64{m1.ID}, "bad//x"), model.ErrBadFolder)
-	require.ErrorIs(t, db.Move(ctx, u["ivan"], []int64{m1.ID, 999}, model.FolderArchive), store.ErrNotFound)
+	require.ErrorIs(t, moveErr(db.Move(ctx, u["ivan"], store.Selection{IDs: []int64{m1.ID}}, model.FolderSent)), model.ErrReservedFolder)
+	require.ErrorIs(t, moveErr(db.Move(ctx, u["ivan"], store.Selection{IDs: []int64{m1.ID}}, "bad//x")), model.ErrBadFolder)
+	require.ErrorIs(t, moveErr(db.Move(ctx, u["ivan"], store.Selection{IDs: []int64{m1.ID, 999}}, model.FolderArchive)), store.ErrNotFound)
 	require.Len(t, inbox(t, db, u["ivan"], store.ListQuery{Folder: model.FolderInbox}), 2) // rolled back
 
-	require.NoError(t, db.Move(ctx, u["ivan"], []int64{m1.ID, m2.ID}, model.FolderArchive))
+	require.NoError(t, moveErr(db.Move(ctx, u["ivan"], store.Selection{IDs: []int64{m1.ID, m2.ID}}, model.FolderArchive)))
 	hs := inbox(t, db, u["ivan"], store.ListQuery{Folder: model.FolderArchive})
 	require.Len(t, hs, 2)
 	require.Equal(t, m2.ID, hs[0].ID) // newest first
