@@ -54,9 +54,14 @@ func webHeaders(next http.Handler) http.Handler {
 	})
 }
 
-// isHTTPS reports whether the browser reached us over HTTPS, directly or through a proxy.
+// isHTTPS reports whether the browser reached us over HTTPS, directly or through a proxy. A
+// chain of proxies lists one scheme each in X-Forwarded-Proto; the first is the browser's.
 func isHTTPS(r *http.Request) bool {
-	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+	if r.TLS != nil {
+		return true
+	}
+	first, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Proto"), ",")
+	return strings.EqualFold(strings.TrimSpace(first), "https")
 }
 
 // webMux holds the admin UI routes; paths not registered here answer the mux's plain 404.
@@ -70,6 +75,7 @@ func (s *server) webMux() *http.ServeMux {
 		w.Header().Set("Content-Type", contentCSS)
 		_, _ = w.Write(css)
 	})
+	s.webRoutes(mux)
 	return mux
 }
 

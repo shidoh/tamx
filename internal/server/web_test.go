@@ -85,6 +85,13 @@ func TestIsHTTPS(t *testing.T) {
 	require.True(t, isHTTPS(r))
 	r.Header.Set("X-Forwarded-Proto", "http")
 	require.False(t, isHTTPS(r))
+	// A chain of proxies lists one scheme each; the first is what the browser used.
+	for v, want := range map[string]bool{
+		"https, http": true, " HTTPS ,http": true, "http, https": false, "": false, "httpsx": false,
+	} {
+		r.Header.Set("X-Forwarded-Proto", v)
+		require.Equal(t, want, isHTTPS(r), v)
+	}
 	r = httptest.NewRequest(http.MethodGet, "/admin/", nil)
 	r.TLS = &tls.ConnectionState{}
 	require.True(t, isHTTPS(r))

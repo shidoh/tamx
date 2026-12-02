@@ -159,6 +159,10 @@ type server struct {
 	clients *clientSet
 	// pages holds the parsed admin web templates by name; nil when admin_ui is off.
 	pages map[string]*template.Template
+	// sessions holds the admin web sessions; nil when admin_ui is off.
+	sessions *sessionStore
+	// sleep waits out a failed admin web sign-in; tests replace it.
+	sleep func(ctx context.Context, d time.Duration)
 }
 
 // New builds the HTTP handler of the API that logs through slog.Default(). A clients_dir
@@ -175,11 +179,26 @@ func New(cfg Config, st store.Store, blobs *blob.Store) http.Handler {
 }
 
 func newHandler(cfg Config, st store.Store, blobs *blob.Store, log *slog.Logger, clients *clientSet) http.Handler {
-	s := &server{cfg: cfg.withDefaults(), st: st, blobs: blobs, log: log, clients: clients}
+	return newServer(cfg, st, blobs, log, clients).handler()
+}
+
+// newServer builds the server state; tests may adjust it before calling handler.
+func newServer(cfg Config, st store.Store, blobs *blob.Store, log *slog.Logger, clients *clientSet) *server {
+	s := &server{cfg: cfg.withDefaults(), st: st, blobs: blobs, log: log, clients: clients, sleep: sleepCtx}
+	if s.cfg.AdminUI {
+		s.pages = mustParsePages()
+		s.sessions = newSessionStore(time.Now)
+	}
+	return s
+}
+
+// handler routes the API, and the admin web UI when it is on.
+func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	s.routes(mux)
 	if s.cfg.AdminUI {
-		s.pages = mustParsePages()
+		// Exact /admin is ours too, so even its redirect carries the security headers.
+		mux.Handle(strings.TrimSuffix(adminPrefix, "/"), webHeaders(http.RedirectHandler(adminPrefix, http.StatusSeeOther)))
 		mux.Handle(adminPrefix, webHeaders(s.webMux()))
 	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
@@ -248,9 +267,7 @@ func (s *server) authed(h userHandler) http.HandlerFunc {
 			s.fail(w, err)
 			return
 		}
-		if slot, ok := r.Context().Value(logUserKey{}).(*string); ok {
-			*slot = u.Name
-		}
+		setLogUser(r, u.Name)
 		if ep := r.Header.Get(api.EndpointHeader); ep != "" {
 			if err := model.ValidateEndpoint(ep); err != nil {
 				badRequest(w, "header %s: %v", api.EndpointHeader, err)
@@ -309,8 +326,15 @@ func (r *statusRecorder) WriteHeader(code int) {
 	r.ResponseWriter.WriteHeader(code)
 }
 
-// logUserKey holds a *string that authed fills with the caller's name for the request log.
+// logUserKey holds a *string that authed and web fill with the caller's name for the request log.
 type logUserKey struct{}
+
+// setLogUser names the caller in the request log of r.
+func setLogUser(r *http.Request, name string) {
+	if slot, ok := r.Context().Value(logUserKey{}).(*string); ok {
+		*slot = name
+	}
+}
 
 // logRequests logs method, path, status, duration, the authenticated user's name and the
 // remote address; never tokens, other headers, queries or bodies. Behind a reverse proxy the
