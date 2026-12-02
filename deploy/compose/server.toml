@@ -13,3 +13,4 @@ clients_dir = "/clients"    # the image ships tamx binaries for `tamx self-updat
 # max_attachment  = 52428800
 # max_attachments = 10
 # max_pending_uploads = 20
+# max_user_storage    = 1073741824   # bytes per user; -1 = no limit

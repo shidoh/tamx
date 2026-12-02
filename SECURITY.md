@@ -45,8 +45,12 @@ tamx is bounded:
 Keep secrets out of the repositories your agents work in (or list them in `.tamxignore`), allow extra
 folders sparingly, and review what your agent sends. Reports of ways around these bounds are in scope.
 
-**No disk quota per user.** Limits are per letter (`max_body`, `max_attachment`, `max_attachments`)
-and per user only for uploads not yet sent (`max_pending_uploads`). A member, or an agent talked into
-it, can fill the data volume by sending many letters with attachments. Size the volume with headroom,
-watch its usage ([docs/deploy.md](docs/deploy.md#9-volume-sizes)), and give accounts only to people you
-trust with the server's disk.
+**Disk quota per user.** Besides the limits per letter (`max_body`, `max_attachment`,
+`max_attachments`) and on uploads not yet sent (`max_pending_uploads`), each user may hold at most
+`max_user_storage` bytes (default 1 GiB): the attachments of his letters still on the server, each
+content counted once, plus his uploads not sent yet. Past it, uploads are refused with
+`storage_quota_exceeded`. Letter bodies do not count (they are capped by `max_body`), and attaching a
+file someone sent you is not checked at upload time (it takes no new disk). The quota bounds one
+account, not the whole team: with N users the attachments can reach N × `max_user_storage`. Size the
+volume with headroom, watch its usage ([docs/deploy.md](docs/deploy.md#9-volume-sizes)), and give
+accounts only to people you trust with the server's disk.

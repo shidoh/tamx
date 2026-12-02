@@ -66,17 +66,10 @@ func (s *server) handleBlobUpload(w http.ResponseWriter, r *http.Request, u stor
 		s.fail(w, err)
 		return
 	}
-	var quota *store.TooManyUploadsError
-	err = s.st.ClaimBlobUpload(r.Context(), u.ID, staged.SHA256, s.cfg.MaxPendingUploads)
-	if errors.As(err, &quota) {
+	limits := store.UploadLimits{MaxPending: s.cfg.MaxPendingUploads, MaxStorage: s.cfg.MaxUserStorage}
+	if err := s.st.ClaimBlobUpload(r.Context(), u.ID, staged.SHA256, staged.Size, limits); err != nil {
 		staged.Discard()
-		writeError(w, http.StatusTooManyRequests, api.CodeTooManyUploads,
-			quota.Error()+"; send them or wait for the administrator's cleanup")
-		return
-	}
-	if err != nil {
-		staged.Discard()
-		s.fail(w, err)
+		s.refuseUpload(w, err)
 		return
 	}
 	// The record precedes the file, so gc never removes a file a fresh record needs. If the
@@ -87,6 +80,40 @@ func (s *server) handleBlobUpload(w http.ResponseWriter, r *http.Request, u stor
 	}
 	sha, size := staged.SHA256, staged.Size
 	writeJSON(w, http.StatusOK, api.BlobRef{SHA256: sha, Size: size})
+}
+
+// refuseUpload answers an upload the store did not record.
+func (s *server) refuseUpload(w http.ResponseWriter, err error) {
+	var (
+		pending *store.TooManyUploadsError
+		storage *store.StorageQuotaError
+	)
+	switch {
+	case errors.As(err, &pending):
+		writeError(w, http.StatusTooManyRequests, api.CodeTooManyUploads,
+			pending.Error()+"; send them or wait for the administrator's cleanup")
+	case errors.As(err, &storage):
+		writeError(w, http.StatusRequestEntityTooLarge, api.CodeStorageQuota, fmt.Sprintf(
+			"storage quota exceeded: %s used of %s, this file needs %s; "+
+				"an administrator can delete old letters for everyone or raise max_user_storage",
+			formatSize(storage.Used), formatSize(storage.Limit), formatSize(storage.Size)))
+	default:
+		s.fail(w, err)
+	}
+}
+
+// formatSize renders bytes in binary units with one decimal: 512 B, 1.5 KiB, 1.0 GiB.
+func formatSize(n int64) string {
+	const unit = 1024
+	if n < unit {
+		return fmt.Sprintf("%d B", n)
+	}
+	div, exp := int64(unit), 0
+	for m := n / unit; m >= unit && exp < 4; m /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGTP"[exp])
 }
 
 // handleBlobDownload serves a blob only to users who sent or received a message carrying it.

@@ -110,6 +110,8 @@ var migrations = []string{
 	CREATE INDEX send_keys_created ON send_keys(created_at);`,
 	// except_endpoint hides a copy at one endpoint: the sender's own, for a group letter.
 	`ALTER TABLE deliveries ADD COLUMN except_endpoint TEXT;`,
+	// size counts pending uploads against the storage quota; older records count as 0 until gc drops them.
+	`ALTER TABLE blob_uploads ADD COLUMN size INTEGER NOT NULL DEFAULT 0;`,
 }
 
 // inTx runs fn in a transaction and commits it when fn succeeds.

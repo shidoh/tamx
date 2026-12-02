@@ -43,6 +43,24 @@ func (e *TooManyUploadsError) Error() string {
 	return fmt.Sprintf("%d uploaded files are not attached to a letter yet (limit %d)", e.Pending, e.Limit)
 }
 
+// UploadLimits bounds what one user may hold on the server.
+type UploadLimits struct {
+	// MaxPending is the most uploads not yet attached to a letter he sent.
+	MaxPending int
+	// MaxStorage is the most bytes he may hold (see Store.StorageUsed); negative means no limit.
+	MaxStorage int64
+}
+
+// StorageQuotaError refuses a new upload of Size bytes: the user already holds Used bytes,
+// and Limit is the most he may hold.
+type StorageQuotaError struct {
+	Used, Size, Limit int64
+}
+
+func (e *StorageQuotaError) Error() string {
+	return fmt.Sprintf("storage quota exceeded: %d bytes used of %d, the upload needs %d", e.Used, e.Limit, e.Size)
+}
+
 // NewMessage is a letter to be sent. With InReplyTo set, To is derived from the original.
 // SenderEndpoint is the endpoint the sender wrote from ("" = none); replies return to it.
 type NewMessage struct {

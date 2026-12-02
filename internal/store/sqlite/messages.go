@@ -483,15 +483,16 @@ func (d *DB) HasAttachmentAccess(ctx context.Context, userID int64, sha string) 
 	return ok, err
 }
 
-// ClaimBlobUpload records the user's upload of the blob sha unless that is a new upload
-// that would take his pending uploads past limit; then it records nothing and returns
-// *store.TooManyUploadsError. An upload he already has a record of is always accepted.
-func (d *DB) ClaimBlobUpload(ctx context.Context, userID int64, sha string, limit int) error {
+// ClaimBlobUpload records the user's upload of the blob sha of size bytes unless that is a
+// new upload that would take his pending uploads or his storage past limits; then it records
+// nothing (the transaction is rolled back) and returns *store.TooManyUploadsError or
+// *store.StorageQuotaError. An upload he already has a record of is always accepted.
+func (d *DB) ClaimBlobUpload(ctx context.Context, userID int64, sha string, size int64, limits store.UploadLimits) error {
 	err := d.inTx(ctx, func(tx *sql.Tx) error {
 		// The insert comes first so that the transaction takes the write lock before it reads.
 		res, err := tx.ExecContext(ctx,
-			`INSERT OR IGNORE INTO blob_uploads (user_id, sha256, created_at) VALUES (?, ?, ?)`,
-			userID, sha, time.Now().UTC().Format(time.RFC3339))
+			`INSERT OR IGNORE INTO blob_uploads (user_id, sha256, created_at, size) VALUES (?, ?, ?, ?)`,
+			userID, sha, time.Now().UTC().Format(time.RFC3339), size)
 		if err != nil {
 			return err
 		}
@@ -499,20 +500,76 @@ func (d *DB) ClaimBlobUpload(ctx context.Context, userID int64, sha string, limi
 		if err != nil || added == 0 {
 			return err
 		}
-		n, err := pendingUploads(ctx, tx, userID)
-		if err != nil {
+		if err := checkPendingLimit(ctx, tx, userID, limits.MaxPending); err != nil {
 			return err
 		}
-		if n > limit {
-			return &store.TooManyUploadsError{Pending: n - 1, Limit: limit}
-		}
-		return nil
+		return checkStorageLimit(ctx, tx, userID, sha, size, limits.MaxStorage)
 	})
-	var quota *store.TooManyUploadsError
-	if err != nil && !errors.As(err, &quota) {
+	var (
+		pending *store.TooManyUploadsError
+		storage *store.StorageQuotaError
+	)
+	if err != nil && !errors.As(err, &pending) && !errors.As(err, &storage) {
 		return fmt.Errorf("claim blob upload: %w", err)
 	}
 	return err
+}
+
+// checkPendingLimit refuses when the user's pending uploads, the new one included, exceed limit.
+func checkPendingLimit(ctx context.Context, q queryer, userID int64, limit int) error {
+	n, err := pendingUploads(ctx, q, userID)
+	if err != nil {
+		return err
+	}
+	if n > limit {
+		return &store.TooManyUploadsError{Pending: n - 1, Limit: limit}
+	}
+	return nil
+}
+
+// checkStorageLimit refuses when the user's storage, the new upload of size bytes included,
+// exceeds limit; a negative limit is no limit. Content he already sent adds nothing.
+func checkStorageLimit(ctx context.Context, q queryer, userID int64, sha string, size, limit int64) error {
+	if limit < 0 {
+		return nil
+	}
+	var sent bool
+	if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM attachments a JOIN messages m ON m.id=a.message_id
+		WHERE a.sha256=? AND m.sender_id=?)`, sha, userID).Scan(&sent); err != nil || sent {
+		return err
+	}
+	used, err := storageUsed(ctx, q, userID)
+	if err != nil {
+		return err
+	}
+	if used > limit {
+		return &store.StorageQuotaError{Used: used - size, Size: size, Limit: limit}
+	}
+	return nil
+}
+
+// StorageUsed implements store.Store.
+func (d *DB) StorageUsed(ctx context.Context, userID int64) (int64, error) {
+	n, err := storageUsed(ctx, d.sql, userID)
+	if err != nil {
+		return 0, fmt.Errorf("storage used: %w", err)
+	}
+	return n, nil
+}
+
+// storageUsed sums, once per content, the attachments of the user's existing letters and
+// his upload records not carried by any of them (pending uploads).
+func storageUsed(ctx context.Context, q queryer, userID int64) (int64, error) {
+	var n int64
+	err := q.QueryRowContext(ctx,
+		`SELECT COALESCE(SUM(size), 0) FROM (
+			SELECT a.sha256, MAX(a.size) AS size FROM attachments a JOIN messages m ON m.id=a.message_id
+			WHERE m.sender_id=? GROUP BY a.sha256
+			UNION ALL
+			SELECT b.sha256, b.size FROM blob_uploads b WHERE b.user_id=? AND NOT EXISTS (
+				SELECT 1 FROM attachments a JOIN messages m ON m.id=a.message_id
+				WHERE a.sha256=b.sha256 AND m.sender_id=b.user_id))`, userID, userID).Scan(&n)
+	return n, err
 }
 
 // PendingUploads counts the user's uploads not attached to any letter he sent.

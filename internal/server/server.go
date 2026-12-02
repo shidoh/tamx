@@ -34,6 +34,10 @@ const (
 	defaultMaxAttachments = 10
 	// defaultMaxPendingUploads caps uploads a user has not attached to a letter yet.
 	defaultMaxPendingUploads = 20
+	// defaultMaxUserStorage caps the bytes one user holds: his letters' attachments and pending uploads.
+	defaultMaxUserStorage = 1 << 30
+	// unlimitedStorage in max_user_storage turns the storage quota off.
+	unlimitedStorage = -1
 	// jsonEscapeFactor is the worst-case growth of a body in JSON (a control or '<' byte becomes \u00XX).
 	jsonEscapeFactor = 6
 	// jsonHeadroom is extra room for the JSON envelope around the message body.
@@ -62,8 +66,11 @@ type Config struct {
 	MaxAttachment  int64  `toml:"max_attachment"`
 	MaxAttachments int    `toml:"max_attachments"`
 	// MaxPendingUploads caps the uploads of one user not yet attached to a letter he sent.
-	MaxPendingUploads int    `toml:"max_pending_uploads"`
-	LogFormat         string `toml:"log_format"`
+	MaxPendingUploads int `toml:"max_pending_uploads"`
+	// MaxUserStorage caps the bytes one user holds: distinct attachments of his existing
+	// letters plus his uploads not sent yet. -1 means no limit.
+	MaxUserStorage int64  `toml:"max_user_storage"`
+	LogFormat      string `toml:"log_format"`
 	// ClientsDir holds tamx binaries handed out for `tamx self-update` (VERSION and
 	// tamx_<os>_<arch>.gz); empty means the server hands out none.
 	ClientsDir string `toml:"clients_dir"`
@@ -85,6 +92,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.MaxPendingUploads == 0 {
 		c.MaxPendingUploads = defaultMaxPendingUploads
+	}
+	if c.MaxUserStorage == 0 {
+		c.MaxUserStorage = defaultMaxUserStorage
 	}
 	if c.LogFormat == "" {
 		c.LogFormat = logFormatText
@@ -118,6 +128,8 @@ func (c Config) validateValues() error {
 		return errors.New("max_attachments must not be negative")
 	case c.MaxPendingUploads < 0:
 		return errors.New("max_pending_uploads must not be negative")
+	case c.MaxUserStorage < unlimitedStorage:
+		return fmt.Errorf("max_user_storage must be %d (no limit) or not negative, got %d", unlimitedStorage, c.MaxUserStorage)
 	}
 	return validateLogFormat(c.LogFormat)
 }

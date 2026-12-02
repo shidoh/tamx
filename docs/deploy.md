@@ -235,8 +235,11 @@ two steps (copy the snapshot out of the backup volume with `kubectl cp` from a p
   (attachments per day × average size × 365) per year ahead; the chart default is 5Gi.
 - **Backup:** attachments once plus N database snapshots; the chart default is 10Gi. If the backup
   volume is smaller than the data volume, it fills up first, so watch both.
-- **No per-user quota:** there is no limit on the total size one user stores, only per letter and
-  on uploads not yet sent. Alert on volume usage (for example at 80%) rather than relying on limits.
+- **Per-user quota:** `max_user_storage` (default 1 GiB, Helm `config.maxUserStorage`, `-1` for no
+  limit) caps the attachments one user holds: his letters' attachments still on the server, each
+  content counted once, plus uploads not sent yet. It frees up when letters are deleted for everyone
+  (`tamx delete --everyone`, an administrator) and when gc drops upload records older than a day.
+  Plan the volume for users × quota at worst, and still alert on volume usage (for example at 80%).
 
 ## 10. Token rotation
 

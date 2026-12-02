@@ -186,5 +186,9 @@ and no upload record is left. Run it daily (cron or a systemd timer); the Helm c
 CronJob and compose has a `gc` profile ([deploy.md](deploy.md#6-backups-and-restore)). Each user may hold at most
 `max_pending_uploads` (default 20) uploads not yet sent; past that, uploads of new content get
 `too_many_uploads` until they are sent or cleaned up (uploading content the user already has pending
-is accepted, so sending those files still works). Unfinished upload files (`blobs/.put-*`) older
+is accepted, so sending those files still works). Each user may also hold at most `max_user_storage`
+bytes (default 1 GiB; `-1` turns it off): the attachments of his letters still on the server, each
+content counted once, plus his uploads not sent yet, which count until they are sent or gc drops their
+records. Past it, uploads of new content get `storage_quota_exceeded`; deleting his old letters for
+everyone (`tamx delete --everyone`) frees space. Unfinished upload files (`blobs/.put-*`) older
 than an hour are removed when the server starts.

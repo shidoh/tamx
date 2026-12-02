@@ -21,6 +21,11 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
   `tamx admin blobs gc` daily (`gc.enabled`, on by default; `gc.schedule`, `gc.olderThan`,
   `gc.resources`). It removes only uploads no letter carries. Docker compose has a matching `gc`
   profile (`docker compose --profile gc run --rm gc`) to run from the host's cron.
+- Per-user disk quota: the server config key `max_user_storage` (default 1 GiB, `-1` for no limit;
+  Helm `config.maxUserStorage`) caps the attachments one user holds, the attachments of their
+  letters still on the server (each content counted once) plus uploads not sent yet. An upload past
+  it is refused with `storage_quota_exceeded`, which says how much is used and what frees space.
+  Deleting letters for everyone frees their attachments.
 
 ### Fixed
 
@@ -34,6 +39,9 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
   `%LocalAppData%\tamx\inbox` on Windows) instead of a `tamx` folder in your home directory. If you
   already have `~/tamx/inbox`, tamx keeps using it; move it to the new place (or set `inbox_dir` in
   the config) to switch.
+- After an upgrade the server limits each user to 1 GiB of attachments by default. A user already
+  above it gets `storage_quota_exceeded` for new uploads until space is freed; set
+  `max_user_storage = -1` to keep the old behaviour, or a larger value.
 
 ## [0.3.0] - 2026-12-02
 

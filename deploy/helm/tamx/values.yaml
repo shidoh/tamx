@@ -24,6 +24,7 @@ config:
   maxAttachment: 52428800   # one attachment, bytes; keep ingress proxy-body-size above it
   maxAttachments: 10
   maxPendingUploads: 20     # uploads per user not yet sent in a letter
+  maxUserStorage: 1073741824  # bytes per user: attachments of his letters plus unsent uploads; -1 = no limit
   clientsDir: /clients      # binaries for `tamx self-update` shipped in the image; "" hands out none
 
 persistence:

@@ -264,12 +264,38 @@ func TestCanAttach(t *testing.T) {
 	ok, err := db.CanAttach(ctx, u.ID, sha)
 	require.NoError(t, err)
 	require.False(t, ok)
-	require.NoError(t, db.ClaimBlobUpload(ctx, u.ID, sha, 1))
-	require.NoError(t, db.ClaimBlobUpload(ctx, u.ID, sha, 1), "a repeated upload is accepted at the limit")
+	one := store.UploadLimits{MaxPending: 1, MaxStorage: -1}
+	require.NoError(t, db.ClaimBlobUpload(ctx, u.ID, sha, 5, one))
+	require.NoError(t, db.ClaimBlobUpload(ctx, u.ID, sha, 5, one), "a repeated upload is accepted at the limit")
 	var quota *store.TooManyUploadsError
-	require.ErrorAs(t, db.ClaimBlobUpload(ctx, u.ID, strings.Repeat("cd", 32), 1), &quota)
+	require.ErrorAs(t, db.ClaimBlobUpload(ctx, u.ID, strings.Repeat("cd", 32), 5, one), &quota)
 	require.Equal(t, 1, quota.Pending)
 	ok, err = db.CanAttach(ctx, u.ID, sha)
 	require.NoError(t, err)
 	require.True(t, ok)
+}
+
+func TestClaimBlobUploadStorageQuota(t *testing.T) {
+	db := openTest(t)
+	ctx := context.Background()
+	tok, err := db.CreateUser(ctx, 0, "sam", false)
+	require.NoError(t, err)
+	u, err := db.UserByToken(ctx, tok)
+	require.NoError(t, err)
+	limits := store.UploadLimits{MaxPending: 10, MaxStorage: 100}
+	require.NoError(t, db.ClaimBlobUpload(ctx, u.ID, strings.Repeat("ab", 32), 60, limits))
+	used, err := db.StorageUsed(ctx, u.ID)
+	require.NoError(t, err)
+	require.Equal(t, int64(60), used)
+
+	var quota *store.StorageQuotaError
+	require.ErrorAs(t, db.ClaimBlobUpload(ctx, u.ID, strings.Repeat("cd", 32), 41, limits), &quota)
+	require.Equal(t, store.StorageQuotaError{Used: 60, Size: 41, Limit: 100}, *quota)
+	used, err = db.StorageUsed(ctx, u.ID)
+	require.NoError(t, err)
+	require.Equal(t, int64(60), used, "a refused upload is not recorded")
+
+	require.NoError(t, db.ClaimBlobUpload(ctx, u.ID, strings.Repeat("cd", 32), 40, limits), "exactly at the limit")
+	require.NoError(t, db.ClaimBlobUpload(ctx, u.ID, strings.Repeat("ef", 32), 1000,
+		store.UploadLimits{MaxPending: 10, MaxStorage: -1}), "a negative limit is no limit")
 }

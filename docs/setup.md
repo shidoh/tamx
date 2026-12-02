@@ -45,6 +45,8 @@ team     = "corp"             # the part of the address after "@" (required)
 # max_attachment  = 52428800   # one attachment, bytes (default 50 MiB)
 # max_attachments = 10         # attachments per letter (default 10)
 # max_pending_uploads = 20     # uploads per user not yet sent in a letter (default 20)
+# max_user_storage = 1073741824 # bytes one user holds: attachments of his letters plus
+#                               # unsent uploads (default 1 GiB; -1 = no limit)
 
 # log_format = "text"          # text | json (JSON lines on stdout)
 

@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/shidoh/tamx/internal/server"
 )
 
 func TestSendValidation(t *testing.T) {
@@ -39,4 +41,14 @@ func TestUploadTooLargeNamesAttachment(t *testing.T) {
 	require.NoError(t, os.WriteFile(f, make([]byte, 2<<20), 0o600))
 	_, err := run(t, meCfg, "send", "--to", "jack", "--subject", "s", "--body", "b", "--file", f)
 	require.EqualError(t, err, "attachment big.bin is 2097152 bytes, limit 1048576")
+}
+
+func TestUploadOverStorageQuotaShowsServerMessage(t *testing.T) {
+	e := newEnvWith(t, "acme", func(c *server.Config) { c.MaxUserStorage = 1 })
+	meCfg, _ := e.login(t, "me")
+	f := filepath.Join(t.TempDir(), "two.bin")
+	require.NoError(t, os.WriteFile(f, []byte("ab"), 0o600))
+	_, err := run(t, meCfg, "send", "--to", "jack", "--subject", "s", "--body", "b", "--file", f)
+	require.ErrorContains(t, err, "storage quota exceeded: 0 B used of 1 B, this file needs 2 B; "+
+		"an administrator can delete old letters for everyone or raise max_user_storage")
 }
