@@ -26,7 +26,7 @@ func TestErrorOutputIsCleaned(t *testing.T) {
 	require.NoError(t, config.Save(cfgPath, config.Client{Accounts: []config.Account{{Name: "default", ServerURL: srv.URL, Token: "x", Team: "corp"}}, Machine: "laptop"}))
 
 	var out, errb bytes.Buffer
-	code := cli.Run(cli.Deps{Stdout: &out, Stderr: &errb, ConfigPath: cfgPath, HTTP: http.DefaultClient}, []string{"directory"})
+	code := cli.Run(hermetic(cli.Deps{Stdout: &out, Stderr: &errb, ConfigPath: cfgPath, HTTP: http.DefaultClient}), []string{"directory"})
 	require.Equal(t, 1, code)
 	require.True(t, strings.HasPrefix(errb.String(), "error: "), errb.String())
 	require.NotContains(t, errb.String(), "\x1b")

@@ -16,7 +16,7 @@ import (
 func runIn(t *testing.T, stdin, cfgPath string, args ...string) (string, error) {
 	t.Helper()
 	var out, errb bytes.Buffer
-	root := cli.NewRoot(cli.Deps{Stdin: strings.NewReader(stdin), Stdout: &out, Stderr: &errb, ConfigPath: cfgPath, HTTP: http.DefaultClient})
+	root := cli.NewRoot(hermetic(cli.Deps{Stdin: strings.NewReader(stdin), Stdout: &out, Stderr: &errb, ConfigPath: cfgPath, HTTP: http.DefaultClient}))
 	root.SetArgs(args)
 	err := root.Execute()
 	return out.String(), err

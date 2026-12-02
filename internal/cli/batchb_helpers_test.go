@@ -21,7 +21,7 @@ func stringsReader(s string) *strings.Reader { return strings.NewReader(s) }
 func runBoth(t *testing.T, cfgPath string, args ...string) (stdout, stderr string, err error) {
 	t.Helper()
 	var out, errb bytes.Buffer
-	root := cli.NewRoot(cli.Deps{Stdout: &out, Stderr: &errb, ConfigPath: cfgPath, HTTP: http.DefaultClient})
+	root := cli.NewRoot(hermetic(cli.Deps{Stdout: &out, Stderr: &errb, ConfigPath: cfgPath, HTTP: http.DefaultClient}))
 	root.SetArgs(args)
 	err = root.Execute()
 	return out.String(), errb.String(), err

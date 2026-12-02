@@ -70,7 +70,7 @@ func (e *env) login(t *testing.T, user string) (cfgPath, inbox string) {
 func run(t *testing.T, cfgPath string, args ...string) (string, error) {
 	t.Helper()
 	var out, errb bytes.Buffer
-	root := cli.NewRoot(cli.Deps{Stdout: &out, Stderr: &errb, ConfigPath: cfgPath, HTTP: http.DefaultClient})
+	root := cli.NewRoot(hermetic(cli.Deps{Stdout: &out, Stderr: &errb, ConfigPath: cfgPath, HTTP: http.DefaultClient}))
 	root.SetArgs(args)
 	err := root.Execute()
 	return out.String(), err

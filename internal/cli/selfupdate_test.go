@@ -20,7 +20,7 @@ func runWith(t *testing.T, deps cli.Deps, args ...string) (stdout, stderr string
 	t.Helper()
 	var out, errb bytes.Buffer
 	deps.Stdout, deps.Stderr = &out, &errb
-	code = cli.Run(deps, args)
+	code = cli.Run(hermetic(deps), args)
 	return out.String(), errb.String(), code
 }
 
