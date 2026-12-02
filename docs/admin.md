@@ -4,7 +4,7 @@ For the server administrator and for group managers. Installing and configuring 
 [setup.md](setup.md); backups, upgrades, TLS and monitoring are in [deploy.md](deploy.md); everyday
 mail operations are in [usage.md](usage.md).
 
-Everything here is done from a person's CLI. The agent has no administration tools (it has the seven
+Everything here is done from a person's CLI. The agent has no administration tools (it has the eight
 mail tools only). All commands accept `--account NAME`; `tamx admin …` needs a token with
 administrator rights, so run `tamx login` with it first.
 
