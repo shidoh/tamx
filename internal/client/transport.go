@@ -150,7 +150,7 @@ func (c *Client) doFull(ctx context.Context, method, path string, in, out any, a
 		return err
 	}
 	defer resp.Body.Close()
-	if out == nil {
+	if out == nil || resp.StatusCode == http.StatusNoContent {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, discardDrainSize))
 		return nil
 	}

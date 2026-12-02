@@ -150,7 +150,8 @@ func TestSendAndListWithRule(t *testing.T) {
 	require.Empty(t, unread.Messages)
 
 	resp = e.postJSON(t, "ivan", "/api/v1/messages/move", api.MoveRequest{IDs: []int64{ref.ID}, Folder: "Archive"})
-	require.Equal(t, http.StatusNoContent, resp.StatusCode)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	require.Equal(t, api.MoveResult{Moved: []int64{ref.ID}}, decode[api.MoveResult](t, resp))
 	arch := decode[api.MessageList](t, e.do(t, "ivan", http.MethodGet, "/api/v1/messages?folder=Archive&from=me@acme", nil))
 	require.Len(t, arch.Messages, 1)
 

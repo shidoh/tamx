@@ -318,7 +318,7 @@ func (t *tools) move(ctx context.Context, _ *mcp.CallToolRequest, in moveIn) (*m
 	ctx, cancel := context.WithTimeout(ctx, apiTimeout)
 	defer cancel()
 	for _, g := range groups {
-		if err := g.Client.Move(ctx, g.IDs, in.Folder); err != nil {
+		if _, err := g.Client.Move(ctx, g.IDs, nil, in.Folder); err != nil {
 			return t.apiFail(g.Account.Name, err), nil, nil
 		}
 	}

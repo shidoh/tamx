@@ -22,7 +22,7 @@ func newMoveCmd(deps Deps) *cobra.Command {
 			ctx, cancel := call(cmd)
 			defer cancel()
 			for _, g := range groups {
-				if err := g.Client.Move(ctx, g.IDs, folder); err != nil {
+				if _, err := g.Client.Move(ctx, g.IDs, nil, folder); err != nil {
 					return err
 				}
 			}
