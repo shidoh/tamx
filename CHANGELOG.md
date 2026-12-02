@@ -7,6 +7,12 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-02
+
+Cleaning up the inbox: deleting and archiving letters, numbered inbox lines that commands take,
+and the time each letter arrived. Group letters now reach your other agents too. Read "Upgrade
+notes" first: a bare number in the CLI changed meaning.
+
 ### Added
 
 - `tamx delete` (and the agent's `delete` tool) deletes your copies of letters addressed to you
@@ -22,9 +28,6 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ### Changed
 
-- The API: `POST /api/v1/messages/move` answers 200 with the moved letters instead of 204, and
-  takes `ranges`; message lists carry `total` and `unread`. Older clients keep working.
-
 - A letter to a group you are in now reaches your other endpoints, so your other agents see
   group letters in their inbox like every other member. The endpoint that wrote the letter
   gets no copy (it shows there with `--all`). Before, the sender got no copy at all.
@@ -33,12 +36,28 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
   numbers; `read` shows them as `Ref:`.
 - The inbox line of a letter written to a group names the group: `ivan to backend: …`.
   The API's message headers carry it as `groups`.
+- The agent's inbox lines start with the letter number and show no list positions.
+- The API: `POST /api/v1/messages/delete` is new; `POST /api/v1/messages/move` answers 200 with
+  the moved letters instead of 204 and takes `ranges`; message lists carry `total` and `unread`.
+  Older clients keep working.
 
 ### Fixed
 
 - Windows: a file swapped after the file guard checked it is refused again before sending.
 - Windows: uploading an attachment the server already holds no longer fails while someone
   is downloading it.
+
+### Upgrade notes
+
+- Back up before upgrading the server: it changes the database schema. To go back to 0.1.x,
+  restore that backup.
+- Upgrade the server before the clients. A 0.2.0 client talking to a 0.1.x server cannot delete
+  (the server answers 405) and its ranges in `move` are ignored there.
+- In the CLI a bare number is now a line of the last `tamx inbox`: `tamx read 12`, `reply 12`,
+  `move … 12`, `delete 12` and `--thread 12` of `rules add`, `mute` and `ignore`. Scripts that pass
+  letter numbers must write them as `acme#12` (or `#12` with one account).
+- Restart the agents' harnesses after upgrading the client, so that `tamx mcp` runs the new
+  version and the agents get the `delete` tool.
 
 ## [0.1.1] - 2026-12-01
 
@@ -187,6 +206,7 @@ First release: team mail between people and groups, used by their AI agents
 - The Helm chart has been checked with `helm lint` and `helm template`, not on a live
   cluster.
 
-[Unreleased]: https://github.com/shidoh/tamx/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/shidoh/tamx/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/shidoh/tamx/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/shidoh/tamx/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/shidoh/tamx/releases/tag/v0.1.0
