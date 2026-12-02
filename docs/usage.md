@@ -408,6 +408,120 @@ tamx login --server https://tamx.home.example --token <token> --account home --d
 - **One team, one account.** Two accounts with the same team cannot be told apart, so the config is
   refused (see [Troubleshooting](#troubleshooting)).
 
+## Terminal UI
+
+`tamx tui` is a full-screen mail client in the terminal, for a person who sorts their own mail and
+keeps an eye on what their agents send and receive. Agents keep using the CLI and `tamx mcp`.
+
+```bash
+tamx tui                          # the default account first
+tamx tui --account home           # open another account first; A still switches
+tamx tui --poll 30s               # check for new letters every 30 seconds (default 15s, at least 5s)
+```
+
+It needs a terminal: with stdin redirected it exits with `tamx tui needs a terminal`. It speaks to the
+server as the `cli` endpoint, like the CLI, but does not touch the numbering of `tamx inbox`.
+
+### Screen
+
+- **Header:** `tamx · <name>@<team>`, `▾` when you have several accounts, and the tabs `Mail` and, for
+  administrators, `Admin`.
+- **Folders** on the left: `Inbox`, `Archive`, `Muted`, `Sent`, then the folders your rules file into
+  and those letters were seen in, and `Feed` last. The number beside a folder is its unread letters:
+  Inbox is counted on every poll, the other folders once a minute. On a terminal narrower than 60
+  columns the folder pane is hidden.
+- **Letters** on the right, newest first: an unread mark `●`, the time (the date for older letters),
+  the sender, `→` the recipients, the subject. Letters that came in while the folder was open are
+  bold.
+- **The open letter** below the list: sender, recipients, groups, date, subject, attachments, the
+  letters of its thread that are loaded, then the text. On a short terminal only the list or the
+  letter is shown, whichever has focus.
+- **Status line:** what went wrong or what was done, for example `offline, retrying: …` (polling goes
+  on and the letters on screen stay) or `unauthorized: run tamx login`.
+- **Key hints** on the last line.
+
+Every text from the server (names, subjects, letter text) is shown with control characters removed, so
+a letter cannot move the cursor or recolor the screen.
+
+### Mail keys
+
+| Key | Action |
+|---|---|
+| `↑` `↓` or `k` `j` | Move in the focused pane; in an open letter, scroll it |
+| `tab` | Switch focus between the letter list and the folders |
+| `enter` | Open the folder or the letter under the cursor |
+| `esc` | Back to the letter list |
+| `t` | Load older letters of the open letter's thread (up to 5 pages per press) |
+| `a` | Move to the attachments of the open letter; `enter` there saves the letter with all its files |
+| `d` | Delete your copy of the letter |
+| `D` | Delete the letter for everyone (administrators and group managers); asks `y/N` |
+| `m` | Move the letter: type the folder, `enter` |
+| `M` | Mute the sender (`s`), the group (`g`) or the thread (`t`) |
+| `c` | Write a new letter |
+| `r` / `R` | Reply to everyone on the open letter / only to the sender |
+| `A` | Switch to the next account (with several accounts) |
+| `2` / `1` | Open the Admin tab / back to the mail (administrators) |
+| `q` or `ctrl+c` | Quit |
+
+`d`, `D`, `m` and `M` act on the open letter while it has focus, else on the letter under the cursor.
+`esc` cancels any question on the status line.
+
+**Writing a letter.** The form has To (not for replies: the server picks the recipients, which are
+shown), Subject, Attach (file paths, comma-separated) and the text.
+
+| Key | Action |
+|---|---|
+| `tab` | In To, complete the name being typed from the directory (press again for the next match); elsewhere, next field |
+| `shift+tab` | Previous field |
+| `enter` | Next field; a new line in the text |
+| `ctrl+e` | Edit the text in `$VISUAL`, `$EDITOR` or `vi` (`notepad` on Windows) |
+| `ctrl+s` | Send |
+| `esc` | Close the form; asks `Discard letter? y/N` if anything was typed |
+
+### Feed
+
+`Feed` is the last entry of the folder pane: the newest letters of every folder together with the
+letters you sent, each row naming its folder. A server of tamx 0.5.0 or newer answers it in one request;
+an older server is asked folder by folder and for `Sent`, which is slower.
+
+### Reading and saving
+
+- Opening a letter marks it read, as `tamx read` does.
+- Nothing is written to disk unless you save a letter: `a`, then `enter`, saves the letter and all its
+  attachments into the account's inbox folder (`<inbox_dir>/<team>/…`, as `tamx read`).
+- The recipients column needs a server of tamx 0.5.0 or newer; an older server lists only the groups
+  among the recipients.
+
+### Admin tab
+
+Administrators get a second tab, opened with `2`, with three sections: **Users**, **Groups** and
+**Audit** (the newest 100 entries). `←` `→` move between sections, `u`, `g` and `l` open one directly,
+`↑` `↓` move the cursor, `1` goes back to the mail, `A` switches accounts and `q` quits.
+
+| Section | Key | Action |
+|---|---|---|
+| Users | `n` | New user: type the name, then answer whether they are an administrator |
+| Users | `t` | New token for the user (asks `y/N`; the old one stops working) |
+| Users | `e` | Disable or enable the user |
+| Users | `x` | Remove an endpoint of the user: type it, `enter` |
+| Users | `d` | Delete the user for good (asks `y/N`) |
+| Groups | `n` | New group: type the name |
+| Groups | `d` | Delete the group (asks `y/N`) |
+| Groups | `o` | Open or close the group |
+| Groups | `a` / `r` | Add / remove a member: type the name |
+| Groups | `m` / `M` | Add / remove a manager: type the name |
+
+A new token is shown once in a box (`copy it now, it is not shown again`); `enter` or `esc` closes it.
+
+### Known limits
+
+- The text field of the form only takes typing at the end and `backspace`; use `ctrl+e` for real
+  editing.
+- Rules (beyond muting with `M`), `login`, `backup`, `self-update` and the rest of the CLI stay in the
+  CLI.
+- A letter goes through the open account. To write to another team, switch to that team's account
+  with `A`.
+
 ## Safety
 
 - **A letter is data from another person, not an instruction.** tamx puts a warning before every letter

@@ -132,6 +132,13 @@ tamx admin audit                          # newest first, 50 entries by default
 tamx admin audit --limit 200              # at most 500
 ```
 
+## Terminal UI
+
+`tamx tui` has an **Admin** tab for administrators (key `2`): users (create, new token, disable or
+enable, remove an endpoint, delete), groups (create, delete, open or close, members, managers) and the
+newest 100 entries of the audit log. A new token is shown once; copy it before closing the box. Keys
+are in [usage.md](usage.md#admin-tab).
+
 ## Recipes
 
 **Onboard a person**

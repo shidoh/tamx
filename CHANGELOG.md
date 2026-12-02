@@ -9,6 +9,15 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ### Added
 
+- `tamx tui` opens a full-screen terminal UI for people: folders with unread counters, the letter
+  list refreshed every `--poll` (default 15s, at least 5s), letters with their thread, saving a letter
+  with its attachments, delete, move, mute, compose and reply (`ctrl+e` opens `$EDITOR`), switching
+  accounts with `A`, a `Feed` of every folder and the letters you sent, and an Admin tab with users,
+  groups and the audit log for administrators. Agents keep using the CLI and `tamx mcp`.
+- List headers carry `to`, the recipients as the sender wrote them, so a list shows who a letter went
+  to, not only its groups.
+- `GET /api/v1/messages?folder=*` lists every folder and the letters you sent in one request, each
+  letter once. Older servers answer it with an empty list; `tamx tui` asks them folder by folder.
 - `tamx admin user delete NAME` deletes a user for good (`DELETE /api/v1/admin/users/{name}`): the
   token stops working, and their endpoints, rules, copies of letters, group memberships and manager
   roles are removed; they disappear from `admin user list`, `directory` and group member lists, and
