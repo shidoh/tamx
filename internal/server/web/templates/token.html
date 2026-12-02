@@ -1,0 +1,7 @@
+{{define "page"}}{{with .Body}}<section class="panel narrow">
+<h1>New token for <span class="n">{{.Name}}</span></h1>
+<p class="alert" role="alert">Copy it now — it is not shown again.{{if .Rotated}} The previous token no longer works.{{end}}</p>
+<div class="token">{{.Token}}</div>
+<div class="buttons"><a class="btn" href="/admin/users">Done</a></div>
+</section>
+{{end}}{{end}}

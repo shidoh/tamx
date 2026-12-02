@@ -1,0 +1,17 @@
+{{define "page"}}{{with .Body}}<section class="panel narrow">
+<p>
+{{- if eq .Action "token"}}Issue a new token for <span class="n">{{.Name}}</span>? The current token stops working.
+{{- else if eq .Action "delete"}}Delete user <span class="n">{{.Name}}</span>? Sent letters stay, the name stays taken.
+{{- else if eq .Action "admin"}}Make <span class="n">{{.Name}}</span> an administrator?
+{{- else if eq .Action "unadmin"}}Remove administrator rights from <span class="n">{{.Name}}</span>?
+{{- else if eq .Action "endpoint"}}Remove endpoint <span class="n">{{.Endpoint}}</span> of <span class="n">{{.Name}}</span>?
+{{- end}}</p>
+<form method="post" action="{{.Post}}">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<div class="buttons">
+<a class="btn plain" href="/admin/users">cancel</a>
+<button type="submit" class="btn{{if .Danger}} danger{{end}}">{{.Button}}</button>
+</div>
+</form>
+</section>
+{{end}}{{end}}

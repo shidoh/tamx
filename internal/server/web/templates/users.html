@@ -1,0 +1,40 @@
+{{define "page"}}<div class="head"><h1>Users</h1></div>
+<section class="panel">
+<div class="table-wrap">
+<table>
+<thead><tr><th>name</th><th>role</th><th>endpoints</th><th></th></tr></thead>
+<tbody>
+{{- range .Body.Users}}{{$u := .}}
+<tr>
+<td class="n">{{.Name}}</td>
+<td>{{if .Admin}}<span class="tag">admin</span> {{end}}{{if .Disabled}}<span class="tag off">disabled</span>{{end}}</td>
+<td class="n">{{range $i, $e := .Endpoints}}{{if $i}}, {{end}}{{$e}} <a class="danger" href="/admin/users/{{$u.Path}}/confirm?action=endpoint&amp;endpoint={{$e}}" aria-label="remove endpoint {{$e}}">×</a>{{else}}<span class="muted">none</span>{{end}}</td>
+<td class="actions">
+<a href="/admin/users/{{.Path}}/confirm?action=token">new token</a>
+{{- if .Admin}}
+<a href="/admin/users/{{.Path}}/confirm?action=unadmin">remove admin</a>
+{{- else}}
+<a href="/admin/users/{{.Path}}/confirm?action=admin">make admin</a>
+{{- end}}
+<form method="post" action="/admin/users/{{.Path}}/{{if .Disabled}}enable{{else}}disable{{end}}">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<button type="submit" class="linkbtn">{{if .Disabled}}enable{{else}}disable{{end}}</button>
+</form>
+<a class="danger" href="/admin/users/{{.Path}}/confirm?action=delete">delete</a>
+</td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+</section>
+<section class="panel">
+<h2>New user</h2>
+<form method="post" action="/admin/users" class="inline">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="text" name="name" class="mono" placeholder="name" aria-label="name" autocomplete="off" required>
+<label class="check"><input type="checkbox" name="admin"> admin</label>
+<button type="submit" class="btn">create</button>
+</form>
+</section>
+{{end}}

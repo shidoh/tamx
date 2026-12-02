@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"path"
 	"strings"
+
+	"github.com/shidoh/tamx/internal/store"
 )
 
 //go:embed web/templates/*.html web/static/admin.css
@@ -41,6 +43,11 @@ type pageData struct {
 	IsAdmin                         bool   // shows Users and Audit tabs
 	InsecureHTTP                    bool   // shows the HTTP warning bar
 	Body                            any    // page-specific data
+}
+
+// signedInPage is the pageData of a page shown to the signed-in u.
+func signedInPage(u store.User, sess session, title, tab string) pageData {
+	return pageData{Title: title, Tab: tab, CSRF: sess.CSRF, User: u.Name, IsAdmin: isAdmin(u)}
 }
 
 // webHeaders sets the admin UI security headers before next answers.

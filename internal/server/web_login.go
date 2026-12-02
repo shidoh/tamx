@@ -53,6 +53,7 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+loginPath, s.handleLogin)
 	mux.HandleFunc("POST "+adminPrefix+"logout", s.web(s.handleLogout))
 	mux.HandleFunc("GET "+adminPrefix+"{$}", s.web(handleLanding))
+	s.webUserRoutes(mux)
 }
 
 // web resolves the session cookie to a user who still administers something, checks that a

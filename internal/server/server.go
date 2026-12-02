@@ -371,7 +371,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 // writeError writes an API error. Domain errors wrap sentinels named like the code ("not_found: group x"),
 // so the code is stripped from the message: clients print "<code>: <message>".
 func writeError(w http.ResponseWriter, status int, code, msg string) {
-	msg = strings.Replace(msg, code+": ", "", 1)
+	msg = apiError{status, code, msg}.text()
 	writeJSON(w, status, api.ErrorBody{Error: api.ErrorDetail{Code: code, Message: msg}})
 }
 
@@ -379,33 +379,51 @@ func noContent(w http.ResponseWriter) { w.WriteHeader(http.StatusNoContent) }
 
 // fail maps a domain or storage error to an API error response.
 func (s *server) fail(w http.ResponseWriter, err error) {
+	e, ok := classifyError(err)
+	if !ok {
+		s.log.Error("internal error", "err", err)
+	}
+	writeError(w, e.status, e.code, e.msg)
+}
+
+// apiError is how a domain or storage error is answered: by the API as JSON, by the admin web
+// as the text of an alert.
+type apiError struct {
+	status    int
+	code, msg string
+}
+
+// text is the message without its "code: " prefix, as writeError sends it.
+func (e apiError) text() string { return strings.Replace(e.msg, e.code+": ", "", 1) }
+
+// classifyError maps err to its answer; ok is false for an unexpected error, answered as an
+// internal error whose details stay in the log.
+func classifyError(err error) (e apiError, ok bool) {
 	var (
 		unknown *store.UnknownRecipientsError
 		tooBig  *http.MaxBytesError
 	)
 	switch {
 	case errors.As(err, &unknown):
-		writeError(w, http.StatusUnprocessableEntity, api.CodeUnknownRecipients, unknown.Error())
+		return apiError{http.StatusUnprocessableEntity, api.CodeUnknownRecipients, unknown.Error()}, true
 	case errors.As(err, &tooBig), errors.Is(err, blob.ErrTooLarge):
-		writeError(w, http.StatusRequestEntityTooLarge, api.CodeTooLarge, "request is too large")
+		return apiError{http.StatusRequestEntityTooLarge, api.CodeTooLarge, "request is too large"}, true
 	case errors.Is(err, model.ErrUnknownTeam):
-		writeError(w, http.StatusBadRequest, api.CodeUnknownTeam, err.Error())
+		return apiError{http.StatusBadRequest, api.CodeUnknownTeam, err.Error()}, true
 	case errors.Is(err, store.ErrUnauthorized):
-		writeError(w, http.StatusUnauthorized, api.CodeUnauthorized, "token rejected: user is disabled or token is invalid")
+		return apiError{http.StatusUnauthorized, api.CodeUnauthorized, "token rejected: user is disabled or token is invalid"}, true
 	case errors.Is(err, store.ErrGroupLetter):
-		writeError(w, http.StatusConflict, api.CodeGroupLetter, err.Error())
+		return apiError{http.StatusConflict, api.CodeGroupLetter, err.Error()}, true
 	case errors.Is(err, store.ErrForbidden):
-		writeError(w, http.StatusForbidden, api.CodeForbidden, err.Error())
+		return apiError{http.StatusForbidden, api.CodeForbidden, err.Error()}, true
 	case errors.Is(err, store.ErrNotFound):
-		writeError(w, http.StatusNotFound, api.CodeNotFound, err.Error())
+		return apiError{http.StatusNotFound, api.CodeNotFound, err.Error()}, true
 	case errors.Is(err, store.ErrLastAdmin), errors.Is(err, store.ErrConflict):
-		writeError(w, http.StatusConflict, api.CodeConflict, err.Error())
+		return apiError{http.StatusConflict, api.CodeConflict, err.Error()}, true
 	case isBadRequest(err):
-		writeError(w, http.StatusBadRequest, api.CodeBadRequest, err.Error())
-	default:
-		s.log.Error("internal error", "err", err)
-		writeError(w, http.StatusInternalServerError, api.CodeInternal, "internal error")
+		return apiError{http.StatusBadRequest, api.CodeBadRequest, err.Error()}, true
 	}
+	return apiError{http.StatusInternalServerError, api.CodeInternal, "internal error"}, false
 }
 
 func isBadRequest(err error) bool {
