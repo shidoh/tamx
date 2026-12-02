@@ -106,3 +106,31 @@ func TestPositionsAcrossAccounts(t *testing.T) {
 	require.ErrorContains(t, err, "the listed letter fam#1 is of account home, not of --account work")
 	require.Equal(t, "Deleted 2 letter(s): fam#1, acme#1.\n", mustRun(t, cfgPath, "delete", "1-2"))
 }
+
+// Live QA finding: checking for unread mail and finding none must not wipe the numbers of the
+// list shown before; a person then answers the letter they saw first.
+func TestEmptyListingKeepsThePositions(t *testing.T) {
+	e := newEnv(t)
+	meCfg, _ := e.login(t, "me")
+	ivanCfg, _ := e.login(t, "ivan")
+	mustRun(t, meCfg, "send", "--to", "ivan", "--subject", "question", "--body", "b", "--kind", "request")
+	mustRun(t, ivanCfg, "inbox")
+	mustRun(t, ivanCfg, "read", "1")
+	require.Equal(t, "No messages.\n", mustRun(t, ivanCfg, "inbox", "--unread"))
+	require.Contains(t, mustRun(t, ivanCfg, "reply", "1", "--body", "answer"), "Replied acme#2")
+}
+
+// --thread of rules, mute and ignore takes a position like every other letter argument.
+func TestThreadTakesAPosition(t *testing.T) {
+	e := newEnv(t)
+	meCfg, _ := e.login(t, "me")
+	ivanCfg, _ := e.login(t, "ivan")
+	mustRun(t, meCfg, "send", "--to", "ivan", "--subject", "noisy", "--body", "b")
+	mustRun(t, meCfg, "send", "--to", "ivan", "--subject", "other", "--body", "b")
+	mustRun(t, ivanCfg, "inbox")
+	require.Equal(t, "Added rule 1.\n", mustRun(t, ivanCfg, "mute", "--thread", "2"))
+	require.Equal(t, "Added rule 2.\n", mustRun(t, ivanCfg, "rules", "add", "--thread", "1", "--folder", "Other"))
+	out := mustRun(t, ivanCfg, "rules", "list")
+	require.Contains(t, out, "1. if thread=1 → Muted")
+	require.Contains(t, out, "2. if thread=2 → Other")
+}

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -181,4 +182,18 @@ func requests(sel accounts.Selection) []accounts.Selection {
 		out = append(out, part)
 	}
 	return out
+}
+
+// threadOf resolves a letter argument (position or letter number) to its account's client and
+// the letter's thread.
+func (s session) threadOf(ctx context.Context, arg, explicit string) (*client.Client, int64, error) {
+	c, _, id, err := s.letter(arg, explicit)
+	if err != nil {
+		return nil, 0, err
+	}
+	m, err := c.Get(ctx, id)
+	if err != nil {
+		return nil, 0, err
+	}
+	return c, m.ThreadID, nil
 }
