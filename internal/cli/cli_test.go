@@ -3,6 +3,7 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -208,7 +209,7 @@ func TestNotConfigured(t *testing.T) {
 func TestInitPrintsAdminToken(t *testing.T) {
 	dir := t.TempDir()
 	cfgFile := filepath.Join(dir, "server.toml")
-	require.NoError(t, os.WriteFile(cfgFile, []byte("team = \"acme\"\ndata_dir = \""+filepath.Join(dir, "data")+"\"\nlisten = \"127.0.0.1:0\"\n"), 0o600))
+	require.NoError(t, os.WriteFile(cfgFile, []byte(fmt.Sprintf("team = \"acme\"\ndata_dir = %q\nlisten = \"127.0.0.1:0\"\n", filepath.Join(dir, "data"))), 0o600))
 	out, err := run(t, "", "init", "--config", cfgFile, "--admin", "root")
 	require.NoError(t, err)
 	require.NotEmpty(t, bytes.TrimSpace([]byte(out)))

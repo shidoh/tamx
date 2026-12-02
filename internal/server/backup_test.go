@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -127,7 +128,9 @@ func TestBackupConsistentWhileServing(t *testing.T) {
 		"snapshot cannot hold more letters than the writer ever committed")
 	info, err := os.Stat(res.DBFile)
 	require.NoError(t, err)
-	require.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	if runtime.GOOS != "windows" { // Windows has no Unix permission bits
+		require.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	}
 
 	for _, r := range refs {
 		data, err := os.ReadFile(filepath.Join(out, "blobs", r.SHA256[:2], r.SHA256))
