@@ -482,7 +482,7 @@ shown), Subject, Attach (file paths, comma-separated) and the text.
 ### Feed
 
 `Feed` is the last entry of the folder pane: the newest letters of every folder together with the
-letters you sent, each row naming its folder. A server of tamx 0.5.0 or newer answers it in one request;
+letters you sent, each row naming its folder. A server of tamx 0.4.0 or newer answers it in one request;
 an older server is asked folder by folder and for `Sent`, which is slower.
 
 ### Reading and saving
@@ -490,7 +490,7 @@ an older server is asked folder by folder and for `Sent`, which is slower.
 - Opening a letter marks it read, as `tamx read` does.
 - Nothing is written to disk unless you save a letter: `a`, then `enter`, saves the letter and all its
   attachments into the account's inbox folder (`<inbox_dir>/<team>/…`, as `tamx read`).
-- The recipients column needs a server of tamx 0.5.0 or newer; an older server lists only the groups
+- The recipients column needs a server of tamx 0.4.0 or newer; an older server lists only the groups
   among the recipients.
 
 ### Admin tab

@@ -15,7 +15,7 @@ import (
 const (
 	DeleteSince = "0.2.0"
 	RangesSince = "0.2.0"
-	FeedSince   = "0.5.0" // folder=* lists every folder at once; older servers answer it with an empty list
+	FeedSince   = "0.4.0" // folder=* lists every folder at once; older servers answer it with an empty list
 )
 
 // Names of those features in errors.

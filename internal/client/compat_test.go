@@ -88,7 +88,7 @@ func TestMoveRangesSentToServerOfUnknownVersion(t *testing.T) {
 
 func TestSupportsFeedNewServer(t *testing.T) {
 	var moves atomic.Int32
-	c := oldServer(t, "0.5.0", &moves)
+	c := oldServer(t, "0.4.0", &moves)
 	require.True(t, c.SupportsFeed(context.Background()))
 }
 
@@ -100,7 +100,7 @@ func TestSupportsFeedDevServer(t *testing.T) {
 
 func TestSupportsFeedOldServer(t *testing.T) {
 	var moves atomic.Int32
-	c := oldServer(t, "0.4.0", &moves)
+	c := oldServer(t, "0.3.0", &moves)
 	require.False(t, c.SupportsFeed(context.Background()))
 }
 
