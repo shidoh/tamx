@@ -76,8 +76,9 @@ func TestVersionWithUnreachableServer(t *testing.T) {
 	out, stderr, code := runWith(t, cli.Deps{ConfigPath: cfgPath, HTTP: http.DefaultClient}, "version")
 	require.Equal(t, 1, code)
 	require.Equal(t, "Client Version: 1.2.3\n", out)
-	require.Contains(t, stderr, "server version")
-	require.Contains(t, stderr, "connection refused")
+	// Our wording and the address only: the OS phrases the refusal differently on Windows.
+	require.Contains(t, stderr, "server version: account default: GET /api/v1/version")
+	require.Contains(t, stderr, gone.URL+"/api/v1/version")
 }
 
 // An older tamx checks a downloaded binary by running its `version` and comparing the whole
