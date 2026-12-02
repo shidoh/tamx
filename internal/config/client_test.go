@@ -420,3 +420,32 @@ func TestDefaultMachine(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadExpandsTildeInCAFile(t *testing.T) {
+	home := setHome(t)
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := Save(path, Client{Accounts: []Account{
+		{Name: "work", ServerURL: "https://tamx.example.com", Token: "x", CAFile: "~/certs/ca.pem"},
+		{Name: "home", ServerURL: "https://tamx.example.org", Token: "y"},
+	}}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	got, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if want := filepath.Join(home, "certs", "ca.pem"); got.Accounts[0].CAFile != want {
+		t.Fatalf("CAFile: got %q, want %q", got.Accounts[0].CAFile, want)
+	}
+	if got.Accounts[1].CAFile != "" {
+		t.Fatalf("CAFile of an account without one: got %q", got.Accounts[1].CAFile)
+	}
+	raw, err := Read(path)
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	if raw.Accounts[0].CAFile != "~/certs/ca.pem" {
+		t.Fatalf("Read must keep ca_file as written, got %q", raw.Accounts[0].CAFile)
+	}
+}

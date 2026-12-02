@@ -13,6 +13,10 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
   (`Server Version (<account>): …`) when you have several, or only `--account`'s. `--client` prints
   only the client's, without the network. An unreachable server is reported and the command exits
   with status 1.
+- A server whose HTTPS certificate comes from a private CA can be used without insecure flags:
+  `tamx login --ca-file ca.pem` saves `ca_file` for the account, and its commands, `tamx mcp` and
+  `tamx self-update` trust that CA on top of the system ones. A missing or invalid file is reported
+  with its path.
 
 ### Fixed
 

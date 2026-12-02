@@ -35,12 +35,14 @@ const (
 var ErrNotConfigured = errors.New(`tamx client is not configured: run "tamx login" first`)
 
 // Account is one login on one tamx server. Team is learned from /me at login; empty in an old
-// single-account config until the first call fills it in memory.
+// single-account config until the first call fills it in memory. CAFile is a PEM file of CA
+// certificates trusted for this server in addition to the system ones (a private CA).
 type Account struct {
 	Name      string `toml:"name"`
 	ServerURL string `toml:"server_url"`
 	Token     string `toml:"token"`
 	Team      string `toml:"team,omitempty"`
+	CAFile    string `toml:"ca_file,omitempty"`
 }
 
 // Client is the tamx client configuration. Machine names this computer in endpoints
@@ -182,8 +184,8 @@ func (c *Client) validate() error {
 }
 
 // Load reads the config at path for use: the default account defaults to the first one, an empty
-// InboxDir becomes the default inbox (see DefaultInboxDir), a leading ~ in InboxDir and AllowedDirs is expanded to the
-// home directory, and an empty Machine becomes the short host name.
+// InboxDir becomes the default inbox (see DefaultInboxDir), a leading ~ in InboxDir, AllowedDirs and
+// the accounts' CAFile is expanded to the home directory, and an empty Machine becomes the short host name.
 func Load(path string) (Client, error) {
 	c, err := Read(path)
 	if err != nil {
@@ -206,6 +208,11 @@ func Load(path string) (Client, error) {
 		dirs = append(dirs, expanded)
 	}
 	c.AllowedDirs = dirs
+	accs, err := expandCAFiles(c.Accounts)
+	if err != nil {
+		return Client{}, err
+	}
+	c.Accounts = accs
 	if c.Machine == "" {
 		m, err := DefaultMachine()
 		if err != nil {
@@ -214,6 +221,23 @@ func Load(path string) (Client, error) {
 		c.Machine = m
 	}
 	return c, nil
+}
+
+// expandCAFiles returns a copy of accs with a leading ~ in CAFile expanded.
+func expandCAFiles(accs []Account) ([]Account, error) {
+	if len(accs) == 0 {
+		return accs, nil
+	}
+	out := make([]Account, len(accs))
+	for i, a := range accs {
+		ca, err := expandHome(a.CAFile)
+		if err != nil {
+			return nil, fmt.Errorf("account %q ca_file: %w", a.Name, err)
+		}
+		a.CAFile = ca
+		out[i] = a
+	}
+	return out, nil
 }
 
 // DefaultMachine is the machine segment used when the config sets none: the short host name.
@@ -313,6 +337,9 @@ func DefaultInboxDir() (string, error) {
 	}
 	return filepath.Join(home, fallback, configDirName, inboxSubdir), nil
 }
+
+// ExpandHome replaces a leading "~" or "~/" in p with the user's home directory, as Load does.
+func ExpandHome(p string) (string, error) { return expandHome(p) }
 
 // expandHome replaces a leading "~" or "~/" with the user's home directory.
 func expandHome(p string) (string, error) {

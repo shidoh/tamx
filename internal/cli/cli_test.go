@@ -26,6 +26,7 @@ type env struct {
 	url    string
 	tokens map[string]string
 	dir    string
+	server *httptest.Server
 }
 
 func newEnv(t *testing.T) *env { return newEnvTeam(t, "acme") }
@@ -54,7 +55,7 @@ func newEnvWith(t *testing.T, team string, tune func(*server.Config)) *env {
 	}
 	srv := httptest.NewServer(server.New(cfg, db, blobs))
 	t.Cleanup(srv.Close)
-	return &env{url: srv.URL, tokens: tokens, dir: t.TempDir()}
+	return &env{url: srv.URL, tokens: tokens, dir: t.TempDir(), server: srv}
 }
 
 // login writes a client config for user and returns its path and the inbox dir.

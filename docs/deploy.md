@@ -35,6 +35,11 @@ TLS is terminated at the entry point; inside, the server listens on plain HTTP:
   `ingress.annotations`).
 - **Without a proxy** (systemd): `tls_cert`/`tls_key` in `server.toml`, see setup.md.
 
+A certificate from a private CA works too: give clients the CA certificate (PEM) and have them log in
+with `tamx login … --ca-file ca.pem` (or set `ca_file` for the account in the client config, see
+[setup.md](setup.md#2-client)). No insecure flags are needed; `tamx self-update` checks the server the
+same way.
+
 The request body limit on the proxy must be larger than `max_attachment` (50 MiB by default): in the
 `Caddyfile` it is `request_body max_size 60MB`, in the chart the annotation
 `nginx.ingress.kubernetes.io/proxy-body-size: "60m"`. If you raise `max_attachment`, raise it too.

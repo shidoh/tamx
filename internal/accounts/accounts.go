@@ -35,6 +35,8 @@ type Set struct {
 
 // New builds a client for every account of cfg; every client names endpoint on its requests
 // (one endpoint per machine and harness, shared by all accounts). A nil hc means http.DefaultClient.
+// An account with a ca_file gets its own copy of hc that trusts it; if the file cannot be used,
+// every call of that account fails with the reason, and the other accounts keep working.
 func New(cfg config.Client, hc *http.Client, endpoint string) (*Set, error) {
 	if len(cfg.Accounts) == 0 {
 		return nil, config.ErrNotConfigured
@@ -44,13 +46,32 @@ func New(cfg config.Client, hc *http.Client, endpoint string) (*Set, error) {
 	}
 	entries := make([]Entry, len(cfg.Accounts))
 	for i, a := range cfg.Accounts {
-		c := client.New(a.ServerURL, a.Token, hc)
+		c := client.New(a.ServerURL, a.Token, httpFor(hc, a))
 		if endpoint != "" {
 			c = c.WithEndpoint(endpoint)
 		}
 		entries[i] = Entry{Account: a, Client: c}
 	}
 	return &Set{cfg: cfg, entries: entries, refused: map[string]error{}}, nil
+}
+
+// httpFor returns hc for account a: with a's ca_file trusted, or failing every request if it can't be.
+func httpFor(hc *http.Client, a config.Account) *http.Client {
+	withCA, err := client.WithCAFile(hc, a.CAFile)
+	if err != nil {
+		return &http.Client{Transport: failing{fmt.Errorf("account %s: %w", a.Name, err)}}
+	}
+	return withCA
+}
+
+// failing is a transport that refuses every request with err.
+type failing struct{ err error }
+
+func (f failing) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Body != nil {
+		_ = req.Body.Close()
+	}
+	return nil, f.err
 }
 
 // All returns every account in config order.

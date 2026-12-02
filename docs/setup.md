@@ -150,6 +150,10 @@ given). Additional flags:
   `$XDG_DATA_HOME/tamx/inbox`; `%LocalAppData%\tamx\inbox` on Windows). An existing `~/tamx/inbox`
   from tamx 0.3.0 and older stays in use until you move it or set `inbox_dir`;
 - `--allow DIR`: a folder the agent is allowed to attach files from (repeatable);
+- `--ca-file FILE`: a PEM file with the CA that signed the server's certificate, for a server on
+  HTTPS with a certificate from a private CA. It is trusted for this account on top of the system CAs
+  (it does not replace them). The path is saved as an absolute one; a later `login` of the same
+  account without `--ca-file` keeps it;
 - `--account NAME`, `--default`: several servers, see [usage.md](usage.md#multiple-accounts).
 
 The config is `<os.UserConfigDir()>/tamx/config.toml` (`~/Library/Application Support/tamx/` on macOS,
@@ -166,7 +170,13 @@ name       = "default"
 server_url = "https://tamx.example.com:8443"
 token      = "…"
 team       = "corp"                # learned from the server at login
+ca_file    = "~/certs/corp-ca.pem" # optional: CA of a server with a private certificate
 ```
+
+`ca_file` belongs to one account, since a CA belongs to its server; a leading `~` is expanded. Every
+connection of that account uses it: commands, `tamx mcp` and `tamx self-update`. A missing file, or
+one without a PEM certificate, fails that account's calls with an error naming the file; the other
+accounts keep working.
 
 Containers and CI runners often get a random hostname, so every run would be a new endpoint. Set
 `machine` in their config (for example `machine = "ci"`): a user keeps at most 20 endpoints, and past

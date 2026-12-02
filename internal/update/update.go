@@ -20,7 +20,10 @@ import (
 // its answers (api.ServerVersionHeader).
 type Recorder struct {
 	next http.RoundTripper
+	seen *seenVersions // shared with the copies made by Over
+}
 
+type seenVersions struct {
 	mu      sync.Mutex
 	servers map[string]string // scheme://host -> version
 }
@@ -30,7 +33,16 @@ func NewRecorder(next http.RoundTripper) *Recorder {
 	if next == nil {
 		next = http.DefaultTransport
 	}
-	return &Recorder{next: next, servers: map[string]string{}}
+	return &Recorder{next: next, seen: &seenVersions{servers: map[string]string{}}}
+}
+
+// Unwrap returns the RoundTripper the recorder sends through.
+func (r *Recorder) Unwrap() http.RoundTripper { return r.next }
+
+// Over returns a recorder that sends through next and remembers into the same versions as r,
+// so a client with its own transport (a server's CA) still feeds the update notice.
+func (r *Recorder) Over(next http.RoundTripper) http.RoundTripper {
+	return &Recorder{next: next, seen: r.seen}
 }
 
 // RoundTrip implements http.RoundTripper.
@@ -41,18 +53,18 @@ func (r *Recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	// Only well-formed versions are kept: the value is printed to the user later.
 	if v := resp.Header.Get(api.ServerVersionHeader); semver.Valid(v) {
-		r.mu.Lock()
-		r.servers[req.URL.Scheme+"://"+req.URL.Host] = strings.TrimPrefix(v, "v")
-		r.mu.Unlock()
+		r.seen.mu.Lock()
+		r.seen.servers[req.URL.Scheme+"://"+req.URL.Host] = strings.TrimPrefix(v, "v")
+		r.seen.mu.Unlock()
 	}
 	return resp, nil
 }
 
 // newest returns the newest server version newer than own, and that server.
 func (r *Recorder) newest(own string) (version, server string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for srv, v := range r.servers {
+	r.seen.mu.Lock()
+	defer r.seen.mu.Unlock()
+	for srv, v := range r.seen.servers {
 		if c, ok := semver.Compare(v, own); !ok || c <= 0 {
 			continue
 		}
