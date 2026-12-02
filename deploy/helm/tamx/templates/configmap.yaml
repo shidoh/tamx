@@ -14,3 +14,4 @@ data:
     max_body        = {{ int64 .Values.config.maxBody }}
     max_attachment  = {{ int64 .Values.config.maxAttachment }}
     max_attachments = {{ int64 .Values.config.maxAttachments }}
+    max_pending_uploads = {{ int64 .Values.config.maxPendingUploads }}

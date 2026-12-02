@@ -23,6 +23,7 @@ config:
   maxBody: 65536            # letter body, bytes
   maxAttachment: 52428800   # one attachment, bytes; keep ingress proxy-body-size above it
   maxAttachments: 10
+  maxPendingUploads: 20     # uploads per user not yet sent in a letter
 
 persistence:
   size: 5Gi

@@ -38,7 +38,7 @@ func newInitCmd() *cobra.Command {
 	var cfgPath, admin string
 	cmd := &cobra.Command{
 		Use:   "init",
-		Short: "Create the server database and the first administrator; prints his token once",
+		Short: "Create the server database and the first administrator; prints their token once",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := server.LoadConfig(cfgPath)

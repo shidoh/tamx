@@ -17,7 +17,7 @@ Any of them is enough for a team of up to a few dozen people: the load is a hand
 
 The database is SQLite and attachments are files in `<data_dir>/blobs`. Both live on one volume and are
 served by **one** process: a second instance on the same volume or on a copy of the data will diverge
-from the first. There is no horizontal scaling, and none is planned for the MVP.
+from the first. There is no horizontal scaling, and none is planned.
 
 - Compose: a single `tamx` service; do not use `--scale`.
 - Kubernetes: a StatefulSet with exactly 1 replica, a `ReadWriteOnce` PVC. The chart has no
@@ -123,7 +123,7 @@ container, same schedule; safe while the server runs). See [admin.md](admin.md#a
 On a host install it is the second crontab line above. Compose has no gc service; from the host's cron:
 `30 3 * * * cd /opt/tamx/deploy/compose && docker compose exec -T tamx /tamx admin blobs gc --config /etc/tamx/server.toml`.
 The Helm chart has no gc CronJob either: run
-`kubectl exec <fullname>-0 -- /tamx admin blobs gc --config /etc/tamx/server.toml` by hand or from
+`kubectl -n <namespace> exec <fullname>-0 -- /tamx admin blobs gc --config /etc/tamx/server.toml` by hand or from
 a cron job of your own on a machine with `kubectl` access.
 
 A backup on the same disk protects against mistakes but not against losing the disk: copy `DIR` off the
@@ -161,8 +161,25 @@ docker run --rm -u 65532 -e SNAP="$SNAP" -v tamx-data:/data -v tamx-backup:/back
 docker compose start tamx
 ```
 
-In Kubernetes, step 2 uses a temporary pod with the data and backup volumes (`runAsUser: 65532`). After
-the restore, set `--replicas=1` again.
+**Kubernetes**, step 2: with the StatefulSet scaled to 0, start a temporary pod that mounts the data
+volume (`data-<fullname>-0`) and the backup volume (`<fullname>-backup`) as the server's uid, then copy
+as in the Compose example:
+
+```bash
+NS=tamx; NAME=tamx; SNAP=tamx-20261201T031500Z.db
+kubectl -n $NS scale statefulset/$NAME --replicas=0
+kubectl -n $NS run tamx-restore --rm -i --restart=Never --image=alpine:3.20 --overrides='{
+  "spec": {"securityContext": {"runAsUser": 65532, "runAsGroup": 65532, "fsGroup": 65532},
+    "containers": [{"name": "tamx-restore", "image": "alpine:3.20", "stdin": true,
+      "command": ["sh", "-c", "set -e; test -f /backup/'$SNAP'; rm -f /data/tamx.db-wal /data/tamx.db-shm; cp /backup/'$SNAP' /data/tamx.db; mkdir -p /data/blobs; cp -Rn /backup/blobs/. /data/blobs/"],
+      "volumeMounts": [{"name": "data", "mountPath": "/data"}, {"name": "backup", "mountPath": "/backup"}]}],
+    "volumes": [{"name": "data", "persistentVolumeClaim": {"claimName": "data-'$NAME'-0"}},
+      {"name": "backup", "persistentVolumeClaim": {"claimName": "'$NAME'-backup"}}]}}'
+kubectl -n $NS scale statefulset/$NAME --replicas=1
+```
+
+Both volumes are ReadWriteOnce: if they sit on different nodes, the pod cannot start; then restore in
+two steps (copy the snapshot out of the backup volume with `kubectl cp` from a pod on its node).
 
 ## 7. Upgrades
 
@@ -174,6 +191,10 @@ the restore, set `--replicas=1` again.
    possible only by restoring the backup from step 1.
 4. Within API v1 changes are compatible: old clients keep working. If a client gets
    "upgrade tamx client", upgrade the client.
+5. Upgrade the server first, then the clients: a newer client may use API calls an older server does
+   not have (0.2.0's `delete`, for one). Members upgrade by replacing the `tamx` binary on each machine
+   (see [setup.md](setup.md#11-binary)); the agents' harnesses must be restarted afterwards, because a
+   running `tamx mcp` keeps the old binary. Read the release's "Upgrade notes" in the changelog first.
 
 ## 8. Monitoring
 

@@ -33,7 +33,7 @@ type workList struct {
 	Letters []listedLetter `json:"letters"`
 }
 
-var errNoList = errors.New("no list yet: run tamx inbox first, or give the letter number (e.g. acme#57)")
+var errNoList = errors.New("no list yet: run tamx inbox first, or give the letter number (e.g. corp#57)")
 
 // listPath is where the last listing of the config at cfgPath is kept.
 func listPath(cfgPath string) string {

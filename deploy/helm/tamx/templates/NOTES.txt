@@ -16,7 +16,7 @@ tamx {{ .Chart.AppVersion }} is deployed as StatefulSet {{ include "tamx.fullnam
    curl http://127.0.0.1:{{ .Values.service.port }}/readyz
 {{- end }}
 
-3. Then on your machine: tamx login --server <address> --token <token>
+3. Then on your machine: tamx login --server <address> --token -   (paste the token)
 {{- if .Values.backup.enabled }}
 
 Backups: CronJob {{ include "tamx.fullname" . }}-backup ({{ .Values.backup.schedule }}) writes to
