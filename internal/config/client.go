@@ -47,14 +47,27 @@ type Account struct {
 
 // Client is the tamx client configuration. Machine names this computer in endpoints
 // ("<harness>.<machine>"); empty means the short host name. The other top-level fields are
-// shared by all accounts.
+// shared by all accounts. MCPAttachments and MCPRules limit what an agent may do through
+// "tamx mcp" (nil means on); use MCPAttachmentsOn and MCPRulesOn to read them.
 type Client struct {
 	Machine        string    `toml:"machine,omitempty"`
 	InboxDir       string    `toml:"inbox_dir,omitempty"`
 	AllowedDirs    []string  `toml:"allowed_dirs"`
 	DefaultAccount string    `toml:"default_account,omitempty"`
+	MCPAttachments *bool     `toml:"mcp_attachments,omitempty"`
+	MCPRules       *bool     `toml:"mcp_rules,omitempty"`
 	Accounts       []Account `toml:"accounts"`
 }
+
+// MCPAttachmentsOn reports whether agents may save received attachments and attach files
+// through "tamx mcp": true unless mcp_attachments = false.
+func (c *Client) MCPAttachmentsOn() bool { return switchOn(c.MCPAttachments) }
+
+// MCPRulesOn reports whether agents get the rules tool in "tamx mcp": true unless mcp_rules = false.
+func (c *Client) MCPRulesOn() bool { return switchOn(c.MCPRules) }
+
+// switchOn reads an optional switch that is on when absent.
+func switchOn(v *bool) bool { return v == nil || *v }
 
 // legacyAccountName is the account an old single-account config is read as.
 const legacyAccountName = "default"

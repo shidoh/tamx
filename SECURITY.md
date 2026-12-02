@@ -40,7 +40,10 @@ tamx is bounded:
   built-in denies (`.env*`, keys, `.git`, `.ssh`, credential stores, hard links) and `.tamxignore`;
 - it writes only to people and groups of the teams the client has accounts in;
 - it cannot administer anything and cannot delete a letter for everyone; its `delete` removes only the
-  user's own copies, and its tool descriptions ask it to confirm deletions and rules with the user.
+  user's own copies, and its tool descriptions ask it to confirm deletions and rules with the user;
+- the client config can take more away from every agent on the machine: `mcp_attachments = false`
+  stops it from saving received files and from attaching files, and `mcp_rules = false` removes its
+  `rules` tool, so a letter cannot make it hide mail with a rule. Both are on by default.
 
 Keep secrets out of the repositories your agents work in (or list them in `.tamxignore`), allow extra
 folders sparingly, and review what your agent sends. Reports of ways around these bounds are in scope.

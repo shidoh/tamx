@@ -166,6 +166,8 @@ machine         = "laptop"        # this machine's name in endpoints; defaults t
 inbox_dir       = "~/.local/share/tamx/inbox"   # omit for the default
 allowed_dirs    = ["~/Documents/notes/team"]
 default_account = "default"
+mcp_attachments = true            # false: agents neither save received files nor attach files
+mcp_rules       = true            # false: agents get no rules tool
 
 [[accounts]]
 name       = "default"
@@ -179,6 +181,13 @@ ca_file    = "~/certs/corp-ca.pem" # optional: CA of a server with a private cer
 connection of that account uses it: commands, `tamx mcp` and `tamx self-update`. A missing file, or
 one without a PEM certificate, fails that account's calls with an error naming the file; the other
 accounts keep working.
+
+`mcp_attachments` and `mcp_rules` limit what agents can do through `tamx mcp`; both are on when
+absent, and the CLI is not affected. There is no command for them: edit `config.toml` and restart
+the agent (its `tamx mcp`). With `mcp_attachments = false` the agent's `read` saves nothing and lists
+the letter's files by name and size (you save them with `tamx read <team#id>`), and `send` and `reply`
+refuse files. With `mcp_rules = false` the agent has no `rules` tool. See
+[usage.md](usage.md#safety) for why you might turn them off.
 
 Containers and CI runners often get a random hostname, so every run would be a new endpoint. Set
 `machine` in their config (for example `machine = "ci"`): a user keeps at most 20 endpoints, and past

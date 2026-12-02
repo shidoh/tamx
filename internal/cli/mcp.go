@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/shidoh/tamx/internal/accounts"
+	"github.com/shidoh/tamx/internal/config"
 	"github.com/shidoh/tamx/internal/fileguard"
 	"github.com/shidoh/tamx/internal/mcpserver"
 )
@@ -71,6 +72,21 @@ func announce(cmd *cobra.Command, s session) {
 	}
 }
 
+// mcpOptions turns the client config's agent switches and the update notice into server options.
+func mcpOptions(cfg config.Client, notice func() string) []mcpserver.Option {
+	var opts []mcpserver.Option
+	if notice != nil {
+		opts = append(opts, mcpserver.WithNotice(notice))
+	}
+	if !cfg.MCPAttachmentsOn() {
+		opts = append(opts, mcpserver.WithoutAttachments())
+	}
+	if !cfg.MCPRulesOn() {
+		opts = append(opts, mcpserver.WithoutRules())
+	}
+	return opts
+}
+
 func newMCPCmd(deps Deps) *cobra.Command {
 	var repo, clientName string
 	cmd := &cobra.Command{
@@ -98,7 +114,7 @@ func newMCPCmd(deps Deps) *cobra.Command {
 			}
 			mcpserver.Version = Version
 			notice := func() string { return deps.updates.Notice(Version, deps.executable()) }
-			srv := mcpserver.New(s.set, guard, s.cfg.InboxDir, clientName, mcpserver.WithNotice(notice))
+			srv := mcpserver.New(s.set, guard, s.cfg.InboxDir, clientName, mcpOptions(s.cfg, notice)...)
 			return srv.Run(cmd.Context(), &mcp.StdioTransport{})
 		},
 	}

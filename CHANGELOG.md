@@ -26,6 +26,11 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
   letters still on the server (each content counted once) plus uploads not sent yet. An upload past
   it is refused with `storage_quota_exceeded`, which says how much is used and what frees space.
   Deleting letters for everyone frees their attachments.
+- Two client config switches limit what an agent can do through `tamx mcp`, as a guard against
+  prompt injection in letters. `mcp_attachments = false`: the agent's `read` saves nothing and only
+  lists the letter's files with their sizes (save them yourself with `tamx read <team#id>`), and its
+  `send` and `reply` refuse to attach files. `mcp_rules = false`: the agent has no `rules` tool, so
+  it cannot list, add or delete mail rules. Both are on when absent; the CLI is not affected.
 
 ### Fixed
 

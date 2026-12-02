@@ -11,7 +11,9 @@ import (
 type Option func(*options)
 
 type options struct {
-	notice func() string
+	notice        func() string
+	noAttachments bool
+	noRules       bool
 }
 
 // WithNotice adds the text notice returns, when not empty, to one tool result per session:

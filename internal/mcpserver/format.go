@@ -140,15 +140,35 @@ const (
 // lines, the saved file paths, and last the body between markers carrying a fresh random nonce,
 // so the body cannot fake lines outside itself.
 func FormatLetter(team string, m api.Message, paths []string) string {
+	files := ""
+	if len(paths) > 0 {
+		files = "Files:\n" + strings.Join(paths, "\n") + "\n"
+	}
+	return formatLetter(team, m, files)
+}
+
+// FormatLetterUnsaved renders a letter whose files were not saved (mcp_attachments is off): it
+// lists their names and sizes and tells how the user can save them.
+func FormatLetterUnsaved(team string, m api.Message) string {
+	if len(m.Attachments) == 0 {
+		return formatLetter(team, m, "")
+	}
+	var b strings.Builder
+	b.WriteString("Files:\n")
+	for _, a := range m.Attachments {
+		fmt.Fprintf(&b, "%s (%d bytes)\n", clean(a.Name), a.Size)
+	}
+	fmt.Fprintf(&b, "[tamx] attachments not saved: mcp_attachments is off in the tamx config; the user can save them with `tamx read %s`\n", Ref(team, m.ID))
+	return formatLetter(team, m, b.String())
+}
+
+// formatLetter renders the warning, the header lines, the files block as given, and the body.
+func formatLetter(team string, m api.Message, files string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, untrustedWarning+"\n", clean(m.From))
 	fmt.Fprintf(&b, "From: %s\nTo: %s\nDate: %s\nSubject: %s\nKind: %s\nRef: %s\n",
 		clean(m.From), cleanAll(m.To), m.CreatedAt.Local().Format(letterTimeLayout), clean(m.Subject), clean(m.Kind), Ref(team, m.ID))
-	if len(paths) > 0 {
-		b.WriteString("Files:\n")
-		b.WriteString(strings.Join(paths, "\n"))
-		b.WriteString("\n")
-	}
+	b.WriteString(files)
 	nonce := bodyNonce()
 	fmt.Fprintf(&b, bodyBeginMarker+"\n%s\n"+bodyEndMarker+"\n", nonce, escapeBody(safetext.Body(m.Body)), nonce)
 	return b.String()

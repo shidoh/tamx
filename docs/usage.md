@@ -404,6 +404,18 @@ tamx login --server https://tamx.home.example --token <token> --account home --d
   agent that may run shell commands can copy a file into the repository and attach the copy. The real
   boundary is the permission settings of your harness. Keep `allowed_dirs` short and list secrets in
   `.tamxignore`.
+- **Turn off what your agents do not need.** Two switches in the client config
+  ([setup.md](setup.md#2-client)) take tools away from every agent on this machine, whatever a letter
+  asks:
+  - `mcp_attachments = false`: the agent's `read` does not save the letter's files; it shows their
+    names and sizes and the line `attachments not saved: mcp_attachments is off in the tamx config`,
+    which tells it that you save them with `tamx read <team#id>`. Its `send` and `reply` refuse files
+    with `attachments are turned off for agents (mcp_attachments = false)`. Both directions are closed: a letter can
+    neither put files on disk for the agent to open nor make it send your files out.
+  - `mcp_rules = false`: the agent has no `rules` tool, so a letter cannot make it add a rule that
+    hides mail from you (`ignore`, `mute`, a rule into some folder) or delete your rules.
+
+  Both are on when absent. The CLI keeps every command; restart the agent after a change.
 - **The token is the password to your mailbox.** It is stored in the client config with mode 0600;
   do not commit it. If it leaks, ask an administrator for a new one ([admin.md](admin.md#users)).
 
