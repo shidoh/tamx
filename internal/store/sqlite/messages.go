@@ -235,12 +235,28 @@ func listSQL(userID int64, q store.ListQuery) (string, []any) {
 	if limit > maxListLimit {
 		limit = maxListLimit
 	}
+	base, args, order := listFilterSQL(userID, q)
+	var sb strings.Builder
+	sb.WriteString(base)
+	if q.BeforeID > 0 {
+		sb.WriteString(` AND ` + order + `<?`)
+		args = append(args, q.BeforeID)
+	}
+	sb.WriteString(` ORDER BY ` + order + ` DESC LIMIT ?`)
+	args = append(args, limit)
+	return sb.String(), args
+}
+
+// listFilterSQL builds the listing query without paging (BeforeID, ORDER BY, LIMIT); order is
+// the id column the listing sorts on. ListMessages and CountMessages share it, so their
+// filters cannot drift apart.
+func listFilterSQL(userID int64, q store.ListQuery) (string, []any, string) {
 	folder := q.Folder
 	if folder == "" {
 		folder = model.FolderInbox
 	}
 
-	cols := `SELECT m.id, m.thread_id, ` + fromExpr("su") + `, m.subject, m.kind, %s, %s,
+	cols := `SELECT m.id, m.thread_id, ` + fromExpr("su") + `, m.subject, m.kind, %s AS is_read, %s AS folder,
 		(SELECT COUNT(*) FROM attachments a WHERE a.message_id=m.id), m.created_at, m.recipients_json
 		FROM messages m JOIN users su ON su.id=m.sender_id `
 	var (
@@ -280,14 +296,15 @@ func listSQL(userID int64, q store.ListQuery) (string, []any) {
 		sb.WriteString(` AND su.name=?`)
 		args = append(args, q.From)
 	}
-	if q.BeforeID > 0 {
-		sb.WriteString(` AND ` + order + `<?`)
-		args = append(args, q.BeforeID)
-	}
-	sb.WriteString(` ORDER BY ` + order + ` DESC LIMIT ?`)
-	args = append(args, limit)
+	return sb.String(), args, order
+}
 
-	return sb.String(), args
+// CountMessages counts the letters a listing with q would show without paging, and the unread among them.
+func (d *DB) CountMessages(ctx context.Context, userID int64, q store.ListQuery) (total, unread int, err error) {
+	base, args, _ := listFilterSQL(userID, q)
+	err = d.sql.QueryRowContext(ctx,
+		`SELECT COUNT(*), COALESCE(SUM(is_read=0), 0) FROM (`+base+`)`, args...).Scan(&total, &unread)
+	return total, unread, err
 }
 
 // ListMessages lists headers newest first.
