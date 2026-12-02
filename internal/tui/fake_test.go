@@ -32,9 +32,22 @@ type fakeMailbox struct {
 	getErr  error
 	blobs   map[string][]byte
 
+	// actErr fails Delete, Move and AddRule; the calls made are recorded in deletes, moves
+	// and added.
+	actErr error
+
 	mu           sync.Mutex
 	calls        []client.ListOptions
 	gets, marked []int64
+	deletes      []api.DeleteRequest
+	moves        []movedTo
+	added        []api.Rule
+}
+
+// movedTo is one Move call.
+type movedTo struct {
+	ids    []int64
+	folder string
 }
 
 func (f *fakeMailbox) Me(ctx context.Context) (api.Me, error) {
@@ -117,17 +130,36 @@ func (f *fakeMailbox) readCalls() (gets, marked []int64) {
 	return f.gets, f.marked
 }
 
-func (f *fakeMailbox) Move(context.Context, []int64, []api.IDRange, string) (api.MoveResult, error) {
-	return api.MoveResult{}, nil
+func (f *fakeMailbox) Move(_ context.Context, ids []int64, _ []api.IDRange, folder string) (api.MoveResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.moves = append(f.moves, movedTo{ids: ids, folder: folder})
+	return api.MoveResult{}, f.actErr
 }
 
-func (f *fakeMailbox) Delete(context.Context, api.DeleteRequest) (api.DeleteResult, error) {
-	return api.DeleteResult{}, nil
+func (f *fakeMailbox) Delete(_ context.Context, r api.DeleteRequest) (api.DeleteResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.deletes = append(f.deletes, r)
+	return api.DeleteResult{}, f.actErr
 }
 
-func (f *fakeMailbox) Rules(context.Context) (api.RuleList, error)             { return f.rules, nil }
-func (f *fakeMailbox) AddRule(_ context.Context, r api.Rule) (api.Rule, error) { return r, nil }
-func (f *fakeMailbox) Directory(context.Context) (api.Directory, error)        { return api.Directory{}, nil }
+func (f *fakeMailbox) AddRule(_ context.Context, r api.Rule) (api.Rule, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.added = append(f.added, r)
+	return r, f.actErr
+}
+
+// actionCalls returns the deletes, moves and added rules so far.
+func (f *fakeMailbox) actionCalls() ([]api.DeleteRequest, []movedTo, []api.Rule) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.deletes, f.moves, f.added
+}
+
+func (f *fakeMailbox) Rules(context.Context) (api.RuleList, error)      { return f.rules, nil }
+func (f *fakeMailbox) Directory(context.Context) (api.Directory, error) { return api.Directory{}, nil }
 func (f *fakeMailbox) Version(context.Context) (api.VersionInfo, error) {
 	return api.VersionInfo{}, nil
 }

@@ -1,0 +1,240 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/shidoh/tamx/internal/api"
+	"github.com/shidoh/tamx/internal/client"
+	"github.com/shidoh/tamx/internal/mcpserver"
+	"github.com/shidoh/tamx/internal/model"
+	"github.com/shidoh/tamx/internal/safetext"
+)
+
+// promptKind is what an open prompt asks.
+type promptKind int
+
+const (
+	promptEveryone promptKind = iota // delete for everyone? y/N
+	promptMove                       // the folder to move to
+	promptMute                       // what to mute: sender, group or thread
+)
+
+// letterRef is the letter an action applies to, with what a mute rule is built from.
+type letterRef struct {
+	id     int64
+	from   string
+	groups []string
+	thread int64
+}
+
+// prompt is the question on the status line; while it is open it takes every key.
+type prompt struct {
+	kind   promptKind
+	target letterRef
+	// input is the folder typed so far and err why it was refused; both for promptMove.
+	input, err string
+}
+
+// actionMsg answers an action on letter id; gone tells that the letter left the view, so an
+// open pane of it closes.
+type actionMsg struct {
+	id   int64
+	gone bool
+	err  error
+}
+
+// isActionKey says whether k starts an action on a letter.
+func isActionKey(k string) bool { return k == "d" || k == "D" || k == "m" || k == "M" }
+
+// target is the letter an action applies to: the open one while its pane has focus, else the
+// one under the list cursor when the list has focus.
+func (a app) target() (letterRef, bool) {
+	if a.open != nil && (a.focus == focusLetter || a.focus == focusAttachments) {
+		o := a.open
+		return letterRef{id: o.msg.ID, from: o.msg.From, groups: o.groups, thread: o.msg.ThreadID}, true
+	}
+	if a.focus != focusList || len(a.list.Messages) == 0 {
+		return letterRef{}, false
+	}
+	h := a.list.Messages[a.cursor]
+	return letterRef{id: h.ID, from: h.From, groups: h.Groups, thread: h.ThreadID}, true
+}
+
+// actionKey handles d, D, m and M; ok is false when no letter is in reach of the key.
+func (a app) actionKey(k string) (m app, cmd tea.Cmd, ok bool) {
+	t, ok := a.target()
+	if !ok {
+		return a, nil, false
+	}
+	if k == "d" {
+		return a, a.runAction(t.id, true, func(ctx context.Context, mail Mailbox) error {
+			_, err := mail.Delete(ctx, api.DeleteRequest{IDs: []int64{t.id}})
+			return err
+		}), true
+	}
+	kinds := map[string]promptKind{"D": promptEveryone, "m": promptMove, "M": promptMute}
+	a.prompt = &prompt{kind: kinds[k], target: t}
+	return a, nil, true
+}
+
+// runAction runs fn against the mailbox and answers with an actionMsg for letter id.
+func (a app) runAction(id int64, gone bool, fn func(context.Context, Mailbox) error) tea.Cmd {
+	mail := a.mail()
+	return func() tea.Msg {
+		ctx, cancel := a.call()
+		defer cancel()
+		return actionMsg{id: id, gone: gone, err: fn(ctx, mail)}
+	}
+}
+
+// promptKey handles a key while a prompt is open; ctrl+c still quits.
+func (a app) promptKey(msg tea.KeyPressMsg) (app, tea.Cmd) {
+	k := msg.String()
+	switch k {
+	case "ctrl+c":
+		return a, tea.Quit
+	case "esc":
+		a.prompt = nil
+		return a, nil
+	}
+	p := *a.prompt
+	switch p.kind {
+	case promptEveryone:
+		return a.confirmKey(p.target, k)
+	case promptMove:
+		return a.moveKey(p, msg)
+	}
+	return a.muteKey(p.target, k)
+}
+
+// confirmKey answers Delete for everyone: only y or Y deletes; n or enter backs out.
+func (a app) confirmKey(t letterRef, k string) (app, tea.Cmd) {
+	switch k {
+	case "y", "Y":
+		a.prompt = nil
+		return a, a.runAction(t.id, true, func(ctx context.Context, mail Mailbox) error {
+			_, err := mail.Delete(ctx, api.DeleteRequest{IDs: []int64{t.id}, Everyone: true})
+			return err
+		})
+	case "n", "N", "enter":
+		a.prompt = nil
+	}
+	return a, nil
+}
+
+// moveKey edits the folder name; enter moves the letter once the name is valid, else the
+// prompt stays open with the reason.
+func (a app) moveKey(p prompt, msg tea.KeyPressMsg) (app, tea.Cmd) {
+	switch k := msg.String(); {
+	case k == "enter":
+		if err := model.ValidateFolder(p.input); err != nil {
+			p.err = err.Error()
+			a.prompt = &p
+			return a, nil
+		}
+		a.prompt = nil
+		id, folder := p.target.id, p.input
+		return a, a.runAction(id, true, func(ctx context.Context, mail Mailbox) error {
+			_, err := mail.Move(ctx, []int64{id}, nil, folder)
+			return err
+		})
+	case k == "backspace":
+		if r := []rune(p.input); len(r) > 0 {
+			p.input = string(r[:len(r)-1])
+		}
+	case msg.Text != "":
+		p.input += msg.Text
+	default:
+		return a, nil
+	}
+	p.err = ""
+	a.prompt = &p
+	return a, nil
+}
+
+// muteChoices are the conditions a mute of letter t can use, by the key that picks them.
+func muteChoices(t letterRef) map[string]api.Rule {
+	choices := map[string]api.Rule{}
+	if t.from != "" {
+		choices["s"] = api.Rule{From: t.from}
+	}
+	if len(t.groups) > 0 {
+		choices["g"] = api.Rule{To: t.groups[0]}
+	}
+	if t.thread != 0 {
+		choices["t"] = api.Rule{ThreadID: t.thread}
+	}
+	return choices
+}
+
+// muteKey adds the mute rule picked by k; a key that is not offered does nothing.
+func (a app) muteKey(t letterRef, k string) (app, tea.Cmd) {
+	rule, ok := muteChoices(t)[k]
+	if !ok {
+		return a, nil
+	}
+	a.prompt = nil
+	return a, a.runAction(t.id, false, func(ctx context.Context, mail Mailbox) error {
+		_, err := mail.AddRule(ctx, mcpserver.SilenceRule(rule, false))
+		return err
+	})
+}
+
+// onAction shows a refusal on the status line; after a success the view reloads and a letter
+// that left it closes its pane.
+func (a app) onAction(msg actionMsg) (app, tea.Cmd) {
+	if msg.err != nil {
+		a.actionConn = actionStatus(msg.err)
+		return a, nil
+	}
+	a.actionConn = ""
+	if msg.gone && a.open != nil && a.open.msg.ID == msg.id {
+		a.open, a.opening = nil, 0
+		if a.focus == focusLetter || a.focus == focusAttachments {
+			a.focus = focusList
+		}
+	}
+	a = a.startLoad()
+	a.counting = true
+	return a, tea.Batch(a.loadView(), a.countUnread(countedFolders(a.folders())))
+}
+
+// actionStatus is the server's refusal, or the failure of the call, as one safe line.
+func actionStatus(err error) string {
+	var apiErr *client.APIError
+	if errors.As(err, &apiErr) {
+		return connStatus(err)
+	}
+	return safetext.Line(err.Error(), maxStatusRunes)
+}
+
+// promptLine is the open prompt as the status line shows it.
+func (a app) promptLine() string {
+	p := a.prompt
+	switch p.kind {
+	case promptEveryone:
+		return "Delete for everyone? y/N"
+	case promptMove:
+		line := "Move to folder: " + safetext.Line(p.input, maxFieldRunes) + "▏"
+		if p.err != "" {
+			line += "  (" + safetext.Line(p.err, maxStatusRunes) + ")"
+		}
+		return line
+	}
+	names := map[string]string{"s": "sender", "g": "group", "t": "thread"}
+	choices := muteChoices(p.target)
+	var offered []string
+	for _, k := range []string{"s", "g", "t"} {
+		if _, ok := choices[k]; ok {
+			offered = append(offered, k+" "+names[k])
+		}
+	}
+	if len(offered) == 0 {
+		return "Nothing to mute by  (esc cancels)"
+	}
+	return "Mute: " + strings.Join(offered, " / ") + "  (esc cancels)"
+}

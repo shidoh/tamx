@@ -30,7 +30,7 @@ const (
 	// borderCells is what a pane border takes from a side, and from top plus bottom.
 	borderCells = 2
 	// keyHints is the last line of the screen.
-	keyHints = "tab pane  ↑↓ move  enter open  t thread  a attachments  esc back  q quit"
+	keyHints = "tab pane  ↑↓ move  enter open  d del  D del all  m move  M mute  t thread  a attachments  esc back  q quit"
 	// minListPaneHeight is the list pane's height, borders included, above an open letter.
 	minListPaneHeight = 4
 	// minSplitHeight is the pane height below which an open letter and the list do not share
@@ -65,7 +65,9 @@ type app struct {
 	// rules load did; each is empty once its own request succeeds.
 	listConn, countConn string
 	// letterConn says why opening, paging the thread of or marking read a letter failed.
-	letterConn    string
+	letterConn string
+	// actionConn is the server's refusal of the last delete, move or mute; empty once one succeeds.
+	actionConn    string
 	width, height int
 	focus         focus
 
@@ -94,6 +96,8 @@ type app struct {
 	// the letter asked for last.
 	open    *openLetter
 	opening int64
+	// prompt is the question open on the status line, nil when none.
+	prompt *prompt
 }
 
 // New returns the root model of the TUI.
@@ -164,6 +168,8 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.onThread(msg), nil
 	case savedMsg:
 		return a.onSaved(msg), nil
+	case actionMsg:
+		return a.onAction(msg)
 	case tickMsg:
 		return a.onTick()
 	case tea.WindowSizeMsg:
@@ -176,6 +182,14 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (a app) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	k := msg.String()
+	if a.prompt != nil {
+		return a.promptKey(msg)
+	}
+	if isActionKey(k) {
+		if m, cmd, ok := a.actionKey(k); ok {
+			return m, cmd
+		}
+	}
 	if a.focus == focusLetter || a.focus == focusAttachments || k == "t" || k == "a" {
 		if m, cmd, ok := a.letterKey(k); ok {
 			return m, cmd
@@ -296,8 +310,11 @@ func (a app) mainHeights(h int) (list, letter int) {
 // statusLine joins what went wrong: the account's /me, then the last list load, then the
 // last count, the same failure shown once.
 func (a app) statusLine() string {
+	if a.prompt != nil {
+		return a.promptLine()
+	}
 	var parts []string
-	for _, s := range []string{a.status, a.listConn, a.countConn, a.letterConn} {
+	for _, s := range []string{a.status, a.listConn, a.countConn, a.letterConn, a.actionConn} {
 		if s != "" && !slices.Contains(parts, s) {
 			parts = append(parts, s)
 		}
