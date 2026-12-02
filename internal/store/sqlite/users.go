@@ -118,6 +118,18 @@ func (d *DB) UserByToken(ctx context.Context, token string) (store.User, error) 
 	return u, err
 }
 
+// UserByID finds the enabled, not deleted user with the id; anyone else is ErrNotFound.
+func (d *DB) UserByID(ctx context.Context, id int64) (store.User, error) {
+	var u store.User
+	err := d.sql.QueryRowContext(ctx,
+		`SELECT id, name, is_admin FROM users WHERE id=? AND disabled=0 AND deleted_at IS NULL`, id).
+		Scan(&u.ID, &u.Name, &u.Admin)
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.User{}, fmt.Errorf("%w: user %d", store.ErrNotFound, id)
+	}
+	return u, err
+}
+
 // ListUsers lists every user, disabled ones included and deleted ones not, with their endpoints, sorted by name.
 func (d *DB) ListUsers(ctx context.Context) ([]store.UserInfo, error) {
 	rows, err := d.sql.QueryContext(ctx,

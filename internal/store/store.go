@@ -39,6 +39,8 @@ type Store interface {
 	RotateToken(ctx context.Context, actor int64, name string) (string, error)
 	// UserByToken finds the owner of the token; a disabled user is ErrUnauthorized.
 	UserByToken(ctx context.Context, token string) (User, error)
+	// UserByID finds an enabled, not deleted user; a disabled or deleted one is ErrNotFound.
+	UserByID(ctx context.Context, id int64) (User, error)
 	ListUsers(ctx context.Context) ([]UserInfo, error)
 	SetDisabled(ctx context.Context, actor int64, name string, disabled bool) error
 	SetAdmin(ctx context.Context, actor int64, name string, admin bool) error

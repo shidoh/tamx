@@ -97,3 +97,52 @@ func TestUserByTokenUnknown(t *testing.T) {
 	_, err := db.UserByToken(context.Background(), "nope")
 	require.ErrorIs(t, err, store.ErrUnauthorized)
 }
+
+func TestUserByID(t *testing.T) {
+	ctx := context.Background()
+	db := openTest(t)
+	token, err := db.CreateUser(ctx, 0, "sam", true)
+	require.NoError(t, err)
+	created, err := db.UserByToken(ctx, token)
+	require.NoError(t, err)
+
+	u, err := db.UserByID(ctx, created.ID)
+	require.NoError(t, err)
+	require.Equal(t, created.ID, u.ID)
+	require.Equal(t, "sam", u.Name)
+	require.True(t, u.Admin)
+}
+
+func TestUserByIDDisabled(t *testing.T) {
+	ctx := context.Background()
+	db := openTest(t)
+	token, err := db.CreateUser(ctx, 0, "sam", false)
+	require.NoError(t, err)
+	u, err := db.UserByToken(ctx, token)
+	require.NoError(t, err)
+	require.NoError(t, db.SetDisabled(ctx, 0, "sam", true))
+
+	_, err = db.UserByID(ctx, u.ID)
+	require.ErrorIs(t, err, store.ErrNotFound)
+}
+
+func TestUserByIDDeleted(t *testing.T) {
+	ctx := context.Background()
+	db := openTest(t)
+	_, err := db.CreateUser(ctx, 0, "root", true)
+	require.NoError(t, err)
+	token, err := db.CreateUser(ctx, 0, "sam", false)
+	require.NoError(t, err)
+	u, err := db.UserByToken(ctx, token)
+	require.NoError(t, err)
+	require.NoError(t, db.DeleteUser(ctx, 0, "sam"))
+
+	_, err = db.UserByID(ctx, u.ID)
+	require.ErrorIs(t, err, store.ErrNotFound)
+}
+
+func TestUserByIDUnknown(t *testing.T) {
+	db := openTest(t)
+	_, err := db.UserByID(context.Background(), 4242)
+	require.ErrorIs(t, err, store.ErrNotFound)
+}
