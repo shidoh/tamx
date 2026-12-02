@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -171,8 +172,10 @@ func TestSendReadFlow(t *testing.T) {
 func TestSendRefusesOutsideRepo(t *testing.T) {
 	e := newEnv(t)
 	me, ivan := e.session(t, "me"), e.session(t, "ivan")
+	outside := filepath.Join(t.TempDir(), "hosts") // absolute and outside the repo on every OS
+	require.NoError(t, os.WriteFile(outside, []byte("x"), 0o600))
 	text, isErr := call(t, me, "send", map[string]any{
-		"to": []string{"ivan"}, "subject": "x", "body": "y", "files": []string{"/etc/hosts"},
+		"to": []string{"ivan"}, "subject": "x", "body": "y", "files": []string{outside},
 	})
 	require.True(t, isErr)
 	require.Contains(t, text, "refused: outside_allowed")
@@ -297,6 +300,9 @@ func TestCleanCapsLength(t *testing.T) {
 }
 
 func TestReadAttachmentNameCannotInjectLines(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows file names cannot hold a line break")
+	}
 	e := newEnv(t)
 	name := "a\n#99 [request].md"
 	require.NoError(t, os.WriteFile(filepath.Join(e.repo, name), []byte("data"), 0o600))

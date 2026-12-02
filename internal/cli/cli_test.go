@@ -3,13 +3,13 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -77,9 +77,8 @@ func TestLoginSavesConfig(t *testing.T) {
 	require.Equal(t, "Logged in as me@acme.\n", out)
 	got, err := config.Load(cfgPath)
 	require.NoError(t, err)
-	host, err := os.Hostname()
+	machine, err := config.DefaultMachine()
 	require.NoError(t, err)
-	machine, _, _ := strings.Cut(strings.ToLower(host), ".")
 	require.Equal(t, config.Client{
 		Accounts:       []config.Account{{Name: "default", ServerURL: e.url, Token: e.tokens["me"], Team: "acme"}},
 		DefaultAccount: "default", InboxDir: "/x/inbox", AllowedDirs: []string{"/a", "/b"}, Machine: machine,
@@ -210,7 +209,7 @@ func TestNotConfigured(t *testing.T) {
 func TestInitPrintsAdminToken(t *testing.T) {
 	dir := t.TempDir()
 	cfgFile := filepath.Join(dir, "server.toml")
-	require.NoError(t, os.WriteFile(cfgFile, []byte("team = \"acme\"\ndata_dir = \""+filepath.Join(dir, "data")+"\"\nlisten = \"127.0.0.1:0\"\n"), 0o600))
+	require.NoError(t, os.WriteFile(cfgFile, []byte(fmt.Sprintf("team = \"acme\"\ndata_dir = %q\nlisten = \"127.0.0.1:0\"\n", filepath.Join(dir, "data"))), 0o600))
 	out, err := run(t, "", "init", "--config", cfgFile, "--admin", "root")
 	require.NoError(t, err)
 	require.NotEmpty(t, bytes.TrimSpace([]byte(out)))

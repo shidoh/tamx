@@ -49,7 +49,8 @@ func setup(t *testing.T) env {
 func TestCheck(t *testing.T) {
 	e := setup(t)
 	link := filepath.Join(e.repo, "docs", "link.md")
-	if err := os.Symlink("/etc/hosts", link); err != nil {
+	outside := filepath.Join(e.base, "outside.md") // absolute, outside every root, on every OS
+	if err := os.Symlink(outside, link); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 	require.NoError(t, os.Symlink(filepath.Join(e.repo, "docs", "report.md"), filepath.Join(e.repo, "docs", "inner.md")))
@@ -65,7 +66,7 @@ func TestCheck(t *testing.T) {
 		{"relative ok", "docs/report.md", ""},
 		{"absolute in repo ok", filepath.Join(e.repo, "docs", "report.md"), ""},
 		{"allowed dir ok", filepath.Join(e.vault, "note.md"), ""},
-		{"etc hosts", "/etc/hosts", ReasonOutsideAllowed},
+		{"absolute outside", outside, ReasonOutsideAllowed},
 		{"ignored dir", "secret/a.md", ReasonTamxignore},
 		{"ignored glob", "db.dump", ReasonTamxignore},
 		{"env", ".env.local", ReasonBuiltin},
@@ -177,7 +178,7 @@ func TestCheckDirectoryAndMissing(t *testing.T) {
 	_, err = g.Check("docs/nope.md")
 	require.Error(t, err)
 	require.False(t, errors.As(err, &de))
-	_, err = g.Check("/nonexistent-tamx-dir/x")
+	_, err = g.Check(filepath.Join(e.base, "nonexistent-tamx-dir", "x"))
 	require.True(t, errors.As(err, &de))
 	require.Equal(t, ReasonOutsideAllowed, de.Reason)
 }

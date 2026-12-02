@@ -312,11 +312,10 @@ func TestLoadDefaultsMachineToShortHostname(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	host, err := os.Hostname()
+	want, err := DefaultMachine()
 	if err != nil {
-		t.Fatalf("Hostname: %v", err)
+		t.Fatalf("DefaultMachine: %v", err)
 	}
-	want, _, _ := strings.Cut(strings.ToLower(host), ".")
 	if got.Machine != want || want == "" {
 		t.Fatalf("Machine: got %q, want %q", got.Machine, want)
 	}

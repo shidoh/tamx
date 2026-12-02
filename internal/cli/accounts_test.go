@@ -1,6 +1,7 @@
 package cli_test
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -100,7 +101,7 @@ func TestCLIAccountsSendInboxRead(t *testing.T) {
 func TestLegacyConfigStillWorks(t *testing.T) {
 	e := newEnv(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
-	body := "server_url = \"" + e.url + "\"\ntoken = \"" + e.tokens["me"] + "\"\nmachine = \"laptop\"\ninbox_dir = \"" + t.TempDir() + "\"\n"
+	body := fmt.Sprintf("server_url = %q\ntoken = %q\nmachine = \"laptop\"\ninbox_dir = %q\n", e.url, e.tokens["me"], t.TempDir())
 	require.NoError(t, os.WriteFile(cfgPath, []byte(body), 0o600))
 	out, err := run(t, cfgPath, "send", "--to", "ivan@acme", "--subject", "s", "--body", "b")
 	require.NoError(t, err)

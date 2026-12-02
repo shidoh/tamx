@@ -13,6 +13,7 @@ func TestFindRepoRootStopsAtHome(t *testing.T) {
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir reads it on Windows
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".git"), 0o755))
 	require.NoError(t, os.MkdirAll(filepath.Join(home, "work", "notarepo"), 0o755))
 	require.Equal(t, "", FindRepoRoot(filepath.Join(home, "work", "notarepo")))
