@@ -103,6 +103,21 @@ func TestReplace(t *testing.T) {
 	require.Len(t, entries, 1, "no staging or old file left behind")
 }
 
+// A tamx 0.3.0 stages the download as .tamx-update-<random>[.exe] and runs its `version`:
+// the new binary must recognize that name to answer with the bare version.
+func TestIsStagedMatchesStagedNames(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "tamx")
+	staged, err := update.Stage(exe, func(*os.File) error { return nil })
+	require.NoError(t, err)
+	require.True(t, update.IsStaged(staged))
+	require.True(t, update.IsStaged(filepath.Join(dir, ".tamx-update-123456")))
+	require.True(t, update.IsStaged(filepath.Join(dir, ".tamx-update-123456.exe")))
+	require.False(t, update.IsStaged(exe))
+	require.False(t, update.IsStaged(filepath.Join(dir, "tamx.exe")))
+	require.False(t, update.IsStaged(filepath.Join(dir, ".tamx-update-1", "tamx")))
+}
+
 func TestStageRemovesFileOnError(t *testing.T) {
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "tamx")

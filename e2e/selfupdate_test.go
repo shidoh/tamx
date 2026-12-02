@@ -70,7 +70,7 @@ func TestSelfUpdate(t *testing.T) {
 	out, _ = runBin(t, oldBin, env, "self-update")
 	require.Contains(t, out, "Updated tamx 0.0.1 -> 9.9.9")
 	out, _ = runBin(t, oldBin, env, "version")
-	require.Equal(t, "9.9.9", out)
+	require.Equal(t, "Client Version: 9.9.9", strings.SplitN(out, "\n", 2)[0])
 
 	out, stderr = runBin(t, oldBin, env, "self-update")
 	require.Contains(t, out, "up to date")
