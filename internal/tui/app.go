@@ -121,6 +121,8 @@ type app struct {
 	// tab is the tab shown and adm the state of the Admin tab.
 	tab tab
 	adm adminView
+	// adminChanges counts the admin changes under way; A waits for them.
+	adminChanges int
 }
 
 // New returns the root model of the TUI.
@@ -290,6 +292,9 @@ func (a app) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case k == "2" && a.isAdmin():
 		return a.openAdminTab()
 	case k == "A" && len(a.opts.Accounts) > 1:
+		if a, ok := a.switchAllowed(); !ok {
+			return a, nil
+		}
 		return a.switchAccount()
 	case k == "c":
 		return a.newLetter()

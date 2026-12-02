@@ -35,6 +35,9 @@ const auditLimit = 100
 // notAdminStatus replaces the Admin tab when the server refuses an admin call with 403.
 const notAdminStatus = "not an administrator any more"
 
+// waitAdminStatus answers A while an admin change is under way.
+const waitAdminStatus = "wait for the admin change to finish"
+
 // issuedToken is a token just made for user name, shown once in a box.
 type issuedToken struct{ name, token string }
 
@@ -116,10 +119,12 @@ func (a app) loadAdmin(s adminSection) tea.Cmd {
 }
 
 // runAdmin makes a change with the admin API; done is the notice shown once it succeeds and
-// tokenFor the user a token the call returns belongs to.
-func (a app) runAdmin(done, tokenFor string, call func(context.Context, Admin) (string, error)) tea.Cmd {
+// tokenFor the user a token the call returns belongs to. The change counts as under way until
+// its answer comes.
+func (a app) runAdmin(done, tokenFor string, call func(context.Context, Admin) (string, error)) (app, tea.Cmd) {
 	adm, gen := a.account().Admin, a.gen
-	return func() tea.Msg {
+	a.adminChanges++
+	return a, func() tea.Msg {
 		ctx, cancel := a.call()
 		defer cancel()
 		token, err := call(ctx, adm)
@@ -138,12 +143,37 @@ func isForbidden(err error) bool {
 	return errors.As(err, &apiErr) && apiErr.Status == http.StatusForbidden
 }
 
-// lostAdmin hides the Admin tab after a 403 and goes back to the mail.
+// lostAdmin hides the Admin tab after a 403 and goes back to the mail; a token box still open
+// stays on screen until it is closed, for the token is already issued.
 func (a app) lostAdmin() app {
 	me := *a.me
 	me.Admin = false
-	a.me, a.tab, a.adm, a.status = &me, tabMail, adminView{}, notAdminStatus
+	a.me, a.adm, a.status = &me, adminView{token: a.adm.token}, notAdminStatus
+	if a.adm.token == nil {
+		a.tab = tabMail
+	}
 	return a
+}
+
+// closeToken closes the token box and reloads the section the change left behind, or goes
+// back to the mail when the rights were lost meanwhile.
+func (a app) closeToken() (app, tea.Cmd) {
+	a.adm.token = nil
+	if !a.isAdmin() {
+		a.tab = tabMail
+		return a, nil
+	}
+	return a, a.loadAdmin(a.adm.section)
+}
+
+// switchAllowed says whether A may open the next account: not while an admin change is under
+// way, whose answer (perhaps a new token) would otherwise be dropped. When not, it says so.
+func (a app) switchAllowed() (app, bool) {
+	if a.adminChanges > 0 {
+		a.notice = waitAdminStatus
+		return a, false
+	}
+	return a, true
 }
 
 // onAdminLoaded shows a loaded section; a failure keeps what is shown and says why.
@@ -171,9 +201,10 @@ func (a app) onAdminLoaded(msg adminLoadedMsg) app {
 	return a
 }
 
-// onAdminDone shows the refusal of a change, or its notice and any new token, and reloads the
-// section.
+// onAdminDone shows the refusal of a change, or its notice and reloads the section. A new token
+// opens the Admin tab with the token box, and the reload waits until the box closes.
 func (a app) onAdminDone(msg adminDoneMsg) (app, tea.Cmd) {
+	a.adminChanges = max(a.adminChanges-1, 0)
 	if msg.err != nil {
 		if isForbidden(msg.err) {
 			return a.lostAdmin(), nil
@@ -184,6 +215,8 @@ func (a app) onAdminDone(msg adminDoneMsg) (app, tea.Cmd) {
 	a.adm.conn, a.notice = "", msg.done
 	if msg.token != "" {
 		a.adm.token = &issuedToken{name: msg.tokenFor, token: msg.token}
+		a.tab, a.prompt = tabAdmin, nil
+		return a, nil
 	}
 	return a, a.loadAdmin(a.adm.section)
 }
@@ -207,7 +240,7 @@ func (a app) adminKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a, tea.Quit
 	case a.adm.token != nil:
 		if k == "esc" || k == "enter" {
-			a.adm.token = nil
+			return a.closeToken()
 		}
 		return a, nil
 	case a.adm.prompt != nil:
@@ -220,6 +253,9 @@ func (a app) adminKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		a.tab = tabMail
 	case "A":
 		if len(a.opts.Accounts) > 1 {
+			if a, ok := a.switchAllowed(); !ok {
+				return a, nil
+			}
 			return a.switchAccount()
 		}
 	case "left", "right", "u", "g", "l":
@@ -328,7 +364,7 @@ func (a app) userKey(k string) (app, tea.Cmd) {
 		return a.ask(adminPrompt{
 			question: "New token for " + shown + "? The old one stops working. y/N",
 			onYes: func(a app) (app, tea.Cmd) {
-				return a, a.runAdmin("New token for "+shown+".", name, func(ctx context.Context, adm Admin) (string, error) {
+				return a.runAdmin("New token for "+shown+".", name, func(ctx context.Context, adm Admin) (string, error) {
 					return adm.AdminRotateToken(ctx, name)
 				})
 			},
@@ -338,20 +374,20 @@ func (a app) userKey(k string) (app, tea.Cmd) {
 		if u.Disabled {
 			action, done = "enable", "Enabled "+shown+"."
 		}
-		return a, a.runAdmin(done, "", change(func(ctx context.Context, adm Admin) error {
+		return a.runAdmin(done, "", change(func(ctx context.Context, adm Admin) error {
 			return adm.AdminUserAction(ctx, name, action)
 		}))
 	case "x":
 		return a.ask(adminPrompt{question: "Remove endpoint of " + shown + ":", typing: true,
 			onText: func(a app, ep string) (app, tea.Cmd) {
-				return a, a.runAdmin("Removed endpoint "+safeLine(ep)+" of "+shown+".", "",
+				return a.runAdmin("Removed endpoint "+safeLine(ep)+" of "+shown+".", "",
 					change(func(ctx context.Context, adm Admin) error { return adm.AdminRemoveEndpoint(ctx, name, ep) }))
 			}})
 	case "d":
 		return a.ask(adminPrompt{
 			question: "Delete user " + shown + "? Sent letters stay, the name stays taken. y/N",
 			onYes: func(a app) (app, tea.Cmd) {
-				return a, a.runAdmin("Deleted "+shown+".", "",
+				return a.runAdmin("Deleted "+shown+".", "",
 					change(func(ctx context.Context, adm Admin) error { return adm.AdminDeleteUser(ctx, name) }))
 			},
 		})
@@ -364,7 +400,7 @@ func (a app) userKey(k string) (app, tea.Cmd) {
 func askAdminFlag(a app, name string) (app, tea.Cmd) {
 	create := func(admin bool) func(app) (app, tea.Cmd) {
 		return func(a app) (app, tea.Cmd) {
-			return a, a.runAdmin("Created "+safeLine(name)+".", name, func(ctx context.Context, adm Admin) (string, error) {
+			return a.runAdmin("Created "+safeLine(name)+".", name, func(ctx context.Context, adm Admin) (string, error) {
 				return adm.AdminCreateUser(ctx, name, admin)
 			})
 		}
@@ -379,7 +415,7 @@ func (a app) groupKey(k string) (app, tea.Cmd) {
 	if k == "n" {
 		return a.ask(adminPrompt{question: "New group name:", typing: true,
 			onText: func(a app, name string) (app, tea.Cmd) {
-				return a, a.runAdmin("Group "+safeLine(name)+" created.", "",
+				return a.runAdmin("Group "+safeLine(name)+" created.", "",
 					change(func(ctx context.Context, adm Admin) error { return adm.AdminCreateGroup(ctx, name) }))
 			}})
 	}
@@ -393,7 +429,7 @@ func (a app) groupKey(k string) (app, tea.Cmd) {
 	case "d":
 		return a.ask(adminPrompt{question: "Delete group " + shown + "? y/N",
 			onYes: func(a app) (app, tea.Cmd) {
-				return a, a.runAdmin("Group "+shown+" deleted.", "",
+				return a.runAdmin("Group "+shown+" deleted.", "",
 					change(func(ctx context.Context, adm Admin) error { return adm.AdminDeleteGroup(ctx, g) }))
 			}})
 	case "o":
@@ -402,7 +438,7 @@ func (a app) groupKey(k string) (app, tea.Cmd) {
 		if open {
 			done = "Group " + shown + " is open."
 		}
-		return a, a.runAdmin(done, "", change(func(ctx context.Context, adm Admin) error {
+		return a.runAdmin(done, "", change(func(ctx context.Context, adm Admin) error {
 			return adm.AdminSetGroupOpen(ctx, g, open)
 		}))
 	case "a", "r", "m", "M":
@@ -437,7 +473,7 @@ func memberChanges(shown string) map[string]memberChange {
 func memberPrompt(k, g string) adminPrompt {
 	c := memberChanges(safeLine(g))[k]
 	return adminPrompt{question: c.question, typing: true, onText: func(a app, user string) (app, tea.Cmd) {
-		return a, a.runAdmin(c.done(safeLine(user)), "", change(func(ctx context.Context, adm Admin) error {
+		return a.runAdmin(c.done(safeLine(user)), "", change(func(ctx context.Context, adm Admin) error {
 			return c.call(ctx, adm, g, user)
 		}))
 	}}

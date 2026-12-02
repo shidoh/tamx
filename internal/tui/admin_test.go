@@ -186,12 +186,13 @@ func TestCreateUserShowsTokenOnce(t *testing.T) {
 	require.Contains(t, m.View().Content, "Make alex an administrator? y/N")
 	m, _ = send(t, m, key('n'))
 
-	require.Equal(t, []string{"users", "create-user alex", "users"}, adm.recorded(), "the users reload after the change")
+	require.Equal(t, []string{"users", "create-user alex"}, adm.recorded(), "the reload waits for the box to close")
 	content := m.View().Content
 	require.Contains(t, content, "tamx_secret_token_123")
 	require.Contains(t, content, "copy it now, it is not shown again")
 
 	m, _ = send(t, m, escKey)
+	require.Equal(t, []string{"users", "create-user alex", "users"}, adm.recorded(), "the users reload once the box closes")
 
 	require.NotContains(t, m.View().Content, "tamx_secret_token_123")
 	require.NotContains(t, m.View().Content, "copy it now")
@@ -426,4 +427,74 @@ func TestTokenBoxOnNarrowTerminal(t *testing.T) {
 
 	m, _ = send(t, m, tea.WindowSizeMsg{Width: 20, Height: 3})
 	require.NotPanics(t, func() { _ = m.View() })
+}
+
+// twoAdminAccounts is twoAccounts with sam an administrator of the first, behind adm.
+func twoAdminAccounts(adm *fakeAdmin) Options {
+	o := twoAccounts(&fakeMailbox{me: api.Me{Name: "sam", Team: "acme", Admin: true}},
+		&fakeMailbox{me: api.Me{Name: "jack", Team: "club"}})
+	o.Accounts[0].Admin = adm
+	return o
+}
+
+func TestAccountSwitchWaitsForAdminChange(t *testing.T) {
+	adm := twoUsers()
+	adm.token = "rotated_token_789"
+	m := openAdmin(t, twoAdminAccounts(adm))
+	m, _ = send(t, m, key('t'))
+	m, pending := m.Update(key('y'))
+
+	m, _ = send(t, m, key('A'))
+	require.Contains(t, m.View().Content, "tamx · sam@acme", "no switch in the Admin tab")
+	require.Contains(t, m.View().Content, "wait for the admin change to finish")
+	m, _ = send(t, m, key('1'))
+	m, _ = send(t, m, key('A'))
+	require.Contains(t, m.View().Content, "tamx · sam@acme", "no switch in the mail either")
+	require.Contains(t, m.View().Content, "wait for the admin change to finish")
+
+	m, _ = drive(t, m, pending)
+	require.Contains(t, m.View().Content, "rotated_token_789")
+	m, _ = send(t, m, escKey)
+	m, _ = send(t, m, key('A'))
+	require.Contains(t, m.View().Content, "tamx · jack@club", "the switch works once the change is done")
+}
+
+func TestTokenShownWhenItArrivesOnMailTab(t *testing.T) {
+	adm := twoUsers()
+	adm.token = "tamx_new_token"
+	m := openAdmin(t, adminOptions(&fakeMailbox{}, adm))
+	m, _ = send(t, m, key('n'))
+	m = typeText(t, m, "alex")
+	m, _ = send(t, m, enterKey)
+	m, pending := m.Update(key('n'))
+	m, _ = send(t, m, key('1'))
+	require.Equal(t, tabMail, m.(app).tab)
+
+	m, _ = drive(t, m, pending)
+
+	require.Equal(t, tabAdmin, m.(app).tab, "the Admin tab opens for the token")
+	require.Contains(t, m.View().Content, "tamx_new_token")
+	require.Equal(t, []string{"users", "create-user alex"}, adm.recorded())
+	m, _ = send(t, m, enterKey)
+	require.Equal(t, []string{"users", "create-user alex", "users"}, adm.recorded())
+}
+
+func TestLostAdminKeepsTokenBox(t *testing.T) {
+	adm := twoUsers()
+	adm.token = "kept_token"
+	m := openAdmin(t, adminOptions(&fakeMailbox{}, adm))
+	m, _ = send(t, m, key('t'))
+	m, _ = send(t, m, key('y'))
+	require.Contains(t, m.View().Content, "kept_token")
+
+	forbidden := &client.APIError{Status: http.StatusForbidden, Code: "forbidden"}
+	m, _ = send(t, m, adminLoadedMsg{gen: m.(app).gen, section: sectionUsers, err: forbidden})
+
+	require.Contains(t, m.View().Content, "kept_token", "the token stays until the box closes")
+	calls := adm.recorded()
+	m, _ = send(t, m, escKey)
+	require.Equal(t, tabMail, m.(app).tab)
+	require.NotContains(t, m.View().Content, "kept_token")
+	require.Contains(t, m.View().Content, notAdminStatus)
+	require.Equal(t, calls, adm.recorded(), "no reload once the rights are gone")
 }
