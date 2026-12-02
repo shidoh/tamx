@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"io"
+	"sync"
 	"time"
 
 	"github.com/shidoh/tamx/internal/api"
@@ -10,11 +11,19 @@ import (
 )
 
 // fakeMailbox answers Me with me (or meErr); with hang, Me waits for its context to end.
-// Every other call returns zero values.
+// List records its options and answers from lists (by folder), unread counts from unread
+// (by folder), or listErr; Rules answers rules. Every other call returns zero values.
 type fakeMailbox struct {
-	me    api.Me
-	meErr error
-	hang  bool
+	me      api.Me
+	meErr   error
+	hang    bool
+	rules   api.RuleList
+	lists   map[string]api.MessageList
+	unread  map[string]int
+	listErr error
+
+	mu    sync.Mutex
+	calls []client.ListOptions
 }
 
 func (f *fakeMailbox) Me(ctx context.Context) (api.Me, error) {
@@ -25,8 +34,33 @@ func (f *fakeMailbox) Me(ctx context.Context) (api.Me, error) {
 	return f.me, f.meErr
 }
 
-func (f *fakeMailbox) List(context.Context, client.ListOptions) (api.MessageList, error) {
-	return api.MessageList{}, nil
+func (f *fakeMailbox) List(_ context.Context, o client.ListOptions) (api.MessageList, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, o)
+	if f.listErr != nil {
+		return api.MessageList{}, f.listErr
+	}
+	if o.Unread {
+		return api.MessageList{Unread: f.unread[o.Folder]}, nil
+	}
+	return f.lists[o.Folder], nil
+}
+
+// listCalls returns the List calls made since the last call to it.
+func (f *fakeMailbox) listCalls() []client.ListOptions {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := f.calls
+	f.calls = nil
+	return out
+}
+
+// set changes the answers of List under the lock, for a test between two polls.
+func (f *fakeMailbox) set(fn func(*fakeMailbox)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	fn(f)
 }
 
 func (f *fakeMailbox) Get(context.Context, int64) (api.Message, error) { return api.Message{}, nil }
@@ -40,7 +74,7 @@ func (f *fakeMailbox) Delete(context.Context, api.DeleteRequest) (api.DeleteResu
 	return api.DeleteResult{}, nil
 }
 
-func (f *fakeMailbox) Rules(context.Context) (api.RuleList, error)             { return api.RuleList{}, nil }
+func (f *fakeMailbox) Rules(context.Context) (api.RuleList, error)             { return f.rules, nil }
 func (f *fakeMailbox) AddRule(_ context.Context, r api.Rule) (api.Rule, error) { return r, nil }
 func (f *fakeMailbox) Directory(context.Context) (api.Directory, error)        { return api.Directory{}, nil }
 func (f *fakeMailbox) Version(context.Context) (api.VersionInfo, error) {
