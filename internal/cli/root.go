@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/shidoh/tamx/internal/safetext"
+	"github.com/shidoh/tamx/internal/update"
 )
 
 // Version is set from main via -ldflags -X main.version.
@@ -24,10 +25,15 @@ type Deps struct {
 	ConfigPath string
 	// HTTP is the client used for API calls; nil means a client without a global timeout.
 	HTTP *http.Client
+	// Executable is the binary self-update replaces; empty means the running one.
+	Executable string
+	// updates remembers the servers' versions for the update notice; NewRoot sets it.
+	updates *update.Recorder
 }
 
 // NewRoot builds the root command.
 func NewRoot(deps Deps) *cobra.Command {
+	deps = withRecorder(deps)
 	root := &cobra.Command{Use: "tamx", SilenceUsage: true, SilenceErrors: true}
 	root.SetOut(deps.Stdout)
 	root.SetErr(deps.Stderr)
@@ -55,6 +61,7 @@ func NewRoot(deps Deps) *cobra.Command {
 		newHealthcheckCmd(),
 		newAdminCmd(deps),
 		newGroupCmd(deps),
+		newSelfUpdateCmd(deps),
 	)
 	return root
 }
@@ -82,10 +89,15 @@ func Execute() int {
 // Run runs the CLI with args and returns the exit code. An error is printed as one cleaned
 // line: it can quote text from a server (a JSON decode error quotes the offending key).
 func Run(deps Deps, args []string) int {
+	deps = withRecorder(deps)
 	root := NewRoot(deps)
 	root.SetArgs(args)
-	if err := root.Execute(); err != nil {
+	cmd, err := root.ExecuteC()
+	if err != nil {
 		fmt.Fprintln(deps.Stderr, "error:", safetext.Line(err.Error(), maxErrorRunes))
+	}
+	printNotice(deps, cmd)
+	if err != nil {
 		return 1
 	}
 	return 0

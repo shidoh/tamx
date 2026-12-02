@@ -35,6 +35,8 @@ jobs:
           args: release --clean --release-notes ${{ runner.temp }}/release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Homebrew tap and Scoop bucket; empty until the secret exists (see .goreleaser.yaml).
+          TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
 
   image:
     needs: binaries # publish the image only after tests and binaries succeeded

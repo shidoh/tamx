@@ -40,7 +40,8 @@ tamx login --server https://tamx.example.com --token - < admin-token
 claude mcp add --scope user tamx -- tamx mcp --client claude-code
 ```
 
-Then ask the agent: *"Who can I write to on tamx?"*
+Then ask the agent: *"Who can I write to on tamx?"* Later, `tamx self-update` fetches new versions
+from your server; tamx tells you when one is out.
 
 > [!NOTE]
 > macOS binaries are not signed: `xattr -d com.apple.quarantine tamx`.

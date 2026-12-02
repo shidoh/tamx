@@ -6,6 +6,7 @@ listen     = "0.0.0.0:8443"
 data_dir   = "/data"
 team       = "corp"         # change: the part after "@" in addresses
 log_format = "json"
+clients_dir = "/clients"    # the image ships tamx binaries for `tamx self-update`
 
 # Limits; keep max_attachment in line with the proxy body limit.
 # max_body        = 65536

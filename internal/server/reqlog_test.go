@@ -14,7 +14,7 @@ func TestRequestLogNamesUserAndRemote(t *testing.T) {
 	var buf bytes.Buffer
 	log, err := NewLogger("text", &buf)
 	require.NoError(t, err)
-	srv := httptest.NewServer(newHandler(e.cfg, e.db, e.blobs, log))
+	srv := httptest.NewServer(newHandler(e.cfg, e.db, e.blobs, log, nil))
 	t.Cleanup(srv.Close)
 
 	req, err := http.NewRequest(http.MethodGet, srv.URL+"/api/v1/me", nil)

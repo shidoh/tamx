@@ -419,4 +419,6 @@ tamx login --server https://tamx.home.example --token <token> --account home --d
 | `[tamx] account <name> unavailable: <error>` | That server did not answer; other accounts' letters are still shown. Check the network and the `server_url` in the config. |
 | `accounts X and Y both use team T` (config does not load) | Two accounts have the same team. Remove one from the config, or keep two configs and choose between them with `TAMX_CONFIG`. |
 | `account X already uses team T` (on `login`) | You tried to add a second account of a team that you already have. Same fix. |
+| `self-update: … is plain HTTP …` | The server is `http://` on another machine, so the download could be swapped on the way. Ask for HTTPS, or pass `--allow-http` if you trust the network. |
+| `self-update: not_found: this server does not hand out tamx binaries …` | The administrator has not set `clients_dir`. Download the release archive instead ([setup.md](setup.md#11-binary)). |
 | `unauthorized: token rejected: user is disabled or token is invalid` | The token is wrong or was rotated, or the user is disabled. Run `tamx login` with a current token or ask an administrator. |

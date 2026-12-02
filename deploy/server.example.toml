@@ -17,6 +17,10 @@ team = "corp"
 # tls_cert = "/etc/tamx/fullchain.pem"
 # tls_key  = "/etc/tamx/privkey.pem"
 
+# tamx binaries handed out for `tamx self-update`: a VERSION file and tamx_<os>_<arch>.gz files.
+# The official image ships them in /clients. Unset: the server hands out none.
+# clients_dir = "/clients"
+
 # Log format: "text" (default) or "json" (JSON lines on stdout).
 # log_format = "text"
 

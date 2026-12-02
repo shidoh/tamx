@@ -64,6 +64,9 @@ type Config struct {
 	// MaxPendingUploads caps the uploads of one user not yet attached to a letter he sent.
 	MaxPendingUploads int    `toml:"max_pending_uploads"`
 	LogFormat         string `toml:"log_format"`
+	// ClientsDir holds tamx binaries handed out for `tamx self-update` (VERSION and
+	// tamx_<os>_<arch>.gz); empty means the server hands out none.
+	ClientsDir string `toml:"clients_dir"`
 }
 
 // TLSEnabled reports whether both TLS files are configured.
@@ -137,21 +140,39 @@ type server struct {
 	st    store.Store
 	blobs *blob.Store
 	log   *slog.Logger
+	// clients is nil when the server hands out no tamx binaries.
+	clients *clientSet
 }
 
-// New builds the HTTP handler of the API that logs through slog.Default().
+// New builds the HTTP handler of the API that logs through slog.Default(). A clients_dir
+// that cannot be loaded is logged and serves no binaries, as in Run.
 func New(cfg Config, st store.Store, blobs *blob.Store) http.Handler {
-	return newHandler(cfg, st, blobs, slog.Default())
+	var clients *clientSet
+	if cfg.ClientsDir != "" {
+		var err error
+		if clients, err = loadClients(cfg.ClientsDir); err != nil {
+			slog.Error("not handing out tamx binaries", "err", err)
+		}
+	}
+	return newHandler(cfg, st, blobs, slog.Default(), clients)
 }
 
-func newHandler(cfg Config, st store.Store, blobs *blob.Store, log *slog.Logger) http.Handler {
-	s := &server{cfg: cfg.withDefaults(), st: st, blobs: blobs, log: log}
+func newHandler(cfg Config, st store.Store, blobs *blob.Store, log *slog.Logger, clients *clientSet) http.Handler {
+	s := &server{cfg: cfg.withDefaults(), st: st, blobs: blobs, log: log, clients: clients}
 	mux := http.NewServeMux()
 	s.routes(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, api.CodeNotFound, "no such endpoint")
 	})
-	return s.logRequests(s.checkAPIVersion(mux))
+	return s.logRequests(withServerVersion(s.checkAPIVersion(mux)))
+}
+
+// withServerVersion names the server's build version on every answer.
+func withServerVersion(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set(api.ServerVersionHeader, Version)
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *server) routes(mux *http.ServeMux) {
@@ -159,6 +180,8 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+readyzPath, s.handleReadyz)
 	const p = "/api/v1"
 	mux.HandleFunc("GET "+p+"/version", s.handleVersion)
+	mux.HandleFunc("GET "+p+"/client", s.handleClientRelease)
+	mux.HandleFunc("GET "+p+"/client/{os}/{arch}", s.handleClientBinary)
 	mux.HandleFunc("GET "+p+"/me", s.authed(s.handleMe))
 	mux.HandleFunc("GET "+p+"/directory", s.authed(s.handleDirectory))
 	mux.HandleFunc("POST "+p+"/blobs", s.authed(s.handleBlobUpload))
@@ -404,7 +427,16 @@ func Run(ctx context.Context, cfg Config) error {
 	} else if n > 0 {
 		log.Info("removed stale upload files", "count", n)
 	}
-	srv := newHTTPServer(cfg, newHandler(cfg, db, blobs, log))
+	var clients *clientSet
+	if cfg.ClientsDir != "" {
+		// Handing out binaries is optional: a broken clients_dir must not keep mail down.
+		if clients, err = loadClients(cfg.ClientsDir); err != nil {
+			log.Warn("not handing out tamx binaries", "err", err)
+		} else {
+			log.Info("handing out tamx binaries", "version", clients.release.Version, "files", len(clients.release.Files))
+		}
+	}
+	srv := newHTTPServer(cfg, newHandler(cfg, db, blobs, log, clients))
 
 	errc := make(chan error, 1)
 	go func() {

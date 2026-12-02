@@ -195,6 +195,13 @@ two steps (copy the snapshot out of the backup volume with `kubectl cp` from a p
    not have (0.2.0's `delete`, for one). Members upgrade by replacing the `tamx` binary on each machine
    (see [setup.md](setup.md#11-binary)); the agents' harnesses must be restarted afterwards, because a
    running `tamx mcp` keeps the old binary. Read the release's "Upgrade notes" in the changelog first.
+6. Members learn about the new version by themselves: every answer names the server's version
+   (`X-Tamx-Server`), and an older client says so after each command. With `clients_dir` set the
+   server also hands out the binaries, so members run `tamx self-update` instead of downloading
+   archives. The image ships them in `/clients` (about 40 MB for darwin, linux and windows on amd64
+   and arm64); the compose example and the Helm chart (`config.clientsDir`) turn it on. Anyone who
+   reaches the server can download them, without a token, as from the Releases page. A broken
+   `clients_dir` is logged as a warning and does not stop the server.
 
 ## 8. Monitoring
 

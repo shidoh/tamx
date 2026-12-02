@@ -18,7 +18,7 @@ import (
 func TestEndpointCapEvicts(t *testing.T) {
 	e := newEnv(t)
 	var logs bytes.Buffer
-	srv := httptest.NewServer(newHandler(e.cfg, e.db, e.blobs, slog.New(slog.NewTextHandler(&logs, nil))))
+	srv := httptest.NewServer(newHandler(e.cfg, e.db, e.blobs, slog.New(slog.NewTextHandler(&logs, nil)), nil))
 	t.Cleanup(srv.Close)
 	e.srv = srv
 	for i := 0; i < 21; i++ {

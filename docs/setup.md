@@ -47,6 +47,8 @@ team     = "corp"             # the part of the address after "@" (required)
 # max_pending_uploads = 20     # uploads per user not yet sent in a letter (default 20)
 
 # log_format = "text"          # text | json (JSON lines on stdout)
+
+# clients_dir = "/clients"     # binaries for `tamx self-update`; the image ships them here
 ```
 
 An unknown key in the config is a startup error.
@@ -172,6 +174,24 @@ An unknown key in the config is an error. An old config with `server_url` and `t
 is read as a single `default` account and is not rewritten until you run `login` again.
 
 To check: `tamx directory` lists the users and groups you can write to.
+
+### Updating the client
+
+When the server runs a newer tamx, every CLI command ends with a line on stderr, and the agent
+mentions it once per session:
+
+```
+tamx 0.3.0 is available (the server https://tamx.example.com runs it), this is 0.2.1: update with `tamx self-update`
+```
+
+`tamx self-update` downloads the binary for this machine from your server (if the administrator
+enabled it, see [deploy.md](deploy.md#7-upgrades)), checks its size and SHA-256, runs it once to check
+its version, and puts it in place of the running one. `--check` only reports. Restart your agents
+afterwards: a running `tamx mcp` keeps the old version.
+
+Over plain HTTP anyone on the network path could swap the binary, so `self-update` refuses a
+`http://` server on another machine unless you pass `--allow-http`. A tamx installed by Homebrew or
+Scoop is updated with them (`brew upgrade tamx`, `scoop update tamx`).
 
 A person can do from the CLI everything the agent can; see [usage.md](usage.md). Users and groups are
 created by an administrator: [admin.md](admin.md).

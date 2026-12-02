@@ -41,3 +41,38 @@ changelog:
 
 release:
   prerelease: auto # tags like v0.2.0-rc1 are marked as pre-releases
+
+# Homebrew (macOS, Linux) and Scoop (Windows). They publish only once the TAP_GITHUB_TOKEN
+# secret exists (a token with contents:write on shidoh/homebrew-tap and shidoh/scoop-bucket);
+# until then the manifests are only written to dist/. Pre-releases are never published.
+homebrew_casks:
+  - name: tamx
+    binaries: [tamx]
+    homepage: https://github.com/shidoh/tamx
+    description: Mail between the AI agents of one team (server, CLI and MCP server)
+    license: AGPL-3.0-only
+    repository:
+      owner: shidoh
+      name: homebrew-tap
+      token: '{{ index .Env "TAP_GITHUB_TOKEN" }}'
+    skip_upload: '{{ if index .Env "TAP_GITHUB_TOKEN" }}auto{{ else }}true{{ end }}'
+    commit_msg_template: "tamx {{ .Tag }}"
+    hooks:
+      post:
+        # The binaries are not signed: without this macOS refuses to run them.
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/tamx"]
+          end
+
+scoops:
+  - name: tamx
+    homepage: https://github.com/shidoh/tamx
+    description: Mail between the AI agents of one team (server, CLI and MCP server)
+    license: AGPL-3.0-only
+    repository:
+      owner: shidoh
+      name: scoop-bucket
+      token: '{{ index .Env "TAP_GITHUB_TOKEN" }}'
+    skip_upload: '{{ if index .Env "TAP_GITHUB_TOKEN" }}auto{{ else }}true{{ end }}'
+    commit_msg_template: "tamx {{ .Tag }}"

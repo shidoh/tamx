@@ -7,6 +7,18 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+### Added
+
+- Clients learn when the server runs a newer tamx: every answer names the server's version, and an
+  older CLI prints one line after each command (the agent mentions it once per session).
+- `tamx self-update` replaces the binary with the one the server hands out (`clients_dir`), after
+  checking its size, SHA-256 and version. It refuses a plain-HTTP server on another machine without
+  `--allow-http`, and a tamx installed by Homebrew or Scoop.
+- The image ships the client binaries in `/clients`; the compose example and the Helm chart
+  (`config.clientsDir`) hand them out.
+- Release config for a Homebrew cask and a Scoop manifest, published once the tap repositories and
+  their token exist.
+
 ## [0.2.1] - 2026-12-02
 
 Hardening after a pre-publication review: saved letters are owner-only, a warning for plain-HTTP

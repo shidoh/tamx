@@ -68,7 +68,7 @@ func TestJSONLogs(t *testing.T) {
 	var buf bytes.Buffer
 	log, err := NewLogger("json", &buf)
 	require.NoError(t, err)
-	srv := httptest.NewServer(newHandler(e.cfg, e.db, nil, log))
+	srv := httptest.NewServer(newHandler(e.cfg, e.db, nil, log, nil))
 	t.Cleanup(srv.Close)
 
 	resp, err := http.Get(srv.URL + "/api/v1/version")

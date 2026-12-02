@@ -9,6 +9,10 @@ const Version = 1
 // VersionHeader is the request header carrying the client's API version.
 const VersionHeader = "X-Tamx-Api"
 
+// ServerVersionHeader is the response header carrying the server's build version, so a
+// client can tell its user that a newer tamx is available.
+const ServerVersionHeader = "X-Tamx-Server"
+
 // IdempotencyHeader carries a client-chosen key of a send: a repeat of the same send with
 // the same key (after a timeout) returns the original letter instead of a second one.
 const IdempotencyHeader = "Idempotency-Key"
@@ -49,6 +53,22 @@ type VersionInfo struct {
 	API           int    `json:"api"`
 	Server        string `json:"server"`
 	MaxAttachment int64  `json:"max_attachment"`
+}
+
+// ClientRelease answers GET /api/v1/client: the tamx binaries this server hands out for
+// `tamx self-update`. Each file is served gzip-compressed at /api/v1/client/{os}/{arch};
+// Size and SHA256 describe the uncompressed binary.
+type ClientRelease struct {
+	Version string       `json:"version"`
+	Files   []ClientFile `json:"files"`
+}
+
+// ClientFile is one binary of a ClientRelease.
+type ClientFile struct {
+	OS     string `json:"os"`
+	Arch   string `json:"arch"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
 }
 
 // Me answers GET /api/v1/me.

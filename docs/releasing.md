@@ -39,6 +39,15 @@ Releases are cut by pushing a `v*` tag. The `release` workflow
 `SECURITY.md` points reporters to GitHub private vulnerability reporting. Enable it once:
 Settings, then Code security, then Private vulnerability reporting, then Enable.
 
+## First public release: Homebrew and Scoop
+
+`.goreleaser.yaml` writes a Homebrew cask and a Scoop manifest on every release, and publishes them
+only when the `TAP_GITHUB_TOKEN` secret is set. To turn it on: create the public repositories
+`shidoh/homebrew-tap` and `shidoh/scoop-bucket`, make a fine-grained token with Contents read and
+write on those two, and save it as the repository secret `TAP_GITHUB_TOKEN`. Users then install with
+`brew install shidoh/tap/tamx` and `scoop bucket add shidoh https://github.com/shidoh/scoop-bucket`,
+`scoop install tamx`. Both need public release archives.
+
 ## First release: image visibility
 
 A package pushed to GHCR is private by default. After the first release, make it public:

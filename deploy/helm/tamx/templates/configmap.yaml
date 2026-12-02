@@ -15,3 +15,6 @@ data:
     max_attachment  = {{ int64 .Values.config.maxAttachment }}
     max_attachments = {{ int64 .Values.config.maxAttachments }}
     max_pending_uploads = {{ int64 .Values.config.maxPendingUploads }}
+    {{- with .Values.config.clientsDir }}
+    clients_dir     = {{ . | quote }}
+    {{- end }}

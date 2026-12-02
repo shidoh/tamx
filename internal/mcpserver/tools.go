@@ -44,7 +44,11 @@ type tools struct {
 }
 
 // New builds the MCP server over the accounts of set. clientName is recorded as the letters' Client field.
-func New(set *accounts.Set, g *fileguard.Guard, inboxDir, clientName string) *mcp.Server {
+func New(set *accounts.Set, g *fileguard.Guard, inboxDir, clientName string, opts ...Option) *mcp.Server {
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
 	if clientName == "" {
 		clientName = "mcp"
 	}
@@ -58,6 +62,9 @@ func New(set *accounts.Set, g *fileguard.Guard, inboxDir, clientName string) *mc
 	mcp.AddTool(s, &mcp.Tool{Name: "delete", Description: "Delete your own copies of letters addressed to you personally (team#id, or a range team#4-8 that skips other numbers). Show the letters to the user and get their confirmation first: deleting cannot be undone. Group letters cannot be deleted: archive them with move."}, t.delete)
 	mcp.AddTool(s, &mcp.Tool{Name: "rules", Description: "List, add or delete your incoming-mail rules (file letters into folders automatically). action=mute files matching letters into Muted, already read; action=ignore drops them without a trace. Rules change what your user sees: before action=add, mute or ignore, show the rule to the user and get their confirmation. Conditions: from = a person or group name (no @team needed), to = me or a group name, subject_contains, kind, thread = team#id (mute and ignore)."}, t.rules)
 	mcp.AddTool(s, &mcp.Tool{Name: "directory", Description: "List users (with their endpoints) and groups you can write to, for every account unless account is given."}, t.directory)
+	if o.notice != nil {
+		s.AddReceivingMiddleware(noticeMiddleware(o.notice))
+	}
 	return s
 }
 
