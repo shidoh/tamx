@@ -68,7 +68,7 @@ func TestFormatHeadersEmpty(t *testing.T) {
 
 func TestFormatLetterDate(t *testing.T) {
 	at := time.Date(2026, 12, 2, 2, 7, 48, 0, time.UTC)
-	m := api.Message{ID: 5, From: "me", To: []string{"adp"}, Subject: "s", Body: "b", Kind: "info", CreatedAt: at}
+	m := api.Message{ID: 5, From: "me", To: []string{"backend"}, Subject: "s", Body: "b", Kind: "info", CreatedAt: at}
 	text := mcpserver.FormatLetter("acme", m, nil)
-	require.Contains(t, text, "\nTo: adp\nDate: "+at.Local().Format("2006-01-02 15:04:05 -07:00")+"\n")
+	require.Contains(t, text, "\nTo: backend\nDate: "+at.Local().Format("2006-01-02 15:04:05 -07:00")+"\n")
 }

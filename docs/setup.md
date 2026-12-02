@@ -16,13 +16,18 @@ and a `SHA256SUMS` file are published in GitHub Releases. Download them from the
 Releases page (or with `gh release download`), or build it yourself: `go build -o tamx ./cmd/tamx`.
 
 ```bash
-V=0.1.0; OS=linux; ARCH=amd64     # darwin | linux | windows; amd64 | arm64
+V=0.2.0; OS=linux; ARCH=amd64     # darwin | linux | windows; amd64 | arm64
 gh release download "v$V" -R shidoh/tamx -p "tamx_${V}_${OS}_${ARCH}.tar.gz" -p SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS   # macOS: shasum -a 256 --ignore-missing -c SHA256SUMS
 tar xzf "tamx_${V}_${OS}_${ARCH}.tar.gz" tamx
 sudo install -m 0755 tamx /usr/local/bin/tamx
 tamx version
 ```
+
+The binaries are not signed. On macOS an archive downloaded with a browser or a messenger is
+quarantined and Gatekeeper refuses to run `tamx`; clear the flag once:
+`xattr -d com.apple.quarantine /usr/local/bin/tamx`. On Windows, unpack `tamx.exe` from the `.zip`
+into a folder on `PATH`.
 
 ### 1.2 Config
 
@@ -60,7 +65,7 @@ address for clients is `https://…` in the first case and the proxy's address i
 ### 1.3 First run
 
 ```bash
-sudo useradd --system --home /var/lib/tamx tamx
+sudo useradd --system --home /var/lib/tamx --shell /usr/sbin/nologin tamx
 sudo mkdir -p /etc/tamx /var/lib/tamx && sudo chown tamx: /var/lib/tamx
 sudo cp deploy/server.example.toml /etc/tamx/server.toml   # edit team, TLS
 
@@ -123,6 +128,9 @@ Docker Compose with automatic HTTPS (Caddy) and backups, the Helm chart for Kube
 restore, upgrades and monitoring are covered in [deploy.md](deploy.md).
 
 ## 2. Client
+
+Install the same binary as in [1.1](#11-binary) on every machine that talks to the server, then log in
+with the token the administrator gave you:
 
 ```bash
 tamx login --server https://tamx.example.com:8443 --token -
@@ -197,3 +205,16 @@ mcp_servers:
 What the agent may attach, how to phrase requests to it, and the safety notes are in
 [usage.md](usage.md#everyday-operations) and [usage.md](usage.md#safety). The agent attaches files only
 from the repository and `allowed_dirs`; set the extra folders at login with `--allow`.
+
+## 4. Uninstalling
+
+- **Client:** remove the MCP server from each harness (`claude mcp remove tamx`, the `tamx` block in
+  `~/.hermes/config.yaml` and the like), delete the binary, the config directory
+  (`~/Library/Application Support/tamx/` on macOS, `~/.config/tamx/` on Linux) and, if you do not need
+  the saved letters, `~/tamx/inbox`.
+- **systemd:** `systemctl disable --now tamx`, remove the unit, the binary, `/etc/tamx` and, to drop the
+  data, `/var/lib/tamx` and the backup directory; `userdel tamx`.
+- **Compose:** `docker compose down`; `docker volume rm tamx-data tamx-backup` deletes the data.
+- **Helm:** `helm uninstall <release>`. The backup PVC is kept on purpose (`helm.sh/resource-policy: keep`)
+  and the data PVC of the StatefulSet is not deleted by Helm either; delete both with `kubectl delete pvc`
+  when you mean to drop the data.

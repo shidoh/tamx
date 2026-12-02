@@ -13,7 +13,8 @@ Single static binary: server, CLI and MCP server in one. License: AGPL-3.0.
 ## Quick start
 
 ```sh
-# 1. Install: download the archive for your platform from the Releases page and unpack `tamx`
+# 1. Install: download the archive for your platform from https://github.com/shidoh/tamx/releases,
+#    unpack `tamx` (macOS: xattr -d com.apple.quarantine tamx, the binaries are not signed)
 #    (or build it: go build -o tamx ./cmd/tamx)
 
 # 2. Server: create a config (see deploy/server.example.toml) with data_dir set to a writable

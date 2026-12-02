@@ -14,13 +14,13 @@ import (
 
 // refHelp describes the letter arguments of read, reply, move and delete.
 const refHelp = "a letter is given by its position in the last tamx inbox listing (3, or 4-8 where several are taken), " +
-	"or by its letter number <team>#<id> (acme#57; #57 with one account or --account)"
+	"or by its letter number <team>#<id> (corp#57; #57 with one account or --account)"
 
 // maxRangesPerCall is the most ranges one move or delete request may carry (the server's cap).
 const maxRangesPerCall = 100
 
-// isLetterNumber reports whether a letter argument is a letter number ("acme#57", "#57",
-// "acme#4-8") rather than a position in the last listing ("3", "4-8").
+// isLetterNumber reports whether a letter argument is a letter number ("corp#57", "#57",
+// "corp#4-8") rather than a position in the last listing ("3", "4-8").
 func isLetterNumber(arg string) bool { return strings.Contains(arg, "#") }
 
 // parsePositions parses a position "3" or a range of positions "4-8".
@@ -52,7 +52,7 @@ func badPosition(s string, isRange bool) error {
 	if isRange {
 		return fmt.Errorf("bad position range %q: want <from>-<to> with 1 <= from <= to, e.g. 4-8", s)
 	}
-	return fmt.Errorf("bad position %q: want a line number of tamx inbox, e.g. 3, or a letter number, e.g. acme#57", s)
+	return fmt.Errorf("bad position %q: want a line number of tamx inbox, e.g. 3, or a letter number, e.g. corp#57", s)
 }
 
 // lastList reads the last listing once per command.
