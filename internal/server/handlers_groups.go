@@ -17,10 +17,6 @@ func (s *server) groupRoutes(mux *http.ServeMux, p string) {
 	mux.HandleFunc("DELETE "+p+"/groups/{group}/members/{user}", s.authed(s.handleManagedMember(false)))
 }
 
-func isAdmin(u store.User) bool { return u.Admin }
-
-func isManager(u store.User, g store.Group) bool { return slices.Contains(g.Managers, u.Name) }
-
 func (s *server) handleGroups(w http.ResponseWriter, r *http.Request, u store.User) {
 	gs, err := s.st.Groups(r.Context())
 	if err != nil {
@@ -72,7 +68,7 @@ func (s *server) handleManagedMember(add bool) userHandler {
 			s.fail(w, err)
 			return
 		}
-		if !isAdmin(u) && !isManager(u, g) {
+		if !canManageMembers(u, g) {
 			forbidden(w, "only a manager of "+group+" or an administrator may change its members")
 			return
 		}
