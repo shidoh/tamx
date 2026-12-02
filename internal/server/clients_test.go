@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -105,4 +106,24 @@ func TestLoadClientsErrors(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "tamx_linux_amd64.gz"), []byte("not gzip"), 0o644))
 	_, err = loadClients(dir)
 	require.ErrorContains(t, err, "tamx_linux_amd64.gz")
+}
+
+// A client announcing another API version can still fetch a release to update itself, while
+// the rest of the API turns it away.
+func TestClientReleaseIgnoresAPIVersion(t *testing.T) {
+	linux := []byte("linux binary")
+	dir := writeClients(t, "0.3.0", map[string][]byte{"tamx_linux_amd64.gz": linux})
+	e := newEnvCfg(t, func(c *Config) { c.ClientsDir = dir })
+	other := strconv.Itoa(api.Version + 1)
+
+	resp := e.do(t, "me", http.MethodGet, "/api/v1/client", nil, api.VersionHeader, other)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	require.Equal(t, "0.3.0", decode[api.ClientRelease](t, resp).Version)
+
+	resp = e.do(t, "me", http.MethodGet, "/api/v1/client/linux/amd64", nil, api.VersionHeader, other)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	require.Equal(t, "application/gzip", resp.Header.Get("Content-Type"))
+
+	resp = e.do(t, "me", http.MethodGet, "/api/v1/me", nil, api.VersionHeader, other)
+	requireError(t, resp, http.StatusUpgradeRequired, api.CodeAPIVersion)
 }

@@ -306,16 +306,23 @@ func forbidden(w http.ResponseWriter, msg string) {
 }
 
 // checkAPIVersion rejects clients announcing an unsupported API version; an absent header is allowed.
-// Probes and /api/v1/version are exempt.
+// Probes, /api/v1/version and the client release are exempt (see versionExempt).
 func (s *server) checkAPIVersion(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		v := r.Header.Get(api.VersionHeader)
-		if v != "" && v != strconv.Itoa(api.Version) && r.URL.Path != "/api/v1/version" && !isProbe(r.URL.Path) {
+		if v != "" && v != strconv.Itoa(api.Version) && !versionExempt(r.URL.Path) {
 			writeError(w, http.StatusUpgradeRequired, api.CodeAPIVersion, "upgrade tamx client")
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// versionExempt reports whether path answers clients of any API version: probes, the version
+// itself, and the client release, so an outdated tamx can still self-update to a matching one.
+func versionExempt(path string) bool {
+	return isProbe(path) || path == "/api/v1/version" ||
+		path == "/api/v1/client" || strings.HasPrefix(path, "/api/v1/client/")
 }
 
 type statusRecorder struct {
