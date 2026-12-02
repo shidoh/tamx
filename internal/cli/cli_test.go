@@ -9,7 +9,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -77,9 +76,8 @@ func TestLoginSavesConfig(t *testing.T) {
 	require.Equal(t, "Logged in as me@acme.\n", out)
 	got, err := config.Load(cfgPath)
 	require.NoError(t, err)
-	host, err := os.Hostname()
+	machine, err := config.DefaultMachine()
 	require.NoError(t, err)
-	machine, _, _ := strings.Cut(strings.ToLower(host), ".")
 	require.Equal(t, config.Client{
 		Accounts:       []config.Account{{Name: "default", ServerURL: e.url, Token: e.tokens["me"], Team: "acme"}},
 		DefaultAccount: "default", InboxDir: "/x/inbox", AllowedDirs: []string{"/a", "/b"}, Machine: machine,

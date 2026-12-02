@@ -206,13 +206,22 @@ func Load(path string) (Client, error) {
 	}
 	c.AllowedDirs = dirs
 	if c.Machine == "" {
-		host, err := os.Hostname()
+		m, err := DefaultMachine()
 		if err != nil {
-			return Client{}, fmt.Errorf("machine is not set and the host name is unknown: %w", err)
+			return Client{}, fmt.Errorf("machine is not set and %w", err)
 		}
-		c.Machine = shortHost(host)
+		c.Machine = m
 	}
 	return c, nil
+}
+
+// DefaultMachine is the machine segment used when the config sets none: the short host name.
+func DefaultMachine() (string, error) {
+	host, err := os.Hostname()
+	if err != nil {
+		return "", fmt.Errorf("the host name is unknown: %w", err)
+	}
+	return shortHost(host), nil
 }
 
 // maxMachineLen is the longest machine segment an endpoint allows.
