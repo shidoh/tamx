@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/shidoh/tamx/internal/api"
+	"github.com/shidoh/tamx/internal/client"
 )
 
 // testDay is noon of a fixed day in the local zone, the clock of samOptions.
@@ -117,4 +119,76 @@ func TestAppCallsEndWithOptionsContext(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the /me call did not end with the cancelled Options.Context")
 	}
+}
+
+func TestMeRecoversOnTick(t *testing.T) {
+	mail := &fakeMailbox{meErr: errors.New("connection refused")}
+	m := start(t, New(adminOptions(mail, twoUsers())))
+	content := m.View().Content
+	require.Contains(t, content, "tamx · work")
+	require.Contains(t, content, "offline, retrying: connection refused")
+	require.NotContains(t, content, adminTab)
+
+	mail.set(func(f *fakeMailbox) { f.meErr = nil })
+	m, _ = send(t, m, tickMsg{})
+
+	content = m.View().Content
+	require.Contains(t, content, "tamx · sam@acme")
+	require.Contains(t, content, adminTab)
+	require.NotContains(t, content, "connection refused")
+}
+
+func TestMeUnauthorizedShowsLoginHint(t *testing.T) {
+	mail := &fakeMailbox{meErr: &client.APIError{Status: http.StatusUnauthorized, Code: "unauthorized", Message: "bad token"}}
+	m := start(t, New(samOptions(mail)))
+
+	require.Contains(t, m.View().Content, "unauthorized: run tamx login")
+}
+
+func TestMeRetryWaitsForTheRequestUnderWay(t *testing.T) {
+	mail := &fakeMailbox{meErr: errors.New("connection refused")}
+	m := start(t, New(samOptions(mail)))
+	m, first := m.Update(tickMsg{})
+	_, second := m.Update(tickMsg{})
+
+	_ = messagesOf(first)
+	before, _ := mail.counted()
+	_ = messagesOf(second)
+	after, _ := mail.counted()
+	require.Equal(t, before, after, "no second /me while one is under way")
+}
+
+func TestMeSuccessClearsLostAdminStatus(t *testing.T) {
+	adm := twoUsers()
+	adm.err = &client.APIError{Status: http.StatusForbidden, Code: "forbidden"}
+	m := start(t, New(adminOptions(&fakeMailbox{}, adm)))
+	m, _ = send(t, m, key('2'))
+	require.Contains(t, m.View().Content, notAdminStatus)
+
+	m, _ = send(t, m, meMsg{gen: m.(app).gen, me: api.Me{Name: "sam", Team: "acme"}})
+
+	require.NotContains(t, m.View().Content, notAdminStatus)
+}
+
+func TestFailedRulesRetryWithOtherCounts(t *testing.T) {
+	mail := &fakeMailbox{rulesErr: errors.New("connection refused"),
+		rules: api.RuleList{Rules: []api.Rule{{From: "jack", Folder: "ci"}}}}
+	clock := &fakeClock{now: testDay}
+	o := samOptions(mail)
+	o.Now = clock.Now
+	m := start(t, New(o))
+	require.NotContains(t, m.View().Content, "ci")
+
+	mail.set(func(f *fakeMailbox) { f.rulesErr = nil })
+	m, _ = send(t, m, tickMsg{})
+	_, rules := mail.counted()
+	require.Equal(t, 1, rules, "Inbox-only ticks do not reload the rules")
+
+	clock.advance(otherCountsEvery)
+	m, _ = send(t, m, tickMsg{})
+
+	_, rules = mail.counted()
+	require.Equal(t, 2, rules)
+	require.Contains(t, m.View().Content, "ci")
+	require.Contains(t, mail.listCalls(), client.ListOptions{Folder: "ci", Unread: true, Limit: 1})
 }

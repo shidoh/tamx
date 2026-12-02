@@ -48,20 +48,31 @@ func (a app) nextTick() tea.Cmd {
 }
 
 // onTick reloads the open folder and counts Inbox (every folder once otherCountsEvery has
-// passed), skipping a request of the same kind still under way, and schedules the next tick.
+// passed, after the rules if their last load failed), asks /me again until it answers,
+// skipping a request of the same kind still under way, and schedules the next tick.
 func (a app) onTick() (app, tea.Cmd) {
 	cmds := []tea.Cmd{a.nextTick()}
+	if a.me == nil && !a.meLoading {
+		a.meLoading = true
+		cmds = append(cmds, a.loadMe())
+	}
 	if !a.loading {
 		a = a.startLoad()
 		cmds = append(cmds, a.loadView())
 	}
 	if !a.counting {
-		folders := []string{inboxFolder}
-		if now := a.opts.Now(); now.Sub(a.countedAt) >= otherCountsEvery {
-			folders, a.countedAt = countedFolders(a.folders()), now
-		}
 		a.counting = true
-		cmds = append(cmds, a.countUnread(folders))
+		now := a.opts.Now()
+		switch {
+		case now.Sub(a.countedAt) < otherCountsEvery:
+			cmds = append(cmds, a.countUnread([]string{inboxFolder}))
+		case a.rulesFailed:
+			// onRules counts every folder once the rules answer.
+			cmds = append(cmds, a.loadRules())
+		default:
+			a.countedAt = now
+			cmds = append(cmds, a.countUnread(countedFolders(a.folders())))
+		}
 	}
 	return a, tea.Batch(cmds...)
 }
@@ -167,6 +178,7 @@ func (a app) onCounts(msg countsMsg) app {
 
 // onRules learns the folders the rules file into and counts every folder.
 func (a app) onRules(msg rulesMsg) (app, tea.Cmd) {
+	a.rulesFailed = msg.err != nil
 	if msg.err != nil {
 		a.countConn = connStatus(msg.err)
 	} else {

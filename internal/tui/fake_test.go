@@ -12,6 +12,7 @@ import (
 )
 
 // fakeMailbox answers Me with me (or meErr); with hang, Me waits for its context to end.
+// meCalls and rulesCalls count the calls of Me and Rules; rulesErr fails Rules.
 // List records its options and answers from lists (by folder), unread counts from unread
 // (by folder), or listErr; countErr fails the count of one folder. Rules answers rules.
 // Get answers from letters (getErr fails it) and MarkRead succeeds; both record the ids asked.
@@ -21,6 +22,10 @@ type fakeMailbox struct {
 	meErr    error
 	hang     bool
 	rules    api.RuleList
+	rulesErr error
+
+	meCalls, rulesCalls int
+
 	lists    map[string]api.MessageList
 	unread   map[string]int
 	listErr  error
@@ -70,11 +75,22 @@ type movedTo struct {
 }
 
 func (f *fakeMailbox) Me(ctx context.Context) (api.Me, error) {
-	if f.hang {
+	f.mu.Lock()
+	f.meCalls++
+	hang, me, err := f.hang, f.me, f.meErr
+	f.mu.Unlock()
+	if hang {
 		<-ctx.Done()
 		return api.Me{}, ctx.Err()
 	}
-	return f.me, f.meErr
+	return me, err
+}
+
+// counted returns how many times Me and Rules were called so far.
+func (f *fakeMailbox) counted() (me, rules int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.meCalls, f.rulesCalls
 }
 
 func (f *fakeMailbox) List(_ context.Context, o client.ListOptions) (api.MessageList, error) {
@@ -177,7 +193,13 @@ func (f *fakeMailbox) actionCalls() ([]api.DeleteRequest, []movedTo, []api.Rule)
 	return f.deletes, f.moves, f.added
 }
 
-func (f *fakeMailbox) Rules(context.Context) (api.RuleList, error)      { return f.rules, nil }
+func (f *fakeMailbox) Rules(context.Context) (api.RuleList, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.rulesCalls++
+	return f.rules, f.rulesErr
+}
+
 func (f *fakeMailbox) Directory(context.Context) (api.Directory, error) { return f.dir, nil }
 func (f *fakeMailbox) Version(context.Context) (api.VersionInfo, error) { return f.version, nil }
 

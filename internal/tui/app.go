@@ -69,7 +69,12 @@ type app struct {
 	// that carries an older gen is for an account that is no longer open and is dropped.
 	cur, gen int
 	me       *api.Me // nil until /me answers
-	status   string
+	// meLoading is true while /me is under way; a tick asks it again while me is nil.
+	meLoading bool
+	// rulesFailed tells that the last load of the rules failed; the next count of every
+	// folder loads them again.
+	rulesFailed bool
+	status      string
 	// listConn says why the last load of the list failed and countConn why the last count or
 	// rules load did; each is empty once its own request succeeds.
 	listConn, countConn string
@@ -134,7 +139,7 @@ func New(o Options) tea.Model {
 	}
 	// Init loads the folder and, after the rules, every counter.
 	return app{opts: o, folder: inboxFolder, folderAt: inboxFolder, loading: true, counting: true,
-		execProcess: tea.ExecProcess}
+		meLoading: true, execProcess: tea.ExecProcess}
 }
 
 // Run shows the TUI until the person quits or ctx is cancelled.
@@ -226,8 +231,9 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	switch msg := msg.(type) {
 	case meMsg:
+		a.meLoading = false
 		if msg.err != nil {
-			a.status = safetext.Line(msg.err.Error(), maxStatusRunes)
+			a.status = connStatus(msg.err)
 			return a, nil
 		}
 		me := msg.me
