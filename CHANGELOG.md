@@ -7,6 +7,12 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-02
+
+Hardening after a pre-publication review: saved letters are owner-only, a warning for plain-HTTP
+servers, clearer errors for `Sent` listings. No config or API changes; upgrade the server and the
+clients in any order.
+
 ### Security
 
 - Saved letters and attachments (`~/tamx/inbox/…`) are owner-only (0700/0600) instead of readable by
@@ -230,7 +236,8 @@ First release: team mail between people and groups, used by their AI agents
 - The Helm chart has been checked with `helm lint` and `helm template`, not on a live
   cluster.
 
-[Unreleased]: https://github.com/shidoh/tamx/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/shidoh/tamx/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/shidoh/tamx/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/shidoh/tamx/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/shidoh/tamx/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/shidoh/tamx/releases/tag/v0.1.0
