@@ -21,7 +21,9 @@ const (
 	sendKind   = "info"
 	sendClient = "cli"
 	// composeHints is the last line of the screen while a letter is being written.
-	composeHints = "ctrl+s send  ctrl+e editor  tab complete/next  shift+tab back  enter next/newline  esc discard"
+	// maxErrorLines caps a send error on screen; its end, which says what to do, is kept.
+	maxErrorLines = 3
+	composeHints  = "ctrl+s send  ctrl+e editor  tab complete/next  shift+tab back  enter next/newline  esc discard"
 )
 
 var errNoRecipient = errors.New("a recipient is required")
@@ -422,25 +424,45 @@ func (a app) team() string {
 	return a.me.Team
 }
 
-// composePane renders the form in its border on a screen w cells wide, in h lines.
+// composePane renders the form in its border on a screen w cells wide, in h lines. On a short
+// screen how sending went is kept first, then the fields, the Body label and the end of the body.
 func (a app) composePane(w, h int) string {
 	c := a.compose
 	rows, w := max(h-borderCells, 0), max(w-borderCells, 1)
-	lines := c.headLines(w)
-	lines = append(lines, cursorMark(c.field == fieldBody)+"Body:")
-	body := c.bodyLines(w)
-	room := max(rows-len(lines), 0)
-	lines = append(lines, body[max(len(body)-room, 0):]...)
+	status := c.statusLines(w)
+	status = status[max(len(status)-rows, 0):]
+	room := rows - len(status)
+	head := c.headLines()
+	head = head[:min(len(head), room)]
+	room -= len(head)
+	lines := slices.Concat(head, status)
+	if room > 0 {
+		body := c.bodyLines(w)
+		lines = append(lines, cursorMark(c.field == fieldBody)+"Body:")
+		lines = append(lines, body[max(len(body)-(room-1), 0):]...)
+	}
 	out := make([]string, 0, rows)
-	for _, l := range lines[:min(len(lines), rows)] {
+	for _, l := range lines {
 		out = append(out, fit(l, w))
 	}
 	return paneStyle.Render(strings.Join(padRows(out, rows, w), "\n"))
 }
 
-// headLines are the lines of the form above the body: recipients with suggestions, subject,
-// attachments, then how sending goes.
-func (c composeForm) headLines(w int) []string {
+// statusLines say how sending goes, w cells wide; a long error keeps its last maxErrorLines
+// lines, where "delivery status unknown; check the Sent folder" is.
+func (c composeForm) statusLines(w int) []string {
+	switch {
+	case c.sending:
+		return []string{"sending…"}
+	case c.err != "":
+		lines := wrapLines("not sent: "+safetext.Line(c.err, 0), w)
+		return lines[max(len(lines)-maxErrorLines, 0):]
+	}
+	return nil
+}
+
+// headLines are the fields above the body: recipients with suggestions, subject, attachments.
+func (c composeForm) headLines() []string {
 	field := func(f composeField, label, text string) string {
 		line := cursorMark(c.field == f) + label + safeLine(text)
 		if c.field == f {
@@ -459,14 +481,7 @@ func (c composeForm) headLines(w int) []string {
 		lines = append(lines, field(fieldTo, "To: ", c.to))
 		lines = append(lines, c.suggestionLines()...)
 	}
-	lines = append(lines, field(fieldSubject, "Subject: ", c.subject), field(fieldAttach, "Attach: ", c.attach))
-	switch {
-	case c.sending:
-		lines = append(lines, "sending…")
-	case c.err != "":
-		lines = append(lines, wrapLines("not sent: "+safetext.Line(c.err, 0), w)...)
-	}
-	return lines
+	return append(lines, field(fieldSubject, "Subject: ", c.subject), field(fieldAttach, "Attach: ", c.attach))
 }
 
 // suggestionLines list the recipients tab offered, the one in To in brackets, or why there are

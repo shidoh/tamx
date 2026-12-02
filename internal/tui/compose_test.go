@@ -420,3 +420,24 @@ func TestRepeatedSendWhileSendingSendsOnce(t *testing.T) {
 	require.Len(t, sends, 1)
 	require.Nil(t, m.(app).compose)
 }
+
+func TestSendErrorStaysVisibleOnShortTerminals(t *testing.T) {
+	for _, h := range []int{8, 9, 10, 11, 12} {
+		t.Run(fmt.Sprintf("40x%d", h), func(t *testing.T) {
+			mail := composeMailbox()
+			mail.sendErr = unknownDelivery()
+			m := start(t, New(samOptions(mail)))
+			m, _ = send(t, m, tea.WindowSizeMsg{Width: 40, Height: h})
+
+			m = compose(t, m, "jack", "Deploy", "", "done\nat\nnoon")
+			m, _ = send(t, m, ctrlS)
+
+			view := m.View().Content
+			require.Contains(t, view, "Sent folder")
+			require.Contains(t, view, "before sending again")
+			if h >= 12 {
+				require.Contains(t, view, "Body:")
+			}
+		})
+	}
+}
