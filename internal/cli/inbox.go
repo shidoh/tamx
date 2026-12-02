@@ -68,6 +68,9 @@ func newInboxCmd(deps Deps) *cobra.Command {
 // showList prints a listing and remembers it, so that commands can take its positions. An empty
 // listing numbers nothing, so the list shown before keeps its numbers.
 func showList(cmd *cobra.Command, s session, folder, text string, hs []accounts.Header) error {
+	if s.listErr != nil {
+		return s.listErr
+	}
 	if err := line(cmd, text); err != nil {
 		return err
 	}

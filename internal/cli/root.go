@@ -27,6 +27,11 @@ type Deps struct {
 	HTTP *http.Client
 	// Executable is the binary self-update replaces; empty means the running one.
 	Executable string
+	// Getenv reads the environment (which agent harness runs the CLI); nil means os.Getenv.
+	Getenv func(string) string
+	// StdinIsTerminal reports whether a person answers prompts on stdin; nil checks os.Stdin
+	// when Stdin is nil, and is false for any other Stdin.
+	StdinIsTerminal func() bool
 	// updates remembers the servers' versions for the update notice; NewRoot sets it.
 	updates *update.Recorder
 }

@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -34,8 +35,10 @@ const accountFlag = "account"
 type session struct {
 	set *accounts.Set
 	cfg config.Client
-	// listPath keeps the last inbox listing, whose positions commands take.
+	// listPath keeps the last inbox listing, whose positions commands take; listErr, when set,
+	// says why there is none (a bad TAMX_LIST_ID), and fails only the commands that need one.
 	listPath string
+	listErr  error
 }
 
 // open loads the config and builds clients for all accounts, speaking from the endpoint "<harness>.<machine>".
@@ -56,7 +59,27 @@ func (d Deps) open(harness string) (session, error) {
 	if err != nil {
 		return session{}, err
 	}
-	return session{set: set, cfg: cfg, listPath: listPath(path)}, nil
+	lp, listErr := listPath(path, d.getenv())
+	return session{set: set, cfg: cfg, listPath: lp, listErr: listErr}, nil
+}
+
+func (d Deps) getenv() func(string) string {
+	if d.Getenv != nil {
+		return d.Getenv
+	}
+	return os.Getenv
+}
+
+// stdinIsTerminal reports whether a person can answer a prompt on stdin.
+func (d Deps) stdinIsTerminal() bool {
+	if d.StdinIsTerminal != nil {
+		return d.StdinIsTerminal()
+	}
+	if d.Stdin != nil {
+		return false
+	}
+	fi, err := os.Stdin.Stat()
+	return err == nil && fi.Mode()&os.ModeCharDevice != 0
 }
 
 // openAccount opens the config and picks the account of --account (default account if unset).

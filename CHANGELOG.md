@@ -31,6 +31,10 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
   lists the letter's files with their sizes (save them yourself with `tamx read <team#id>`), and its
   `send` and `reply` refuse to attach files. `mcp_rules = false`: the agent has no `rules` tool, so
   it cannot list, add or delete mail rules. Both are on when absent; the CLI is not affected.
+- An agent that runs the CLI on your machine keeps its own inbox numbering, so its `tamx inbox` no
+  longer renumbers yours. Claude Code, Codex CLI, opencode, Gemini CLI, Cursor agent and Hermes are
+  recognized by their environment; `TAMX_LIST_ID=<id>` names the listing for any other harness or to
+  keep two agents apart. Your listing stays in `config.toml.last-list.json`.
 
 ### Fixed
 

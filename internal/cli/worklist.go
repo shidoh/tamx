@@ -13,7 +13,8 @@ import (
 
 // The CLI numbers inbox lines by position, like taskwarrior, and remembers the last listing so
 // that commands can take those positions. The list lives next to the client config, one per
-// config file: "config.toml" keeps it in "config.toml.last-list.json".
+// config file: "config.toml" keeps it in "config.toml.last-list.json". An agent harness keeps its
+// own listing beside it (listowner.go), so that it does not renumber the person's.
 const (
 	listFileSuffix = ".last-list.json"
 	listFilePerm   = 0o600
@@ -36,9 +37,6 @@ type workList struct {
 }
 
 var errNoList = errors.New("no list yet: run tamx inbox first, or give the letter number (e.g. corp#57)")
-
-// listPath is where the last listing of the config at cfgPath is kept.
-func listPath(cfgPath string) string { return cfgPath + listFileSuffix }
 
 func newWorkList(folder string, hs []accounts.Header) workList {
 	l := workList{Folder: folder, Letters: make([]listedLetter, len(hs))}

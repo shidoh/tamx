@@ -212,6 +212,24 @@ does not shift the numbers; they change only with the next `tamx inbox` of any f
 letters (an empty one keeps the numbers you had). With several accounts the numbers run across all
 of them.
 
+An agent that runs the CLI on your machine keeps its own numbering, so its `tamx inbox` does not
+change yours. The listing is a file next to the client config: yours is `config.toml.last-list.json`,
+an agent's `config.toml.last-list.agent-<harness>.json`. tamx recognizes the harness by a variable
+it sets for the commands it runs:
+
+| Harness | Variable |
+|---|---|
+| Claude Code | `CLAUDECODE` |
+| Codex CLI | `CODEX_SANDBOX` (only inside its sandbox) or `CODEX_THREAD_ID` |
+| opencode | `OPENCODE` |
+| Gemini CLI | `GEMINI_CLI` |
+| Cursor agent | `CURSOR_AGENT` |
+| Hermes | `HERMES_SESSION_ID` |
+
+`TAMX_LIST_ID=<id>` names the listing explicitly (`config.toml.last-list.<id>.json`; letters,
+digits, `.`, `_` and `-`, up to 64): set it for a harness not in the table, or to keep two agents of
+one harness apart. It takes precedence over the table.
+
 A letter also has a permanent letter number, `corp#12`, shown by `read` as `Ref:`. Commands take it
 too (`#12` with one account or `--account`), and agents always use it.
 

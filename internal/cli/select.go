@@ -59,10 +59,16 @@ func badPosition(s string, isRange bool) error {
 // lastList reads the last listing once per command.
 type lastList struct {
 	path   string
+	err    error // why the caller has no listing path
 	loaded *workList
 }
 
+func (s session) lastList() lastList { return lastList{path: s.listPath, err: s.listErr} }
+
 func (l *lastList) letters(from, to int) ([]listedLetter, error) {
+	if l.err != nil {
+		return nil, l.err
+	}
 	if l.loaded == nil {
 		wl, err := loadList(l.path)
 		if err != nil {
@@ -101,7 +107,7 @@ func (s session) letter(arg, explicit string) (*client.Client, config.Account, i
 	if isRange {
 		return nil, config.Account{}, 0, fmt.Errorf("%q names several letters; this command takes one letter", arg)
 	}
-	list := lastList{path: s.listPath}
+	list := s.lastList()
 	ls, err := list.letters(from, to)
 	if err != nil {
 		return nil, config.Account{}, 0, err
@@ -128,7 +134,7 @@ func (s session) selections(args []string, explicit string) ([]accounts.Selectio
 		}
 		return &out[i]
 	}
-	list := lastList{path: s.listPath}
+	list := s.lastList()
 	for _, arg := range args {
 		if isLetterNumber(arg) {
 			sels, err := s.set.GroupSelectors([]string{arg}, explicit)
@@ -212,6 +218,9 @@ func (s session) checkNotSent(args []string) error {
 	for _, arg := range args {
 		if isLetterNumber(arg) {
 			continue
+		}
+		if s.listErr != nil {
+			return nil // resolving the position reports it
 		}
 		l, err := loadList(s.listPath)
 		if err != nil {
