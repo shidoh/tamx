@@ -55,6 +55,7 @@ type userRow struct {
 type confirmBody struct {
 	Action, Name, Endpoint string
 	Post                   string // the action the form posts to
+	Cancel                 string // the page cancel goes back to
 	Button                 string
 	Danger                 bool
 }
@@ -208,6 +209,7 @@ func (s *server) handleUserConfirm(w http.ResponseWriter, r *http.Request, u sto
 	if action == "endpoint" {
 		post = usersPath + "/" + url.PathEscape(name) + "/endpoints/" + url.PathEscape(endpoint) + "/remove"
 	}
-	d.Body = confirmBody{Action: action, Name: name, Endpoint: endpoint, Post: post, Button: btn.label, Danger: btn.danger}
+	d.Body = confirmBody{Action: action, Name: name, Endpoint: endpoint, Post: post, Cancel: usersPath,
+		Button: btn.label, Danger: btn.danger}
 	s.render(w, r, http.StatusOK, "confirm", d)
 }

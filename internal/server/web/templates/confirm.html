@@ -5,11 +5,12 @@
 {{- else if eq .Action "admin"}}Make <span class="n">{{.Name}}</span> an administrator?
 {{- else if eq .Action "unadmin"}}Remove administrator rights from <span class="n">{{.Name}}</span>?
 {{- else if eq .Action "endpoint"}}Remove endpoint <span class="n">{{.Endpoint}}</span> of <span class="n">{{.Name}}</span>?
+{{- else if eq .Action "group-delete"}}Delete group <span class="n">{{.Name}}</span>? Members and managers are removed; sent letters keep the address.
 {{- end}}</p>
 <form method="post" action="{{.Post}}">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
 <div class="buttons">
-<a class="btn plain" href="/admin/users">cancel</a>
+<a class="btn plain" href="{{.Cancel}}">cancel</a>
 <button type="submit" class="btn{{if .Danger}} danger{{end}}">{{.Button}}</button>
 </div>
 </form>

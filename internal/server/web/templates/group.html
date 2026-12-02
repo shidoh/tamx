@@ -1,0 +1,75 @@
+{{define "page"}}{{$admin := .IsAdmin}}{{$csrf := .CSRF}}{{with .Body}}{{$g := .Path}}<div class="head">
+<h1>Group <span class="n">{{.Name}}</span> {{if .Open}}<span class="tag">open</span>{{else}}<span class="tag off">closed</span>{{end}}</h1>
+<a href="/admin/groups">all groups</a>
+</div>
+<section class="panel">
+<h2>Members</h2>
+<div class="table-wrap">
+<table>
+<tbody>
+{{- range .Members}}
+<tr>
+<td class="n">{{.Name}}</td>
+<td class="actions">
+<form method="post" action="/admin/groups/{{$g}}/members/{{.Path}}/remove">
+<input type="hidden" name="csrf" value="{{$csrf}}">
+<button type="submit" class="linkbtn danger" aria-label="remove member {{.Name}}">remove</button>
+</form>
+</td>
+</tr>
+{{- else}}
+<tr><td class="muted">no members</td></tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+<form method="post" action="/admin/groups/{{$g}}/members" class="inline">
+<input type="hidden" name="csrf" value="{{$csrf}}">
+<input type="text" name="user" class="mono" placeholder="user name" aria-label="user name" autocomplete="off" required>
+<button type="submit" class="btn">add member</button>
+</form>
+</section>
+<section class="panel">
+<h2>Managers</h2>
+<div class="table-wrap">
+<table>
+<tbody>
+{{- range .Managers}}
+<tr>
+<td class="n">{{.Name}}</td>
+{{- if $admin}}
+<td class="actions">
+<form method="post" action="/admin/groups/{{$g}}/managers/{{.Path}}/remove">
+<input type="hidden" name="csrf" value="{{$csrf}}">
+<button type="submit" class="linkbtn danger" aria-label="remove manager {{.Name}}">remove</button>
+</form>
+</td>
+{{- end}}
+</tr>
+{{- else}}
+<tr><td class="muted">no managers</td></tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+{{- if $admin}}
+<form method="post" action="/admin/groups/{{$g}}/managers" class="inline">
+<input type="hidden" name="csrf" value="{{$csrf}}">
+<input type="text" name="user" class="mono" placeholder="user name" aria-label="manager name" autocomplete="off" required>
+<button type="submit" class="btn">add manager</button>
+</form>
+{{- end}}
+</section>
+{{- if $admin}}
+<section class="panel">
+<h2>Group</h2>
+<div class="buttons">
+<form method="post" action="/admin/groups/{{$g}}/{{if .Open}}close{{else}}open{{end}}">
+<input type="hidden" name="csrf" value="{{$csrf}}">
+<button type="submit" class="btn plain">{{if .Open}}close group{{else}}open group{{end}}</button>
+</form>
+<a class="btn danger" href="/admin/groups/{{$g}}/confirm?action=delete">delete group</a>
+</div>
+</section>
+{{- end}}
+{{end}}{{end}}

@@ -1,0 +1,31 @@
+{{define "page"}}<div class="head"><h1>Groups</h1></div>
+<section class="panel">
+<div class="table-wrap">
+<table>
+<thead><tr><th>name</th><th>state</th><th>members</th><th>managers</th></tr></thead>
+<tbody>
+{{- range .Body.Groups}}
+<tr>
+<td class="n"><a href="/admin/groups/{{.Path}}">{{.Name}}</a></td>
+<td>{{if .Open}}<span class="tag">open</span>{{else}}<span class="tag off">closed</span>{{end}}</td>
+<td>{{.Members}}</td>
+<td class="n">{{range $i, $m := .Managers}}{{if $i}}, {{end}}{{$m}}{{else}}<span class="muted">none</span>{{end}}</td>
+</tr>
+{{- else}}
+<tr><td colspan="4" class="muted">no groups</td></tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+</section>
+{{- if .IsAdmin}}
+<section class="panel">
+<h2>New group</h2>
+<form method="post" action="/admin/groups" class="inline">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="text" name="name" class="mono" placeholder="name" aria-label="name" autocomplete="off" required>
+<button type="submit" class="btn">create</button>
+</form>
+</section>
+{{- end}}
+{{end}}
