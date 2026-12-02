@@ -133,13 +133,15 @@ func (a app) folderPane(rows int) []string {
 	return padRows(out, rows, folderPaneWidth)
 }
 
-// enterFolder opens folder f: its letters load, every counter refreshes, new marks are forgotten.
+// enterFolder opens folder f: its letters load, every counter refreshes, new marks are
+// forgotten and an open letter is closed.
 func (a app) enterFolder(f string) (app, tea.Cmd) {
 	if f == a.folder {
 		return a, nil
 	}
 	a.folder = f
 	a.list, a.cursor = api.MessageList{}, 0
+	a.open, a.opening = nil, 0
 	a.loaded, a.maxID, a.fresh = false, 0, nil
 	a = a.startLoad()
 	a.counting, a.countedAt = true, a.opts.Now()

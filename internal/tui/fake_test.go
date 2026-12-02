@@ -13,7 +13,8 @@ import (
 // fakeMailbox answers Me with me (or meErr); with hang, Me waits for its context to end.
 // List records its options and answers from lists (by folder), unread counts from unread
 // (by folder), or listErr; countErr fails the count of one folder. Rules answers rules.
-// Every other call returns zero values.
+// Get answers from letters (getErr fails it) and MarkRead succeeds; both record the ids asked.
+// Download writes blobs[sha]. Every other call returns zero values.
 type fakeMailbox struct {
 	me       api.Me
 	meErr    error
@@ -27,8 +28,13 @@ type fakeMailbox struct {
 	oldServer  bool
 	feedChecks int
 
-	mu    sync.Mutex
-	calls []client.ListOptions
+	letters map[int64]api.Message
+	getErr  error
+	blobs   map[string][]byte
+
+	mu           sync.Mutex
+	calls        []client.ListOptions
+	gets, marked []int64
 }
 
 func (f *fakeMailbox) Me(ctx context.Context) (api.Me, error) {
@@ -52,7 +58,22 @@ func (f *fakeMailbox) List(_ context.Context, o client.ListOptions) (api.Message
 		}
 		return api.MessageList{Unread: f.unread[o.Folder]}, nil
 	}
-	return f.lists[o.Folder], nil
+	list := f.lists[o.Folder]
+	if o.BeforeID > 0 {
+		return olderThan(list, o.BeforeID, o.Limit), nil
+	}
+	return list, nil
+}
+
+// olderThan is a page of list as the server answers before=id: letters below id, at most limit.
+func olderThan(list api.MessageList, id int64, limit int) api.MessageList {
+	var page []api.Header
+	for _, h := range list.Messages {
+		if h.ID < id && (limit <= 0 || len(page) < limit) {
+			page = append(page, h)
+		}
+	}
+	return api.MessageList{Messages: page, Total: len(page)}
 }
 
 // listCalls returns the List calls made since the last call to it.
@@ -71,8 +92,29 @@ func (f *fakeMailbox) set(fn func(*fakeMailbox)) {
 	fn(f)
 }
 
-func (f *fakeMailbox) Get(context.Context, int64) (api.Message, error) { return api.Message{}, nil }
-func (f *fakeMailbox) MarkRead(context.Context, int64) error           { return nil }
+func (f *fakeMailbox) Get(_ context.Context, id int64) (api.Message, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.gets = append(f.gets, id)
+	if f.getErr != nil {
+		return api.Message{}, f.getErr
+	}
+	return f.letters[id], nil
+}
+
+func (f *fakeMailbox) MarkRead(_ context.Context, id int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.marked = append(f.marked, id)
+	return nil
+}
+
+// readCalls returns the ids asked of Get and of MarkRead so far.
+func (f *fakeMailbox) readCalls() (gets, marked []int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.gets, f.marked
+}
 
 func (f *fakeMailbox) Move(context.Context, []int64, []api.IDRange, string) (api.MoveResult, error) {
 	return api.MoveResult{}, nil
@@ -97,7 +139,10 @@ func (f *fakeMailbox) SendRetry(context.Context, time.Duration, api.SendRequest)
 	return api.MessageRef{}, nil
 }
 
-func (f *fakeMailbox) Download(context.Context, string, int64, io.Writer) error { return nil }
+func (f *fakeMailbox) Download(_ context.Context, sha string, _ int64, w io.Writer) error {
+	_, err := w.Write(f.blobs[sha])
+	return err
+}
 func (f *fakeMailbox) SupportsFeed(context.Context) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()

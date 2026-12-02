@@ -30,7 +30,12 @@ const (
 	// borderCells is what a pane border takes from a side, and from top plus bottom.
 	borderCells = 2
 	// keyHints is the last line of the screen.
-	keyHints = "tab pane  ↑↓ move  enter open  q quit"
+	keyHints = "tab pane  ↑↓ move  enter open  t thread  a attachments  esc back  q quit"
+	// minListPaneHeight is the list pane's height, borders included, above an open letter.
+	minListPaneHeight = 4
+	// minSplitHeight is the pane height below which an open letter and the list do not share
+	// the screen: the focused one of them is shown.
+	minSplitHeight = 8
 )
 
 // focus is the pane the arrow keys move in.
@@ -39,6 +44,8 @@ type focus int
 const (
 	focusList focus = iota
 	focusFolders
+	focusLetter
+	focusAttachments
 )
 
 var paneStyle = lipgloss.NewStyle().Border(lipgloss.NormalBorder())
@@ -57,8 +64,10 @@ type app struct {
 	// listConn says why the last load of the list failed and countConn why the last count or
 	// rules load did; each is empty once its own request succeeds.
 	listConn, countConn string
-	width, height       int
-	focus               focus
+	// letterConn says why opening, paging the thread of or marking read a letter failed.
+	letterConn    string
+	width, height int
+	focus         focus
 
 	rules  api.RuleList
 	seen   []api.Header // one header per folder met in letters
@@ -80,6 +89,11 @@ type app struct {
 	fresh map[int64]bool
 	// loading and counting are true while such a request is under way; a tick skips it then.
 	loading, counting bool
+
+	// open is the letter shown below the list, nil until one is opened; opening is the id of
+	// the letter asked for last.
+	open    *openLetter
+	opening int64
 }
 
 // New returns the root model of the TUI.
@@ -144,6 +158,12 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.onListLoaded(msg), nil
 	case countsMsg:
 		return a.onCounts(msg), nil
+	case letterMsg:
+		return a.onLetter(msg), nil
+	case threadMsg:
+		return a.onThread(msg), nil
+	case savedMsg:
+		return a.onSaved(msg), nil
 	case tickMsg:
 		return a.onTick()
 	case tea.WindowSizeMsg:
@@ -155,9 +175,17 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (a app) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
+	k := msg.String()
+	if a.focus == focusLetter || a.focus == focusAttachments || k == "t" || k == "a" {
+		if m, cmd, ok := a.letterKey(k); ok {
+			return m, cmd
+		}
+	}
+	switch k {
 	case "q", "ctrl+c":
 		return a, tea.Quit
+	case "esc":
+		a.focus = focusList
 	case "tab":
 		if a.focus == focusList {
 			a.focus = focusFolders
@@ -169,9 +197,12 @@ func (a app) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "down", "j":
 		return a.moveCursor(1), nil
 	case "enter":
-		if a.focus == focusFolders {
+		switch a.focus {
+		case focusFolders:
 			folders := a.folders()
 			return a.enterFolder(folders[a.folderCursor(folders)])
+		case focusList:
+			return a.openSelected()
 		}
 	}
 	return a, nil
@@ -212,24 +243,61 @@ func (a app) size() (int, int) {
 	return a.width, a.height
 }
 
-// panes renders the folder pane (on a wide enough terminal) and the letter list in h lines.
+// panes renders the folder pane (on a wide enough terminal) and, beside it, the letter list
+// with the open letter below it, in h lines.
 func (a app) panes(w, h int) string {
-	rows := max(h-borderCells, 0)
-	listWidth := w - borderCells
+	main := a.mainColumn(mainWidth(w), h)
 	if w < minWidthForFolders {
-		return paneStyle.Render(strings.Join(a.listPane(rows, max(listWidth, 1)), "\n"))
+		return main
 	}
-	listWidth -= folderPaneWidth + borderCells
 	return lipgloss.JoinHorizontal(lipgloss.Top,
-		paneStyle.Render(strings.Join(a.folderPane(rows), "\n")),
-		paneStyle.Render(strings.Join(a.listPane(rows, listWidth), "\n")))
+		paneStyle.Render(strings.Join(a.folderPane(max(h-borderCells, 0)), "\n")), main)
+}
+
+// mainWidth is the width inside the borders of the list and letter panes on a screen w cells
+// wide.
+func mainWidth(w int) int {
+	if w < minWidthForFolders {
+		return max(w-borderCells, 1)
+	}
+	return w - folderPaneWidth - 2*borderCells
+}
+
+// mainColumn renders the letter list and the open letter, w cells wide inside the borders, in
+// h lines.
+func (a app) mainColumn(w, h int) string {
+	pane := func(lines []string) string { return paneStyle.Render(strings.Join(lines, "\n")) }
+	listHeight, letterHeight := a.mainHeights(h)
+	switch {
+	case letterHeight == 0:
+		return pane(a.listPane(max(listHeight-borderCells, 0), w))
+	case listHeight == 0:
+		return pane(a.letterPane(max(letterHeight-borderCells, 0), w))
+	}
+	return lipgloss.JoinVertical(lipgloss.Left,
+		pane(a.listPane(listHeight-borderCells, w)),
+		pane(a.letterPane(letterHeight-borderCells, w)))
+}
+
+// mainHeights split h lines between the list and the open letter, borders included; on a short
+// screen only the one with focus is shown and the other gets zero.
+func (a app) mainHeights(h int) (list, letter int) {
+	letterFocused := a.focus == focusLetter || a.focus == focusAttachments
+	switch {
+	case a.open == nil, h < minSplitHeight && !letterFocused:
+		return h, 0
+	case h < minSplitHeight:
+		return 0, h
+	}
+	list = max(h/3, minListPaneHeight)
+	return list, h - list
 }
 
 // statusLine joins what went wrong: the account's /me, then the last list load, then the
 // last count, the same failure shown once.
 func (a app) statusLine() string {
 	var parts []string
-	for _, s := range []string{a.status, a.listConn, a.countConn} {
+	for _, s := range []string{a.status, a.listConn, a.countConn, a.letterConn} {
 		if s != "" && !slices.Contains(parts, s) {
 			parts = append(parts, s)
 		}
