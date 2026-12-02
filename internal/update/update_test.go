@@ -94,9 +94,13 @@ func TestReplace(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, os.FileMode(0o755), fi.Mode().Perm())
 	}
+	if runtime.GOOS == "windows" {
+		// The running binary is moved aside, not deleted; the next update removes it.
+		update.CleanOld(exe)
+	}
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
-	require.Len(t, entries, 1, "no staging file left behind")
+	require.Len(t, entries, 1, "no staging or old file left behind")
 }
 
 func TestStageRemovesFileOnError(t *testing.T) {
