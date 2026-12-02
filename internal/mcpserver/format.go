@@ -61,7 +61,11 @@ func FormatHeaders(hs []accounts.Header) string {
 		if !h.Read {
 			mark = " *"
 		}
-		lines[i+1] = fmt.Sprintf("%s [%s] %s: %s (%d files)%s", Ref(h.Team, h.ID), clean(h.Kind), clean(h.From), clean(h.Subject), h.AttachmentCount, mark)
+		from := clean(h.From)
+		if len(h.Groups) > 0 {
+			from += " to " + clean(strings.Join(h.Groups, ", "))
+		}
+		lines[i+1] = fmt.Sprintf("%s [%s] %s: %s (%d files)%s", Ref(h.Team, h.ID), clean(h.Kind), from, clean(h.Subject), h.AttachmentCount, mark)
 	}
 	return strings.Join(lines, "\n")
 }

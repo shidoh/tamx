@@ -114,6 +114,7 @@ type Header struct {
 	Folder          string    `json:"folder"`
 	AttachmentCount int       `json:"attachment_count"`
 	CreatedAt       time.Time `json:"created_at"`
+	Groups          []string  `json:"groups,omitempty"` // groups among the recipients
 }
 
 // MessageList answers GET /api/v1/messages.

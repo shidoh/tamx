@@ -69,3 +69,26 @@ func TestGroupOfOnlySenderReachesHisOtherEndpoints(t *testing.T) {
 	m := sendFrom(t, db, u["me"], "hermes.home", "solo")
 	require.Equal(t, []int64{m.ID}, ids(inbox(t, db, u["me"], store.ListQuery{Endpoint: "cli.laptop"})))
 }
+
+// A header names the groups the letter was written to, in the order they were listed, so the
+// inbox shows which group a letter came through; letters to people only name none.
+func TestHeaderNamesRecipientGroups(t *testing.T) {
+	ctx := context.Background()
+	db := openTest(t)
+	u := seedUsers(t, db, "me", "ivan")
+	for _, g := range []string{"backend", "ops"} {
+		require.NoError(t, db.CreateGroup(ctx, 0, g))
+		require.NoError(t, db.AddMember(ctx, 0, g, "ivan"))
+	}
+
+	personal := send(t, db, u["me"], model.KindInfo, "ivan")
+	grouped := send(t, db, u["me"], model.KindInfo, "ops", "ivan", "backend")
+
+	hs := inbox(t, db, u["ivan"], store.ListQuery{})
+	require.Equal(t, []int64{grouped.ID, personal.ID}, ids(hs))
+	require.Equal(t, []string{"ops", "backend"}, hs[0].Groups)
+	require.Empty(t, hs[1].Groups)
+
+	sent := inbox(t, db, u["me"], store.ListQuery{Folder: model.FolderSent})
+	require.Equal(t, []string{"ops", "backend"}, sent[0].Groups)
+}
