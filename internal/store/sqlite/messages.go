@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -360,29 +361,67 @@ func (d *DB) MarkRead(ctx context.Context, userID, id int64) error {
 }
 
 // Move files the user's deliveries into folder; all or nothing.
-func (d *DB) Move(ctx context.Context, userID int64, ids []int64, folder string) error {
+func (d *DB) Move(ctx context.Context, userID int64, sel store.Selection, folder string) ([]int64, error) {
 	if err := model.ValidateFolder(folder); err != nil {
-		return err
+		return nil, err
 	}
-	tx, err := d.sql.BeginTx(ctx, nil)
+	if err := sel.Validate(); err != nil {
+		return nil, err
+	}
+	var moved []int64
+	err := d.inTx(ctx, func(tx *sql.Tx) error {
+		for _, id := range sel.IDs {
+			res, err := tx.ExecContext(ctx, `UPDATE deliveries SET folder=? WHERE message_id=? AND user_id=?`, folder, id, userID)
+			if err != nil {
+				return err
+			}
+			n, err := res.RowsAffected()
+			if err != nil {
+				return err
+			}
+			if n == 0 {
+				return fmt.Errorf("%w: message %d", store.ErrNotFound, id)
+			}
+			moved = append(moved, id)
+		}
+		for _, r := range sel.Ranges {
+			ids, err := queryIDs(ctx, tx, `UPDATE deliveries SET folder=? WHERE user_id=? AND message_id BETWEEN ? AND ?
+				RETURNING message_id`, folder, userID, r.From, r.To)
+			if err != nil {
+				return err
+			}
+			moved = append(moved, ids...)
+		}
+		return nil
+	})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer func() { _ = tx.Rollback() }()
-	for _, id := range ids {
-		res, err := tx.ExecContext(ctx, `UPDATE deliveries SET folder=? WHERE message_id=? AND user_id=?`, folder, id, userID)
-		if err != nil {
-			return err
-		}
-		n, err := res.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if n == 0 {
-			return fmt.Errorf("%w: message %d", store.ErrNotFound, id)
-		}
+	return sortedUnique(moved), nil
+}
+
+// queryIDs runs a query returning one id column and collects the ids.
+func queryIDs(ctx context.Context, q queryer, query string, args ...any) ([]int64, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
 	}
-	return tx.Commit()
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// sortedUnique returns ids ascending without repeats.
+func sortedUnique(ids []int64) []int64 {
+	slices.Sort(ids)
+	return slices.Compact(ids)
 }
 
 func routeInput(ctx context.Context, q queryer, uid int64, senderGroups []string, msg model.Message) (store.RouteInput, error) {

@@ -103,3 +103,40 @@ type Router func(RouteInput) model.Action
 
 // ErrNoRecipients means the message has nobody to be addressed to.
 var ErrNoRecipients = errors.New("no_recipients")
+
+// ErrBadSelection means a selection of letters is empty or has a bad id or range.
+var ErrBadSelection = errors.New("bad_selection")
+
+// MaxRangeWidth is the most letter numbers one range may span.
+const MaxRangeWidth = 1000
+
+// IDRange is the letter numbers From..To, both included.
+type IDRange struct{ From, To int64 }
+
+// Selection names letters by number and by range. Listed ids are strict: each must be acted on
+// or the request fails. Ranges are lenient: they cover the letters in them the caller may act on.
+type Selection struct {
+	IDs    []int64
+	Ranges []IDRange
+}
+
+// Validate checks that the selection names something and that its ids and ranges are sane.
+func (s Selection) Validate() error {
+	if len(s.IDs) == 0 && len(s.Ranges) == 0 {
+		return fmt.Errorf("%w: no letters given", ErrBadSelection)
+	}
+	for _, id := range s.IDs {
+		if id <= 0 {
+			return fmt.Errorf("%w: letter number %d", ErrBadSelection, id)
+		}
+	}
+	for _, r := range s.Ranges {
+		if r.From <= 0 || r.To < r.From {
+			return fmt.Errorf("%w: range %d-%d", ErrBadSelection, r.From, r.To)
+		}
+		if r.To-r.From+1 > MaxRangeWidth {
+			return fmt.Errorf("%w: range %d-%d spans more than %d letters", ErrBadSelection, r.From, r.To, MaxRangeWidth)
+		}
+	}
+	return nil
+}

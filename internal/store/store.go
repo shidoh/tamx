@@ -58,7 +58,9 @@ type Store interface {
 	ListMessages(ctx context.Context, userID int64, q ListQuery) ([]Header, error)
 	GetMessage(ctx context.Context, userID, id int64) (model.Message, error)
 	MarkRead(ctx context.Context, userID, id int64) error
-	Move(ctx context.Context, userID int64, ids []int64, folder string) error
+	// Move files the user's copies of the selected letters into folder and returns their
+	// numbers, ascending; a listed id the user has no copy of fails the whole move.
+	Move(ctx context.Context, userID int64, sel Selection, folder string) (moved []int64, err error)
 	ListRules(ctx context.Context, userID int64) ([]model.Rule, error)
 	AddRule(ctx context.Context, userID int64, r model.Rule) (model.Rule, error)
 	DeleteRule(ctx context.Context, userID, id int64) error

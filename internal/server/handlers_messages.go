@@ -293,7 +293,7 @@ func (s *server) handleMove(w http.ResponseWriter, r *http.Request, u store.User
 		badRequest(w, "ids must not be empty")
 		return
 	}
-	if err := s.st.Move(r.Context(), u.ID, in.IDs, in.Folder); err != nil {
+	if _, err := s.st.Move(r.Context(), u.ID, store.Selection{IDs: in.IDs}, in.Folder); err != nil {
 		s.fail(w, err)
 		return
 	}
