@@ -163,8 +163,8 @@ disabled, demoted or removed from a group loses the access on the next click.
 
 **Sessions.** A session lives in the server's memory, so restarting the server signs everyone out.
 It expires after 8 hours without activity and in any case after 24 hours; **log out** (top right)
-ends it at once. Replacing a user's token (web UI, API or `tamx admin`) ends every session he
-signed in with the old one. The token itself is never stored in the session, the cookie or the address.
+ends it at once. Replacing a user's token (web UI, API or `tamx admin`) ends every session
+opened with the old one. The token itself is never stored in the session, the cookie or the address.
 
 **HTTPS.** Over plain HTTP every page carries a yellow warning bar (`served over http — the token
 travels unencrypted`) and the token you type at sign-in is sent in clear text. Use the web UI over HTTPS

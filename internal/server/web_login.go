@@ -61,7 +61,7 @@ func (s *server) webRoutes(mux *http.ServeMux) {
 }
 
 // web resolves the session cookie to a user who still administers something and still has the
-// token he signed in with, checks that a state-changing request came from our own form, names
+// token the session was opened with, checks that a state-changing request came from our own form, names
 // the user in the request log and calls h. Rights are looked up on every request, never kept in
 // the session.
 func (s *server) web(h webHandler) http.HandlerFunc {
