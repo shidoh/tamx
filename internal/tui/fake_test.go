@@ -38,11 +38,13 @@ type fakeMailbox struct {
 	actErr error
 
 	// dir answers Directory and version Version. UploadFile answers a ref named after the
-	// file and SendRetry answers sent (or sendErr); both are recorded in order in sendLog.
-	dir     api.Directory
-	version api.VersionInfo
-	sent    api.MessageRef
-	sendErr error
+	// file (or uploadErr) and SendRetry answers sent (or sendErr); both are recorded in order
+	// in sendLog.
+	dir       api.Directory
+	version   api.VersionInfo
+	sent      api.MessageRef
+	sendErr   error
+	uploadErr error
 
 	mu           sync.Mutex
 	calls        []client.ListOptions
@@ -184,6 +186,9 @@ func (f *fakeMailbox) UploadFile(_ context.Context, path string, maxSize int64) 
 	defer f.mu.Unlock()
 	f.uploads = append(f.uploads, uploaded{path: path, maxSize: maxSize})
 	f.sendLog = append(f.sendLog, "upload "+path)
+	if f.uploadErr != nil {
+		return api.AttachmentRef{}, f.uploadErr
+	}
 	return api.AttachmentRef{Name: filepath.Base(path), SHA256: "sha-" + filepath.Base(path)}, nil
 }
 

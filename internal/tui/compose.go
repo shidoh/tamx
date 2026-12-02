@@ -400,7 +400,7 @@ func (a app) onSent(msg sentMsg) (app, tea.Cmd) {
 		return a, nil
 	}
 	a.compose = nil
-	a.notice = "Sent " + mcpserver.Ref(a.team(), msg.ref.ID)
+	a.notice = safetext.Line("Sent "+mcpserver.Ref(a.team(), msg.ref.ID), maxStatusRunes)
 	return a.reload()
 }
 
@@ -429,7 +429,8 @@ func (a app) composePane(w, h int) string {
 	lines := c.headLines(w)
 	lines = append(lines, cursorMark(c.field == fieldBody)+"Body:")
 	body := c.bodyLines(w)
-	lines = append(lines, body[max(len(body)-(rows-len(lines)), 0):]...)
+	room := max(rows-len(lines), 0)
+	lines = append(lines, body[max(len(body)-room, 0):]...)
 	out := make([]string, 0, rows)
 	for _, l := range lines[:min(len(lines), rows)] {
 		out = append(out, fit(l, w))

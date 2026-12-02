@@ -243,8 +243,7 @@ func TestEditorFromEnvironment(t *testing.T) {
 
 func TestSendErrorKeepsForm(t *testing.T) {
 	mail := composeMailbox()
-	cause := &url.Error{Op: "Post", URL: "https://mail.example/api/v1/messages", Err: errors.New("EOF")}
-	mail.sendErr = fmt.Errorf("%w: delivery status unknown; check the Sent folder before sending again", cause)
+	mail.sendErr = unknownDelivery()
 	m := start(t, New(samOptions(mail)))
 
 	m = compose(t, m, "jack", "Deploy", "", "done")
@@ -332,4 +331,92 @@ func TestReplyEscWithoutTypingCloses(t *testing.T) {
 	m, _ = send(t, m, escKey)
 
 	require.Nil(t, m.(app).compose, "the prefilled subject of a reply is not typing")
+}
+
+// unknownDelivery is the error SendRetry gives when nobody knows whether the letter went out.
+func unknownDelivery() error {
+	cause := &url.Error{Op: "Post", URL: "https://mail.example/api/v1/messages", Err: errors.New("EOF")}
+	return fmt.Errorf("%w: delivery status unknown; check the Sent folder before sending again", cause)
+}
+
+func TestComposeRendersOnShortTerminals(t *testing.T) {
+	for _, size := range [][2]int{{40, 12}, {40, 8}, {1, 1}} {
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			mail := composeMailbox()
+			mail.sendErr = unknownDelivery()
+			m := start(t, New(samOptions(mail)))
+			m, _ = send(t, m, tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+
+			m = compose(t, m, "jack", "Deploy", "", "done\nat\nnoon")
+			_ = m.View()
+			m, _ = send(t, m, ctrlS)
+			_ = m.View()
+
+			require.NotNil(t, m.(app).compose, "the draft survives")
+		})
+	}
+}
+
+func TestComposeRendersAtEverySize(t *testing.T) {
+	mail := composeMailbox()
+	mail.sendErr = unknownDelivery()
+	m := start(t, New(samOptions(mail)))
+	m = compose(t, m, "jack", "Deploy", "", "done\nat\nnoon")
+	m, _ = send(t, m, ctrlS)
+
+	for w := 1; w <= 40; w += 3 {
+		for h := 1; h <= 14; h++ {
+			sized, _ := m.Update(tea.WindowSizeMsg{Width: w, Height: h})
+			require.NotPanics(t, func() { _ = sized.View() }, "%dx%d", w, h)
+		}
+	}
+}
+
+func TestSentNoticeSanitizesTeam(t *testing.T) {
+	mail := composeMailbox()
+	mail.me = api.Me{Name: "sam", Team: "ac\x1b[2Jme"}
+	opts := samOptions(mail)
+	opts.Accounts[0].Team = "" // the team comes from /me
+	m := start(t, New(opts))
+
+	m = compose(t, m, "jack", "Deploy", "", "done")
+	m, _ = send(t, m, ctrlS)
+
+	view := m.View().Content
+	require.NotContains(t, view, "\x1b[2J")
+	require.Contains(t, view, "Sent ac")
+	require.Contains(t, view, "me#7")
+}
+
+func TestUploadFailureKeepsForm(t *testing.T) {
+	mail := composeMailbox()
+	mail.uploadErr = errors.New("open /tmp/missing.txt: no such file or directory")
+	m := start(t, New(samOptions(mail)))
+
+	m = compose(t, m, "jack", "Logs", "/tmp/missing.txt", "see file")
+	m, _ = send(t, m, ctrlS)
+
+	_, sends, _ := mail.sendCalls()
+	require.Empty(t, sends, "nothing is sent when an upload fails")
+	c := m.(app).compose
+	require.NotNil(t, c)
+	require.Equal(t, []string{"jack", "Logs", "/tmp/missing.txt", "see file"}, []string{c.to, c.subject, c.attach, c.body})
+	require.False(t, c.sending)
+	require.Contains(t, m.View().Content, "no such file or directory")
+}
+
+func TestRepeatedSendWhileSendingSendsOnce(t *testing.T) {
+	mail := composeMailbox()
+	m := start(t, New(samOptions(mail)))
+	m = compose(t, m, "jack", "Deploy", "", "done")
+
+	m, first := m.Update(ctrlS)
+	require.NotNil(t, first)
+	m, second := m.Update(ctrlS)
+	require.Nil(t, second, "a second ctrl+s while sending does nothing")
+	m, _ = drive(t, m, first)
+
+	_, sends, _ := mail.sendCalls()
+	require.Len(t, sends, 1)
+	require.Nil(t, m.(app).compose)
 }
