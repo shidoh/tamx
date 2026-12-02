@@ -199,9 +199,11 @@ Inbox: showing 2 of 7 letters, 3 unread (newest first)
 ```
 
 `read`, `reply`, `move` and `delete` take these numbers, as taskwarrior does: `tamx delete 2`
-deletes the second letter of the list you last saw. The CLI remembers the last listing (next to the
-client config), so mail that arrives later does not shift the numbers; they change only with the
-next `tamx inbox`, of any folder. With several accounts the numbers run across all of them.
+deletes the second letter of the list you last saw; so does `--thread` of `rules add`, `mute` and
+`ignore`. The CLI remembers the last listing (next to the client config), so mail that arrives later
+does not shift the numbers; they change only with the next `tamx inbox` of any folder that shows
+letters (an empty one keeps the numbers you had). With several accounts the numbers run across all
+of them.
 
 A letter also has a permanent letter number, `corp#12`, shown by `read` as `Ref:`. Commands take it
 too (`#12` with one account or `--account`), and agents always use it.
@@ -297,7 +299,7 @@ tamx rules delete 2
 ```
 
 `rules add` flags: `--folder` (required), `--from`, `--to` (`me` means addressed to you personally),
-`--subject-contains`, `--kind` (`request` or `info`), `--thread` (a letter number such as `corp#12`;
+`--subject-contains`, `--kind` (`request` or `info`), `--thread` (a letter: a position such as `3` or a letter number such as `corp#12`;
 the rule matches that letter's thread, as in `mute`), `--mark-read`. Folder names are segments
 separated by `/`; `.` and `..` are not allowed as segments. Conditions
 are combined with AND and the first matching rule wins; rule numbers are those of `tamx rules list`.
@@ -323,7 +325,7 @@ tamx rules delete 1                # undo
 - **Ignore**: matching letters are dropped silently. The sender is not told; the letter is in their
   `Sent`, and a send to recipients who all ignore it still succeeds.
 - Give exactly one key: `--from` (a person, or a group: letters from any of its members), `--group G`
-  (letters **addressed** to group G, not letters from its members) or `--thread TEAM#ID`.
+  (letters **addressed** to group G, not letters from its members) or `--thread` with a position or a letter number.
 - Both are ordinary rules: same ordering, removed with `tamx rules delete N`.
 - The agent has the same actions in its `rules` tool (`mute`, `ignore`) and, like for any rule, asks you
   first.
