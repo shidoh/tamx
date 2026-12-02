@@ -10,19 +10,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// useZone makes the server's local zone a fixed one for the test, so expected times do not
-// depend on the machine.
-func useZone(t *testing.T, z *time.Location) {
-	t.Helper()
-	old := time.Local
-	time.Local = z
-	t.Cleanup(func() { time.Local = old })
-}
-
 func TestAuditListsNewestFirst(t *testing.T) {
+	// A fixed zone of the server, so expected times do not depend on the machine.
 	zone := time.FixedZone("test", 5*3600+1800)
-	useZone(t, zone)
 	w := newWebEnv(t)
+	w.s.loc = zone
 	ctx := context.Background()
 	require.NoError(t, w.db.CreateGroup(ctx, w.userID(t, "me"), "ops"))
 	require.NoError(t, w.db.CreateGroup(ctx, w.userID(t, "me"), "dev"))

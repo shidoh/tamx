@@ -2,7 +2,6 @@ package server
 
 import (
 	"net/http"
-	"time"
 
 	"github.com/shidoh/tamx/internal/store"
 )
@@ -33,7 +32,7 @@ func (s *server) handleAuditPage(w http.ResponseWriter, r *http.Request, u store
 	}
 	rows := make([]auditRow, len(entries))
 	for i, e := range entries {
-		rows[i] = auditRow{Time: e.Time.In(time.Local).Format(auditTimeLayout), Actor: e.Actor,
+		rows[i] = auditRow{Time: e.Time.In(s.loc).Format(auditTimeLayout), Actor: e.Actor,
 			Action: e.Action, Target: e.Target, Detail: e.Detail}
 	}
 	d := signedInPage(u, sess, "Audit", auditTab)

@@ -163,6 +163,8 @@ type server struct {
 	sessions *sessionStore
 	// sleep waits out a failed admin web sign-in; tests replace it.
 	sleep func(ctx context.Context, d time.Duration)
+	// loc is the zone the admin web shows times in: time.Local; tests fix it.
+	loc *time.Location
 }
 
 // New builds the HTTP handler of the API that logs through slog.Default(). A clients_dir
@@ -184,7 +186,7 @@ func newHandler(cfg Config, st store.Store, blobs *blob.Store, log *slog.Logger,
 
 // newServer builds the server state; tests may adjust it before calling handler.
 func newServer(cfg Config, st store.Store, blobs *blob.Store, log *slog.Logger, clients *clientSet) *server {
-	s := &server{cfg: cfg.withDefaults(), st: st, blobs: blobs, log: log, clients: clients, sleep: sleepCtx}
+	s := &server{cfg: cfg.withDefaults(), st: st, blobs: blobs, log: log, clients: clients, sleep: sleepCtx, loc: time.Local}
 	if s.cfg.AdminUI {
 		s.pages = mustParsePages()
 		s.sessions = newSessionStore(time.Now)
