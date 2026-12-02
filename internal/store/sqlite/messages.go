@@ -247,6 +247,12 @@ func listSQL(userID int64, q store.ListQuery) (string, []any) {
 	return sb.String(), args
 }
 
+// listCols is the column list every listing selects, in the order listMessages scans it;
+// the two %s are the is_read and folder expressions.
+var listCols = `SELECT m.id, m.thread_id, ` + fromExpr("su") + `, m.subject, m.kind, %s AS is_read, %s AS folder,
+		(SELECT COUNT(*) FROM attachments a WHERE a.message_id=m.id), m.created_at, m.recipients_json
+		FROM messages m JOIN users su ON su.id=m.sender_id `
+
 // listFilterSQL builds the listing query without paging (BeforeID, ORDER BY, LIMIT); order is
 // the id column the listing sorts on. ListMessages and CountMessages share it, so their
 // filters cannot drift apart.
@@ -255,48 +261,79 @@ func listFilterSQL(userID int64, q store.ListQuery) (string, []any, string) {
 	if folder == "" {
 		folder = model.FolderInbox
 	}
+	switch {
+	case q.Awaiting || folder == model.FolderSent:
+		base, args := sentSQL(userID, q)
+		return base, args, "m.id"
+	case folder == model.FolderAll:
+		base, args := allFoldersSQL(userID, q)
+		return base, args, "id"
+	default:
+		// In one folder the order is the deliveries' message_id, so SQLite walks
+		// deliveries_user_folder in order instead of sorting.
+		base, args := deliveriesSQL(userID, q, folder)
+		return base, args, "dl.message_id"
+	}
+}
 
-	cols := `SELECT m.id, m.thread_id, ` + fromExpr("su") + `, m.subject, m.kind, %s AS is_read, %s AS folder,
-		(SELECT COUNT(*) FROM attachments a WHERE a.message_id=m.id), m.created_at, m.recipients_json
-		FROM messages m JOIN users su ON su.id=m.sender_id `
-	var (
-		sb   strings.Builder
-		args []any
-	)
-	// order is the id column the listing is sorted on: in the inbox it is the deliveries'
-	// message_id, so SQLite walks deliveries_user_folder in order instead of sorting.
-	order := "m.id"
-	if q.Awaiting || folder == model.FolderSent {
-		folderExpr := `'` + model.FolderSent + `'`
-		fmt.Fprintf(&sb, cols, "1", folderExpr)
-		sb.WriteString(`WHERE m.sender_id=?`)
-		args = append(args, userID)
-		if q.Awaiting {
-			// A request awaits an answer from someone else; letters only to oneself never do.
-			sb.WriteString(` AND m.kind='request' AND NOT EXISTS (
-				SELECT 1 FROM messages r WHERE r.thread_id=m.thread_id AND r.id>m.id AND r.sender_id<>m.sender_id)
-				AND EXISTS (SELECT 1 FROM json_each(m.recipients_json) j
-					WHERE j.value<>su.name AND substr(j.value, 1, length(su.name)+1)<>su.name||'+')`)
-		}
-	} else {
-		order = "dl.message_id"
-		fmt.Fprintf(&sb, cols, "dl.is_read", "dl.folder")
-		sb.WriteString(`JOIN deliveries dl ON dl.message_id=m.id WHERE dl.user_id=? AND dl.folder=?`)
-		args = append(args, userID, folder)
-		if q.UnreadOnly {
-			sb.WriteString(` AND dl.is_read=0`)
-		}
-		if q.Endpoint != "" && !q.All {
-			sb.WriteString(` AND (dl.target_endpoint IS NULL OR dl.target_endpoint=?)
-				AND (dl.except_endpoint IS NULL OR dl.except_endpoint<>?)`)
-			args = append(args, q.Endpoint, q.Endpoint)
-		}
+// allFoldersSQL lists the user's deliveries in every folder and the letters he sent without a
+// copy of his own; a letter he sent himself is listed once, by its delivery. The outer query
+// exposes the columns by name, so listSQL pages it on id and countMessages counts is_read.
+func allFoldersSQL(userID int64, q store.ListQuery) (string, []any) {
+	base, args := deliveriesSQL(userID, q, "")
+	if !q.UnreadOnly { // sent letters are read
+		sent, sentArgs := sentSQL(userID, q)
+		base += ` UNION ALL ` + sent +
+			` AND NOT EXISTS (SELECT 1 FROM deliveries own WHERE own.message_id=m.id AND own.user_id=?)`
+		args = append(append(args, sentArgs...), userID)
 	}
-	if q.From != "" {
+	return `SELECT * FROM (` + base + `) WHERE 1`, args
+}
+
+// sentSQL lists the letters the user sent, or with q.Awaiting his requests awaiting an answer.
+func sentSQL(userID int64, q store.ListQuery) (string, []any) {
+	var sb strings.Builder
+	fmt.Fprintf(&sb, listCols, "1", `'`+model.FolderSent+`'`)
+	sb.WriteString(`WHERE m.sender_id=?`)
+	args := []any{userID}
+	if q.Awaiting {
+		// A request awaits an answer from someone else; letters only to oneself never do.
+		sb.WriteString(` AND m.kind='request' AND NOT EXISTS (
+			SELECT 1 FROM messages r WHERE r.thread_id=m.thread_id AND r.id>m.id AND r.sender_id<>m.sender_id)
+			AND EXISTS (SELECT 1 FROM json_each(m.recipients_json) j
+				WHERE j.value<>su.name AND substr(j.value, 1, length(su.name)+1)<>su.name||'+')`)
+	}
+	return withFrom(&sb, args, q.From)
+}
+
+// deliveriesSQL lists the user's deliveries in folder, or in every folder when folder is "".
+func deliveriesSQL(userID int64, q store.ListQuery, folder string) (string, []any) {
+	var sb strings.Builder
+	fmt.Fprintf(&sb, listCols, "dl.is_read", "dl.folder")
+	sb.WriteString(`JOIN deliveries dl ON dl.message_id=m.id WHERE dl.user_id=?`)
+	args := []any{userID}
+	if folder != "" {
+		sb.WriteString(` AND dl.folder=?`)
+		args = append(args, folder)
+	}
+	if q.UnreadOnly {
+		sb.WriteString(` AND dl.is_read=0`)
+	}
+	if q.Endpoint != "" && !q.All {
+		sb.WriteString(` AND (dl.target_endpoint IS NULL OR dl.target_endpoint=?)
+			AND (dl.except_endpoint IS NULL OR dl.except_endpoint<>?)`)
+		args = append(args, q.Endpoint, q.Endpoint)
+	}
+	return withFrom(&sb, args, q.From)
+}
+
+// withFrom adds the sender filter of a listing.
+func withFrom(sb *strings.Builder, args []any, from string) (string, []any) {
+	if from != "" {
 		sb.WriteString(` AND su.name=?`)
-		args = append(args, q.From)
+		args = append(args, from)
 	}
-	return sb.String(), args, order
+	return sb.String(), args
 }
 
 // CountMessages counts the letters a listing with q would show without paging, and the unread among them.

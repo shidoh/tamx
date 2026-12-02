@@ -299,3 +299,63 @@ func TestClaimBlobUploadStorageQuota(t *testing.T) {
 	require.NoError(t, db.ClaimBlobUpload(ctx, u.ID, strings.Repeat("ef", 32), 1000,
 		store.UploadLimits{MaxPending: 10, MaxStorage: -1}), "a negative limit is no limit")
 }
+
+// allFoldersFixture gives jack letter A in Inbox, B moved to Archive, C muted into Muted,
+// D sent to pete and E sent to himself and pete; ids are returned in that order.
+func allFoldersFixture(t *testing.T) (*DB, map[string]int64, []int64) {
+	t.Helper()
+	ctx := context.Background()
+	db := openTest(t)
+	u := seedUsers(t, db, "jack", "pete", "sam")
+	_, err := db.AddRule(ctx, u["jack"], model.Rule{Cond: model.Condition{From: "pete"}, Act: model.Action{Folder: model.FolderMuted, MarkRead: true}})
+	require.NoError(t, err)
+	a := sendRouted(t, db, u["sam"], []string{"jack"}, "a")
+	b := sendRouted(t, db, u["sam"], []string{"jack"}, "b")
+	_, err = db.Move(ctx, u["jack"], store.Selection{IDs: []int64{b.ID}}, model.FolderArchive)
+	require.NoError(t, err)
+	c := sendRouted(t, db, u["pete"], []string{"jack"}, "c")
+	d := sendRouted(t, db, u["jack"], []string{"pete"}, "d")
+	e := sendRouted(t, db, u["jack"], []string{"jack", "pete"}, "e")
+	return db, u, []int64{a.ID, b.ID, c.ID, d.ID, e.ID}
+}
+
+func TestListAllFoldersMergesFoldersAndSent(t *testing.T) {
+	db, u, m := allFoldersFixture(t)
+	a, b, c, d, e := m[0], m[1], m[2], m[3], m[4]
+
+	hs := inbox(t, db, u["jack"], store.ListQuery{Folder: model.FolderAll})
+	require.Equal(t, []int64{e, d, c, b, a}, ids(hs))
+	folders := map[int64]string{}
+	for _, h := range hs {
+		folders[h.ID] = h.Folder
+	}
+	require.Equal(t, map[int64]string{
+		a: model.FolderInbox, b: model.FolderArchive, c: model.FolderMuted, d: model.FolderSent, e: model.FolderInbox,
+	}, folders)
+	require.True(t, hs[1].Read, "a sent letter is read")
+	require.Equal(t, []string{"pete"}, hs[1].To)
+}
+
+func TestListAllFoldersPagingAndUnread(t *testing.T) {
+	db, u, m := allFoldersFixture(t)
+	a, b, c, d, e := m[0], m[1], m[2], m[3], m[4]
+
+	require.Equal(t, []int64{e, d}, ids(inbox(t, db, u["jack"], store.ListQuery{Folder: model.FolderAll, Limit: 2})))
+	require.Equal(t, []int64{c, b}, ids(inbox(t, db, u["jack"], store.ListQuery{Folder: model.FolderAll, Limit: 2, BeforeID: d})))
+	require.Equal(t, []int64{e, b, a}, ids(inbox(t, db, u["jack"], store.ListQuery{Folder: model.FolderAll, UnreadOnly: true})))
+	require.Equal(t, []int64{b, a}, ids(inbox(t, db, u["jack"], store.ListQuery{Folder: model.FolderAll, From: "sam"})))
+}
+
+func TestListAllFoldersEndpointFilter(t *testing.T) {
+	db := openTest(t)
+	u := seedUsers(t, db, "jack", "pete")
+	touch(t, db, u["jack"], "hermes.home")
+	touch(t, db, u["jack"], "cli.laptop")
+	targeted := send(t, db, u["pete"], model.KindInfo, "jack+hermes.home")
+	sent := send(t, db, u["jack"], model.KindInfo, "pete")
+
+	all := store.ListQuery{Folder: model.FolderAll, Endpoint: "cli.laptop"}
+	require.Equal(t, []int64{sent.ID}, ids(inbox(t, db, u["jack"], all)))
+	all.All = true
+	require.Equal(t, []int64{sent.ID, targeted.ID}, ids(inbox(t, db, u["jack"], all)))
+}

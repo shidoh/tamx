@@ -52,3 +52,11 @@ func TestCountMatchesListing(t *testing.T) {
 		})
 	}
 }
+
+func TestCountAllFolders(t *testing.T) {
+	db, u, _ := allFoldersFixture(t)
+	total, unread, err := db.CountMessages(context.Background(), u["jack"], store.ListQuery{Folder: model.FolderAll})
+	require.NoError(t, err)
+	require.Equal(t, 5, total)
+	require.Equal(t, 3, unread, "unread deliveries only: E, B, A")
+}

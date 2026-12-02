@@ -83,6 +83,8 @@ type NewMessage struct {
 const IdempotencyWindow = 24 * time.Hour
 
 // ListQuery filters ListMessages. An empty Folder means Inbox; Awaiting ignores Folder.
+// Folder model.FolderAll lists the deliveries in every folder and the letters the user sent,
+// each letter once: one he sent himself is listed by its delivery, the others in Sent, read.
 // With Endpoint set and All false, letters targeted at another endpoint of the user are hidden.
 type ListQuery struct {
 	Folder     string

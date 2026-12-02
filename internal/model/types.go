@@ -26,6 +26,8 @@ const (
 	FolderSent    = "Sent"
 	// FolderMuted is an ordinary folder; mute rules file letters into it already read.
 	FolderMuted = "Muted"
+	// FolderAll is a listing filter, not a folder: every folder of the user plus his sent letters.
+	FolderAll = "*"
 )
 
 const maxFolderLen = 100

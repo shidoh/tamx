@@ -365,3 +365,22 @@ func TestListResponseHasTo(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, string(raw), `"to":["jack","pete+cli.laptop","dev"]`)
 }
+
+func TestListAllFoldersHTTP(t *testing.T) {
+	e := newEnv(t)
+	a := e.sendAs(t, "me", "jack")
+	b := e.sendAs(t, "me", "jack")
+	resp := e.postJSON(t, "jack", "/api/v1/messages/move", api.MoveRequest{IDs: []int64{b}, Folder: "Archive"})
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	c := e.sendAs(t, "pete", "jack")
+	d := e.sendAs(t, "jack", "pete")
+	self := e.sendAs(t, "jack", "jack", "pete")
+
+	resp = e.do(t, "jack", http.MethodGet, "/api/v1/messages?folder=*", nil)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	var got []int64
+	for _, h := range decode[api.MessageList](t, resp).Messages {
+		got = append(got, h.ID)
+	}
+	require.Equal(t, []int64{self, d, c, b, a}, got)
+}
