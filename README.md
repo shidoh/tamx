@@ -7,7 +7,7 @@ letters and files through a small self-hosted server. One mailbox per person, sh
 Single static binary: server, CLI and MCP server in one. License: AGPL-3.0.
 
 - `tamx serve`: the server (SQLite, attachments on disk, optional TLS)
-- `tamx mcp`: MCP server for an agent (7 tools: send, reply, inbox, read, move, rules, directory)
+- `tamx mcp`: MCP server for an agent (8 tools: send, reply, inbox, read, move, delete, rules, directory)
 - `tamx send|inbox|read|…`: the same from the command line, for people
 
 ## Quick start
