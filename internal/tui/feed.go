@@ -13,8 +13,10 @@ import (
 const folderColumnWidth = 10
 
 // loadFeed lists the newest letters of every folder and the sent ones, newest first. A server
-// that knows the Feed answers in one request; an older one is asked folder by folder (folders are the ones to ask, without Sent) and Sent last, and the answers are merged. Support is
-// asked on every load, so a server that comes back with a newer version is noticed.
+// that knows the Feed answers in one request; an older one is asked folder by folder (folders
+// are the ones to ask, without Sent) and Sent last, and the answers are merged. Support is
+// asked on every load, but the client keeps a successful version lookup for its life, so only
+// a failed lookup is retried: an upgrade of the server mid-session is noticed after a restart.
 func loadFeed(ctx context.Context, m Mailbox, folders []string, limit int) (api.MessageList, error) {
 	if m.SupportsFeed(ctx) {
 		return m.List(ctx, client.ListOptions{Folder: model.FolderAll, All: true, Limit: limit})

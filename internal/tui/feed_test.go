@@ -3,6 +3,8 @@ package tui
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -71,8 +73,18 @@ func TestFeedFallbackFailsWhenAFolderFails(t *testing.T) {
 func feedModel(t *testing.T, mail *fakeMailbox) tea.Model {
 	t.Helper()
 	m := start(t, New(samOptions(mail)))
+	return openFolder(t, m, feedView)
+}
+
+// openFolder moves the folder cursor to folder f and opens it.
+func openFolder(t *testing.T, m tea.Model, f string) tea.Model {
+	t.Helper()
 	m, _ = send(t, m, tea.KeyPressMsg{Code: tea.KeyTab})
-	for range 20 { // the Feed is the last folder
+	folders := m.(app).folders()
+	at := m.(app).folderCursor(folders)
+	want := slices.Index(folders, f)
+	require.GreaterOrEqual(t, want, 0, "folder %q is known", f)
+	for ; at < want; at++ {
 		m, _ = send(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
 	}
 	m, _ = send(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -87,11 +99,7 @@ func TestEnteringFeedNeverSendsFeedKeyToServer(t *testing.T) {
 		}}
 		m := start(t, New(samOptions(mail)))
 		mail.listCalls()
-		m, _ = send(t, m, tea.KeyPressMsg{Code: tea.KeyTab})
-		for range 20 {
-			m, _ = send(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
-		}
-		m, _ = send(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+		m = openFolder(t, m, feedView)
 
 		for _, c := range mail.listCalls() {
 			require.NotEqual(t, feedView, c.Folder)
@@ -138,4 +146,27 @@ func TestSucceedingCountKeepsListFailure(t *testing.T) {
 
 	m, _ = send(t, m, countsMsg{counts: map[string]int{"Inbox": 2}})
 	require.Contains(t, m.View().Content, "offline, retrying", "a good count does not wipe the list failure")
+}
+
+func TestFeedRowSanitizesHostileFolder(t *testing.T) {
+	mail := &fakeMailbox{lists: map[string]api.MessageList{
+		"*": {Messages: []api.Header{{ID: 5, Folder: "ci\x1b[2J\rx", From: "jack", Subject: "hostile folder"}}},
+	}}
+	content := feedModel(t, mail).View().Content
+	require.Contains(t, content, "jack")
+	require.NotContains(t, content, "\x1b[2J")
+	require.NotContains(t, content, "\r")
+}
+
+func TestSameFailureInListAndCountShowsOnce(t *testing.T) {
+	mail := &fakeMailbox{
+		listErr:  errors.New("dial tcp: connection refused"),
+		countErr: map[string]error{},
+	}
+	m := start(t, New(samOptions(mail)))
+	m, _ = send(t, m, countsMsg{err: errors.New("dial tcp: connection refused")})
+	a := m.(app)
+	require.NotEmpty(t, a.listConn)
+	require.Equal(t, a.listConn, a.countConn)
+	require.Equal(t, 1, strings.Count(a.statusLine(), "offline, retrying"))
 }
