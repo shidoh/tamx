@@ -108,8 +108,10 @@ tamx send --to sam+hermes.home --subject "Run tests" --body "Run the full suite 
 - A letter to `sam` is seen at all of that person's endpoints.
 - A letter to `sam+hermes.home` is visible in that endpoint's inbox; at the other endpoints only
   with `tamx inbox --all` (the `all` option for the agent).
-- If you list yourself (by name or by your own endpoint), you get a copy in Inbox. Via a group you do
-  not; you see the letter in `Sent`. A person listed several ways gets one copy.
+- If you list yourself (by name or by your own endpoint), you get a copy in Inbox. Via a group you
+  are in, your other endpoints get a copy, as every other member does; the endpoint that wrote the
+  letter does not (it shows there with `tamx inbox --all`), and the letter is in `Sent`. With no
+  other endpoint you get no copy. A person listed several ways gets one copy.
 - A nonexistent endpoint of an existing person is an `unknown_recipients` error. An endpoint appears
   once a client on that machine has contacted the server (for an agent: once `tamx mcp` has started).
 - A request addressed only to yourself does not appear in the "awaiting" view.
