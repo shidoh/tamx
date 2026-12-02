@@ -23,5 +23,10 @@ Backups: CronJob {{ include "tamx.fullname" . }}-backup ({{ .Values.backup.sched
 PVC {{ include "tamx.fullname" . }}-backup. Run one now:
    kubectl -n {{ .Release.Namespace }} create job --from=cronjob/{{ include "tamx.fullname" . }}-backup {{ include "tamx.fullname" . }}-backup-manual
 {{- end }}
+{{- if .Values.gc.enabled }}
+
+Attachment cleanup: CronJob {{ include "tamx.fullname" . }}-gc ({{ .Values.gc.schedule }}) removes uploads
+no letter carries, older than {{ .Values.gc.olderThan }}.
+{{- end }}
 
 Restore and upgrade steps: docs/deploy.md in the tamx repository.

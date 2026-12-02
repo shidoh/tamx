@@ -182,7 +182,8 @@ tamx admin blobs gc --config /etc/tamx/server.toml --older-than 72h
 Like `backup`, it runs on the server host against the data directory, is safe while the server runs and
 needs no token. It drops upload records older than `--older-than`, so they stop counting as pending,
 also for files that a letter carries; it removes a file older than that only when no letter carries it
-and no upload record is left. Run it daily (cron or a systemd timer). Each user may hold at most
+and no upload record is left. Run it daily (cron or a systemd timer); the Helm chart does so with a
+CronJob and compose has a `gc` profile ([deploy.md](deploy.md#6-backups-and-restore)). Each user may hold at most
 `max_pending_uploads` (default 20) uploads not yet sent; past that, uploads of new content get
 `too_many_uploads` until they are sent or cleaned up (uploading content the user already has pending
 is accepted, so sending those files still works). Unfinished upload files (`blobs/.put-*`) older

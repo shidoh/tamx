@@ -8,8 +8,8 @@ covers running the server in production: compose or Kubernetes, TLS, backups, up
 | Method | When | What is included |
 |---|---|---|
 | systemd (`deploy/tamx.service`) | a single VM, no Docker | a sandboxed unit; backup via cron + `tamx backup` |
-| Docker Compose (`deploy/compose/`) | a single VM with Docker | server, Caddy with automatic HTTPS (`tls` profile), backup (`backup` profile) |
-| Helm (`deploy/helm/tamx/`) | you have Kubernetes | StatefulSet, PVC, probes, Ingress, backup CronJob, NetworkPolicy |
+| Docker Compose (`deploy/compose/`) | a single VM with Docker | server, Caddy with automatic HTTPS (`tls` profile), backup (`backup` profile), attachment cleanup (`gc` profile) |
+| Helm (`deploy/helm/tamx/`) | you have Kubernetes | StatefulSet, PVC, probes, Ingress, backup and attachment cleanup CronJobs, NetworkPolicy |
 
 Any of them is enough for a team of up to a few dozen people: the load is a handful of requests per minute.
 
@@ -125,11 +125,15 @@ Where to run it:
 **Attachment cleanup.** Files uploaded but never sent in a letter are removed by
 `tamx admin blobs gc --config server.toml [--older-than 24h]`, run like `backup` (same host or
 container, same schedule; safe while the server runs). See [admin.md](admin.md#attachment-cleanup).
-On a host install it is the second crontab line above. Compose has no gc service; from the host's cron:
-`30 3 * * * cd /opt/tamx/deploy/compose && docker compose exec -T tamx /tamx admin blobs gc --config /etc/tamx/server.toml`.
-The Helm chart has no gc CronJob either: run
-`kubectl -n <namespace> exec <fullname>-0 -- /tamx admin blobs gc --config /etc/tamx/server.toml` by hand or from
-a cron job of your own on a machine with `kubectl` access.
+It works on the data directory, not through the API, so it needs no token. It removes only files no
+letter carries and that were uploaded longer ago than `--older-than`; attachments of existing letters
+are never touched.
+- **systemd (host install):** the second crontab line above.
+- **Compose:** `docker compose --profile gc run --rm gc`; schedule it from the host's cron next to the
+  backup: `45 3 * * * cd /opt/tamx/deploy/compose && docker compose --profile gc run --rm gc`.
+- **Helm:** a CronJob `<fullname>-gc` (`gc.enabled`, on by default, daily at 03:45, `gc.olderThan: 24h`)
+  mounts the data volume like the backup job and runs on the server's node. To run it out of schedule:
+  `kubectl create job --from=cronjob/<fullname>-gc <fullname>-gc-manual`.
 
 A backup on the same disk protects against mistakes but not against losing the disk: copy `DIR` off the
 machine (restic, rclone, volume snapshots).

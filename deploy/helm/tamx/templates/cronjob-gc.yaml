@@ -1,0 +1,79 @@
+{{- if .Values.gc.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "tamx.fullname" . }}-gc
+  labels:
+    {{- include "tamx.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gc
+spec:
+  schedule: {{ .Values.gc.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            {{- include "tamx.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: gc
+        spec:
+          restartPolicy: Never
+          serviceAccountName: {{ include "tamx.serviceAccountName" . }}
+          automountServiceAccountToken: false
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- toYaml .Values.podSecurityContext | nindent 12 }}
+          # gc works on the data directory, not through the API (no token). The data volume is
+          # ReadWriteOnce: run next to the server pod so both can mount it.
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      {{- include "tamx.serverSelectorLabels" . | nindent 22 }}
+                  topologyKey: kubernetes.io/hostname
+          {{- with .Values.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          containers:
+            - name: gc
+              image: {{ include "tamx.image" . }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              command:
+                - /tamx
+                - admin
+                - blobs
+                - gc
+                - --config
+                - {{ include "tamx.configPath" . }}
+                - --older-than
+                - {{ .Values.gc.olderThan | quote }}
+              securityContext:
+                {{- toYaml .Values.securityContext | nindent 16 }}
+              resources:
+                {{- toYaml .Values.gc.resources | nindent 16 }}
+              volumeMounts:
+                - name: data
+                  mountPath: /data
+                - name: config
+                  mountPath: /etc/tamx
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: {{ include "tamx.dataClaimName" . }}
+            - name: config
+              configMap:
+                name: {{ include "tamx.fullname" . }}
+            - name: tmp
+              emptyDir: {}
+{{- end }}

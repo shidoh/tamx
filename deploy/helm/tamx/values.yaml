@@ -62,6 +62,17 @@ backup:
     requests: {cpu: 50m, memory: 64Mi}
     limits: {cpu: 500m, memory: 256Mi}
 
+# Daily cleanup of attachment files (tamx admin blobs gc): removes uploads that no letter carries
+# and that are older than olderThan; files of existing letters are never touched. Like backup, it
+# works on the data volume (no API token) and runs on the server pod's node. Safe while the server runs.
+gc:
+  enabled: true
+  schedule: "45 3 * * *"
+  olderThan: 24h            # Go duration; uploads younger than this are kept (they may be sent soon)
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+
 networkPolicy:
   enabled: false
   # Pods allowed to reach the server: the ingress controller namespace by default.

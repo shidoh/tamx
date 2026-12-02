@@ -17,6 +17,10 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
   `tamx login --ca-file ca.pem` saves `ca_file` for the account, and its commands, `tamx mcp` and
   `tamx self-update` trust that CA on top of the system ones. A missing or invalid file is reported
   with its path.
+- The Helm chart cleans up attachments on a schedule: a CronJob `<fullname>-gc` runs
+  `tamx admin blobs gc` daily (`gc.enabled`, on by default; `gc.schedule`, `gc.olderThan`,
+  `gc.resources`). It removes only uploads no letter carries. Docker compose has a matching `gc`
+  profile (`docker compose --profile gc run --rm gc`) to run from the host's cron.
 
 ### Fixed
 

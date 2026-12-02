@@ -2,6 +2,7 @@
 #   docker compose up -d                              # server on 127.0.0.1:8443 (plain HTTP)
 #   docker compose --profile tls up -d                # plus Caddy with automatic HTTPS for $DOMAIN
 #   docker compose --profile backup run --rm backup   # one-off backup into the tamx-backup volume
+#   docker compose --profile gc run --rm gc           # remove uploads no letter carries (tamx admin blobs gc)
 # No secrets in this file or in .env: user tokens live in the server database.
 
 x-tamx-hardening: &hardening
@@ -63,6 +64,22 @@ services:
     volumes:
       - tamx-data:/data
       - tamx-backup:/backup
+      - ./server.toml:/etc/tamx/server.toml:ro
+    depends_on:
+      tamx:
+        condition: service_healthy
+
+  # Attachment cleanup while the server runs: removes uploaded files no letter carries, older than
+  # 24h. Schedule it from the host next to the backup, for example cron:
+  #   45 3 * * * cd /opt/tamx/deploy/compose && docker compose --profile gc run --rm gc
+  gc:
+    image: ${TAMX_IMAGE:-tamx:local}
+    profiles: [gc]
+    <<: *hardening
+    entrypoint: ["/tamx", "admin", "blobs", "gc", "--config", "/etc/tamx/server.toml", "--older-than", "24h"]
+    restart: "no"
+    volumes:
+      - tamx-data:/data
       - ./server.toml:/etc/tamx/server.toml:ro
     depends_on:
       tamx:
