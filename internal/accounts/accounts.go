@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/shidoh/tamx/internal/api"
 	"github.com/shidoh/tamx/internal/client"
 	"github.com/shidoh/tamx/internal/config"
 	"github.com/shidoh/tamx/internal/model"
@@ -148,16 +149,31 @@ func (s *Set) ForTeam(team string) (*client.Client, config.Account, error) {
 // ForRef resolves a letter number "<team>#<id>" to its account and id. A bare id is accepted with a
 // single account or when explicit names the account.
 func (s *Set) ForRef(ref, explicit string) (*client.Client, config.Account, int64, error) {
+	var id int64
+	c, acc, err := s.forTeamOf(ref, explicit, func(onlyTeam string) (string, error) {
+		r, err := model.ParseMessageRef(ref, onlyTeam)
+		id = r.ID
+		return r.Team, err
+	})
+	if err != nil {
+		return nil, config.Account{}, 0, err
+	}
+	return c, acc, id, nil
+}
+
+// forTeamOf picks the account of a letter number or range: parse reads its team, given the
+// team a bare number stands for ("" when a bare number is ambiguous).
+func (s *Set) forTeamOf(ref, explicit string, parse func(onlyTeam string) (string, error)) (*client.Client, config.Account, error) {
 	var only *Entry
 	if explicit != "" {
 		c, acc, err := s.ForName(explicit)
 		if err != nil {
-			return nil, config.Account{}, 0, err
+			return nil, config.Account{}, err
 		}
 		only = &Entry{Account: acc, Client: c}
 	} else if all := s.All(); len(all) == 1 {
 		if err := s.refusal(all[0].Account.Name); err != nil {
-			return nil, config.Account{}, 0, err
+			return nil, config.Account{}, err
 		}
 		only = &all[0]
 	}
@@ -169,21 +185,17 @@ func (s *Set) ForRef(ref, explicit string) (*client.Client, config.Account, int6
 			onlyTeam = only.Account.Name
 		}
 	}
-	r, err := model.ParseMessageRef(ref, onlyTeam)
+	team, err := parse(onlyTeam)
 	if err != nil {
-		return nil, config.Account{}, 0, err
+		return nil, config.Account{}, err
 	}
 	if only != nil {
-		if r.Team != onlyTeam {
-			return nil, config.Account{}, 0, fmt.Errorf("letter %s is not from team %s of account %s", ref, only.Account.Team, only.Account.Name)
+		if team != onlyTeam {
+			return nil, config.Account{}, fmt.Errorf("letter %s is not from team %s of account %s", ref, only.Account.Team, only.Account.Name)
 		}
-		return only.Client, only.Account, r.ID, nil
+		return only.Client, only.Account, nil
 	}
-	c, acc, err := s.ForTeam(r.Team)
-	if err != nil {
-		return nil, config.Account{}, 0, err
-	}
-	return c, acc, r.ID, nil
+	return s.ForTeam(team)
 }
 
 // ThreadOf resolves a letter number "<team>#<id>" to the client of its account and the letter's thread id.
@@ -345,6 +357,44 @@ func (s *Set) GroupRefs(refs []string, explicit string) ([]Group, error) {
 		groups[i].IDs = append(groups[i].IDs, id)
 	}
 	return groups, nil
+}
+
+// Selection is the letters of one account named by number and by range.
+type Selection struct {
+	Account config.Account
+	Client  *client.Client
+	IDs     []int64
+	Ranges  []api.IDRange
+}
+
+// GroupSelectors resolves letter numbers and ranges ("4", "corp#4", "4-8", "corp#4-8") and
+// groups them by account, in order of first appearance.
+func (s *Set) GroupSelectors(refs []string, explicit string) ([]Selection, error) {
+	var out []Selection
+	index := map[string]int{}
+	for _, r := range refs {
+		var sel model.MessageSelector
+		c, acc, err := s.forTeamOf(r, explicit, func(onlyTeam string) (string, error) {
+			var err error
+			sel, err = model.ParseMessageSelector(r, onlyTeam)
+			return sel.Team, err
+		})
+		if err != nil {
+			return nil, err
+		}
+		i, ok := index[acc.Name]
+		if !ok {
+			i = len(out)
+			index[acc.Name] = i
+			out = append(out, Selection{Account: acc, Client: c})
+		}
+		if sel.Range {
+			out[i].Ranges = append(out[i].Ranges, api.IDRange{From: sel.From, To: sel.To})
+		} else {
+			out[i].IDs = append(out[i].IDs, sel.From)
+		}
+	}
+	return out, nil
 }
 
 // InboxDir is where letters of the account are saved: <base>/<team>; the account name stands in

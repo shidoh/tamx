@@ -19,15 +19,12 @@ func parseID(s string) (int64, error) {
 	return n, nil
 }
 
-// refHelp describes a letter number argument.
-const refHelp = "letter numbers are <team>#<id> as shown by inbox; a bare id works with one account or --account"
-
 func newReplyCmd(deps Deps) *cobra.Command {
 	var body, bodyFile string
 	var onlySender bool
 	var files []string
 	cmd := &cobra.Command{
-		Use:   "reply TEAM#ID",
+		Use:   "reply POSITION|TEAM#ID",
 		Short: "Reply to a letter in the same thread (to everyone unless --only-sender)",
 		Long:  "Reply to a letter in the same thread (to everyone unless --only-sender); " + refHelp + ".",
 		Args:  cobra.ExactArgs(1),
@@ -44,7 +41,7 @@ func newReplyCmd(deps Deps) *cobra.Command {
 				return err
 			}
 			s.fillTeams(cmd)
-			c, acc, id, err := s.set.ForRef(args[0], account(cmd))
+			c, acc, id, err := s.letter(args[0], account(cmd))
 			if err != nil {
 				return err
 			}

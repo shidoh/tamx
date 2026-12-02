@@ -193,7 +193,8 @@ func TestRulesDirectoryMoveAdmin(t *testing.T) {
 
 	sent, err := admin.Send(ctx, api.SendRequest{To: []string{"ivan"}, Subject: "s", Body: "b", Kind: "info"})
 	require.NoError(t, err)
-	require.NoError(t, ivan.Move(ctx, []int64{sent.ID}, "Archive"))
+	_, err = ivan.Move(ctx, []int64{sent.ID}, nil, "Archive")
+	require.NoError(t, err)
 	list, err := ivan.List(ctx, client.ListOptions{Folder: "Archive"})
 	require.NoError(t, err)
 	require.Len(t, list.Messages, 1)

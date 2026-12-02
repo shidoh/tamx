@@ -34,6 +34,8 @@ const accountFlag = "account"
 type session struct {
 	set *accounts.Set
 	cfg config.Client
+	// listPath keeps the last inbox listing, whose positions commands take.
+	listPath string
 }
 
 // open loads the config and builds clients for all accounts, speaking from the endpoint "<harness>.<machine>".
@@ -54,7 +56,7 @@ func (d Deps) open(harness string) (session, error) {
 	if err != nil {
 		return session{}, err
 	}
-	return session{set: set, cfg: cfg}, nil
+	return session{set: set, cfg: cfg, listPath: listPath(path)}, nil
 }
 
 // openAccount opens the config and picks the account of --account (default account if unset).

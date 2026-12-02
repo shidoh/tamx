@@ -12,7 +12,7 @@ import (
 
 func newReadCmd(deps Deps) *cobra.Command {
 	return &cobra.Command{
-		Use:   "read TEAM#ID",
+		Use:   "read POSITION|TEAM#ID",
 		Short: "Read a letter, save it and its files locally, mark it read",
 		Long:  "Read a letter, save it and its files locally under <inbox_dir>/<team>/, mark it read; " + refHelp + ".",
 		Args:  cobra.ExactArgs(1),
@@ -22,7 +22,7 @@ func newReadCmd(deps Deps) *cobra.Command {
 				return err
 			}
 			s.fillTeams(cmd)
-			c, acc, id, err := s.set.ForRef(args[0], account(cmd))
+			c, acc, id, err := s.letter(args[0], account(cmd))
 			if err != nil {
 				return err
 			}

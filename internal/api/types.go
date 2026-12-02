@@ -30,6 +30,7 @@ const (
 	CodeUnknownTeam       = "unknown_team"
 	CodeAPIVersion        = "api_version"
 	CodeInternal          = "internal"
+	CodeGroupLetter       = "group_letter"
 )
 
 // ErrorBody is the payload of every error response: {"error":{"code","message"}}.
@@ -120,6 +121,8 @@ type Header struct {
 // MessageList answers GET /api/v1/messages.
 type MessageList struct {
 	Messages []Header `json:"messages"`
+	Total    int      `json:"total"`  // letters matching the query, without limit and before
+	Unread   int      `json:"unread"` // unread among them
 }
 
 // Message is a full letter.
@@ -137,10 +140,38 @@ type Message struct {
 	CreatedAt   time.Time       `json:"created_at"`
 }
 
-// MoveRequest is the body of POST /api/v1/messages/move.
+// IDRange is the letter numbers From..To, both included.
+type IDRange struct {
+	From int64 `json:"from"`
+	To   int64 `json:"to"`
+}
+
+// MoveRequest is the body of POST /api/v1/messages/move. Listed ids are strict (each must be
+// moved or nothing is); ranges move the caller's letters in them and skip other numbers.
 type MoveRequest struct {
-	IDs    []int64 `json:"ids"`
-	Folder string  `json:"folder"`
+	IDs    []int64   `json:"ids,omitempty"`
+	Ranges []IDRange `json:"ranges,omitempty"`
+	Folder string    `json:"folder"`
+}
+
+// MoveResult answers POST /api/v1/messages/move: the letters moved, ascending.
+type MoveResult struct {
+	Moved []int64 `json:"moved"`
+}
+
+// DeleteRequest is the body of POST /api/v1/messages/delete; ids and ranges as in MoveRequest.
+// Without Everyone it deletes the caller's own copies; with it, the letters for everyone.
+type DeleteRequest struct {
+	IDs      []int64   `json:"ids,omitempty"`
+	Ranges   []IDRange `json:"ranges,omitempty"`
+	Everyone bool      `json:"everyone,omitempty"`
+}
+
+// DeleteResult answers POST /api/v1/messages/delete: the letters deleted and the group letters
+// in the ranges that were left (to be archived), ascending.
+type DeleteResult struct {
+	Deleted   []int64 `json:"deleted"`
+	GroupOnly []int64 `json:"group_only,omitempty"`
 }
 
 // Rule is a filing rule. Empty condition fields are not checked; To is "me" or a group name.

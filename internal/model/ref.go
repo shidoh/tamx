@@ -40,3 +40,46 @@ func ParseMessageRef(s, onlyTeam string) (MessageRef, error) {
 	}
 	return MessageRef{Team: team, ID: id}, nil
 }
+
+// rangeSep separates the ends of a letter range: "4-8".
+const rangeSep = "-"
+
+// MessageSelector is one letter (From == To) or the letter numbers From..To of a team.
+type MessageSelector struct {
+	Team     string
+	From, To int64
+	Range    bool // written as a range, even "7-7": lenient, unlike a single number
+}
+
+// ParseMessageSelector parses a letter number as ParseMessageRef does, or a range of them:
+// "<team>#<from>-<to>" or, under the same conditions as a bare id, "<from>-<to>".
+func ParseMessageSelector(s, onlyTeam string) (MessageSelector, error) {
+	team, idText, hasTeam := strings.Cut(s, refSep)
+	if !hasTeam {
+		idText, team = team, ""
+	}
+	prefix := ""
+	if hasTeam {
+		prefix = team + refSep
+	}
+	fromText, toText, isRange := strings.Cut(idText, rangeSep)
+	from, err := ParseMessageRef(prefix+fromText, onlyTeam)
+	if err != nil {
+		if isRange && !strings.Contains(err.Error(), "ambiguous") {
+			return MessageSelector{}, badRange(s)
+		}
+		return MessageSelector{}, err
+	}
+	if !isRange {
+		return MessageSelector{Team: from.Team, From: from.ID, To: from.ID}, nil
+	}
+	to, err := ParseMessageRef(prefix+toText, onlyTeam)
+	if err != nil || to.ID < from.ID {
+		return MessageSelector{}, badRange(s)
+	}
+	return MessageSelector{Team: from.Team, From: from.ID, To: to.ID, Range: true}, nil
+}
+
+func badRange(s string) error {
+	return fmt.Errorf("bad letter range %q: want <from>-<to> with from <= to, e.g. 4-8 or corp#4-8", s)
+}

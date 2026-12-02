@@ -333,8 +333,19 @@ func (c *Client) MarkRead(ctx context.Context, id int64) error {
 }
 
 // Move moves messages into a folder.
-func (c *Client) Move(ctx context.Context, ids []int64, folder string) error {
-	return c.do(ctx, http.MethodPost, "/messages/move", api.MoveRequest{IDs: ids, Folder: folder}, nil)
+// Move files letters into folder: listed ids strictly, ranges leniently (see api.MoveRequest).
+// A server older than ranges answers without a list: the result is then empty.
+func (c *Client) Move(ctx context.Context, ids []int64, ranges []api.IDRange, folder string) (api.MoveResult, error) {
+	var res api.MoveResult
+	err := c.do(ctx, http.MethodPost, "/messages/move", api.MoveRequest{IDs: ids, Ranges: ranges, Folder: folder}, &res)
+	return res, err
+}
+
+// Delete deletes letters (see api.DeleteRequest).
+func (c *Client) Delete(ctx context.Context, req api.DeleteRequest) (api.DeleteResult, error) {
+	var res api.DeleteResult
+	err := c.do(ctx, http.MethodPost, "/messages/delete", req, &res)
+	return res, err
 }
 
 // Rules lists the caller's filing rules, at most maxListItems of them.
