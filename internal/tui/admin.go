@@ -234,7 +234,7 @@ func (v adminView) rows() int {
 
 // adminKey handles a key in the Admin tab: the token box and a prompt take every key.
 func (a app) adminKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	k := msg.String()
+	k := keyOf(msg)
 	switch {
 	case k == "ctrl+c":
 		return a, tea.Quit
@@ -312,7 +312,7 @@ func (a app) ask(p adminPrompt) (app, tea.Cmd) {
 // adminPromptKey answers the open prompt; esc cancels it.
 func (a app) adminPromptKey(msg tea.KeyPressMsg) (app, tea.Cmd) {
 	p := *a.adm.prompt
-	k := msg.String()
+	k := keyOf(msg)
 	if k == "esc" {
 		a.adm.prompt = nil
 		return a, nil

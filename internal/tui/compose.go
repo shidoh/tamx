@@ -136,7 +136,7 @@ func (a app) composeKey(msg tea.KeyPressMsg) (app, tea.Cmd) {
 	c := *a.compose
 	switch {
 	case c.discarding:
-		return a.discardKey(k)
+		return a.discardKey(keyOf(msg))
 	case c.sending:
 		return a, nil
 	}

@@ -479,8 +479,11 @@ server as the `cli` endpoint, like the CLI, but does not touch the numbering of 
 - **Letters** on the right, newest first: an unread mark `●`, the time (the date for older letters),
   the sender, `→` the recipients, the subject. Letters that came in while the folder was open are
   bold.
-- **The open letter** below the list: sender, recipients, groups, date, subject, attachments, the
-  letters of its thread that are loaded, then the text. On a short terminal only the list or the
+- **The open letter** below the list: sender, recipients, groups, date, subject, attachments, its
+  thread, then the text. The thread is a tree: each reply sits under the letter it answers, with who
+  wrote to whom (`jack → sam`), the open letter marked `•`; a reply repeats the subject only when it
+  changed. A 0.5.0 server gives the whole thread when the letter opens; with an older one the thread
+  holds the letters already loaded, and `t` pages for older ones. On a short terminal only the list or the
   letter is shown, whichever has focus.
 - **Status line:** what went wrong or what was done, for example `offline, retrying: …` (polling goes
   on and the letters on screen stay) or `unauthorized: run tamx login`.
@@ -499,9 +502,9 @@ a letter cannot move the cursor or recolor the screen.
 | `tab` | Switch focus between the letter list and the folders; from the open letter, back to the list |
 | `enter` | Open the folder or the letter under the cursor |
 | `esc` | Back to the letter list |
-| `t` | Load older letters of the open letter's thread (up to 5 pages per press) |
+| `t` | With a server before 0.5.0: load older letters of the open letter's thread (up to 5 pages per press) |
 | `a` | Move to the attachments of the open letter; `enter` there saves the letter with all its files |
-| `d` | Delete your copy of the letter; asks `y/N` |
+| `d` | Delete your copy of the letter; asks `y/N`. A letter that came through a group cannot be deleted by members: tamx offers to move it to Archive instead (`y/N`) |
 | `D` | Delete the letter for everyone (administrators and group managers); asks `y/N` |
 | `m` | Move the letter: type the folder, `enter` |
 | `M` | Mute the sender (`s`), the group (`g`) or the thread (`t`) |
@@ -529,6 +532,12 @@ shown), Subject, Attach (file paths, comma-separated) and the text.
 | `esc` | Close the form; asks `Discard letter? y/N` if anything was typed |
 
 ![The compose form with To, Subject, Attach and the text filled in](images/tui-compose.svg)
+
+
+Command keys work in any keyboard layout: a key is read by its place on a US keyboard, so with the
+Russian layout on, `в` deletes as `d` does. Terminals with the kitty keyboard protocol (kitty and Ghostty,
+for example) report the place themselves; elsewhere tamx knows the Russian ЙЦУКЕН layout.
+What you type (a folder name, a letter) stays as written.
 
 ### Feed
 

@@ -32,7 +32,7 @@ const (
 	// borderCells is what a pane border takes from a side, and from top plus bottom.
 	borderCells = 2
 	// keyHints is the last line of the screen.
-	keyHints = "tab pane  ↑↓ move  enter open  c compose  r reply  R reply sender  d del  D del all  m move  M mute  t thread  a attachments  esc back  q quit"
+	keyHints = "tab pane  ↑↓ move  enter open  c compose  r reply  R reply sender  d del  D del all  m move  M mute  a attachments  esc back  q quit"
 	// minListPaneHeight is the list pane's height, borders included, above an open letter.
 	minListPaneHeight = 4
 	// minSplitHeight is the pane height below which an open letter and the list do not share
@@ -247,7 +247,8 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case countsMsg:
 		return a.onCounts(msg), nil
 	case letterMsg:
-		return a.onLetter(msg), nil
+		a = a.onLetter(msg)
+		return a, a.loadWholeThread(msg.id)
 	case threadMsg:
 		return a.onThread(msg), nil
 	case savedMsg:
@@ -277,7 +278,7 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (a app) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	k := msg.String()
+	k := keyOf(msg)
 	a.notice, a.actionConn = "", ""
 	if a.compose != nil {
 		return a.composeKey(msg)

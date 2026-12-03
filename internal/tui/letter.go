@@ -14,6 +14,7 @@ import (
 	"github.com/shidoh/tamx/internal/api"
 	"github.com/shidoh/tamx/internal/client"
 	"github.com/shidoh/tamx/internal/localstore"
+	"github.com/shidoh/tamx/internal/mcpserver"
 	"github.com/shidoh/tamx/internal/model"
 	"github.com/shidoh/tamx/internal/safetext"
 )
@@ -74,6 +75,8 @@ type threadMsg struct {
 	pagedTo       int64
 	started, more bool
 	err           error
+	// whole marks the answer of a server that lists a thread at once; it does not end paging.
+	whole bool
 }
 
 // savedMsg answers saving letter id.
@@ -158,9 +161,11 @@ func (a app) thread() []api.Header {
 	if o.msg.ThreadID == 0 {
 		return nil
 	}
-	byID := map[int64]api.Header{o.msg.ID: {ID: o.msg.ID, ThreadID: o.msg.ThreadID, From: o.msg.From,
-		Subject: o.msg.Subject, CreatedAt: o.msg.CreatedAt}}
-	for _, h := range slices.Concat(a.list.Messages, o.older) {
+	open := api.Header{ID: o.msg.ID, ThreadID: o.msg.ThreadID, InReplyTo: o.msg.InReplyTo,
+		From: o.msg.From, To: o.msg.To, Subject: o.msg.Subject, CreatedAt: o.msg.CreatedAt}
+	byID := map[int64]api.Header{}
+	// The server's answer for the thread comes first: it is the fullest about each letter.
+	for _, h := range slices.Concat(o.older, []api.Header{open}, a.list.Messages) {
 		if _, ok := byID[h.ID]; !ok && h.ThreadID == o.msg.ThreadID {
 			byID[h.ID] = h
 		}
@@ -230,6 +235,26 @@ func (a app) loadThread() (app, tea.Cmd) {
 	}
 }
 
+// loadWholeThread asks the server for the whole thread of letter id, the open one, once it is
+// open. A server before 0.5.0 cannot list a thread: then nothing changes and t pages for it.
+func (a app) loadWholeThread(id int64) tea.Cmd {
+	o := a.open
+	if o == nil || o.msg.ID != id || o.msg.ThreadID == 0 {
+		return nil
+	}
+	gen, mail, thread := a.gen, a.mail(), o.msg.ThreadID
+	return func() tea.Msg {
+		ctx, cancel := a.call()
+		defer cancel()
+		hs, err := mail.Thread(ctx, thread)
+		var old *client.OldServerError
+		if errors.As(err, &old) {
+			return threadMsg{gen: gen, id: id, whole: true}
+		}
+		return threadMsg{gen: gen, id: id, whole: true, found: hs, started: err == nil, err: err}
+	}
+}
+
 // listCovers tells whether the list of the open folder holds every letter that the pages opts
 // asks for above its lowest one: the pages are the list's own query.
 func listCovers(opts client.ListOptions, folder string) bool {
@@ -273,13 +298,20 @@ func (a app) onThread(msg threadMsg) app {
 		return a
 	}
 	o := *a.open
-	o.paging = false
 	o.older = slices.Concat(o.older, msg.found)
-	o.pagedTo, o.started, o.more = msg.pagedTo, msg.started, msg.more
 	a.letterConn = ""
 	if msg.err != nil {
-		a.letterConn = connStatus(msg.err)
+		a.letterConn = "thread not loaded: " + connStatus(msg.err)
 	}
+	if msg.whole {
+		if msg.started {
+			o.started, o.more, o.paging = true, false, false
+		}
+		a.open = &o
+		return a
+	}
+	o.paging = false
+	o.pagedTo, o.started, o.more = msg.pagedTo, msg.started, msg.more
 	a.open = &o
 	return a
 }
@@ -438,13 +470,22 @@ func (a app) threadLines(w int) []string {
 	}
 	lines := []string{fmt.Sprintf("Thread: %d %s", len(thread), plural(len(thread), "letter"))}
 	now := a.opts.Now()
-	for _, h := range thread {
+	subject := thread[0].Subject // the first letter's: a reply repeats it only when it changed
+	for _, n := range threadTree(thread) {
+		h := n.h
 		mark := "  "
 		if h.ID == a.open.msg.ID {
 			mark = currentMark
 		}
-		lines = append(lines, mark+fit(rowTime(h.CreatedAt, now), len("Jan 02"))+" "+
-			fit(safeLine(h.From), min(senderWidth, w/5))+" "+safeLine(h.Subject))
+		line := mark + fit(rowTime(h.CreatedAt, now), len("Jan 02")) + " " +
+			strings.Repeat(treeIndent, min(n.depth, maxTreeDepth)) + safeLine(h.From)
+		if len(h.To) > 0 {
+			line += " → " + safeLine(strings.Join(h.To, ", "))
+		}
+		if n.depth == 0 || (h.Subject != subject && h.Subject != mcpserver.ReplySubject(subject)) {
+			line += "  " + safeLine(h.Subject)
+		}
+		lines = append(lines, line)
 	}
 	switch {
 	case a.open.paging:
@@ -453,6 +494,49 @@ func (a app) threadLines(w int) []string {
 		lines = append(lines, threadNotLoaded)
 	}
 	return lines
+}
+
+// treeIndent indents a reply under the letter it answers, up to maxTreeDepth levels.
+const (
+	treeIndent   = "  "
+	maxTreeDepth = 6
+)
+
+// treeNode is a letter of a thread at its depth under the letters it answers.
+type treeNode struct {
+	h     api.Header
+	depth int
+}
+
+// threadTree orders the letters of a thread (oldest first) as a tree: each reply right after
+// the letter it answers, after that letter's earlier replies. A letter whose parent is not among
+// them is a root.
+func threadTree(thread []api.Header) []treeNode {
+	present := map[int64]bool{}
+	for _, h := range thread {
+		present[h.ID] = true
+	}
+	children := map[int64][]api.Header{}
+	var roots []api.Header
+	for _, h := range thread {
+		if h.InReplyTo != nil && present[*h.InReplyTo] && *h.InReplyTo != h.ID {
+			children[*h.InReplyTo] = append(children[*h.InReplyTo], h)
+		} else {
+			roots = append(roots, h)
+		}
+	}
+	out := make([]treeNode, 0, len(thread))
+	var walk func(h api.Header, depth int)
+	walk = func(h api.Header, depth int) {
+		out = append(out, treeNode{h: h, depth: depth})
+		for _, c := range children[h.ID] {
+			walk(c, depth+1)
+		}
+	}
+	for _, r := range roots {
+		walk(r, 0)
+	}
+	return out
 }
 
 // plural is word for n things.

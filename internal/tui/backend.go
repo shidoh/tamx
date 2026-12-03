@@ -27,6 +27,7 @@ type Mailbox interface {
 	SendRetry(ctx context.Context, timeout time.Duration, r api.SendRequest) (api.MessageRef, error)
 	Download(ctx context.Context, sha string, size int64, w io.Writer) error
 	SupportsFeed(ctx context.Context) bool
+	Thread(ctx context.Context, threadID int64) ([]api.Header, error)
 }
 
 // Admin is the administration API of one account's server; *client.Client satisfies it.

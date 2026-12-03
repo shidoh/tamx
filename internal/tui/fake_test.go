@@ -41,6 +41,11 @@ type fakeMailbox struct {
 	// actErr fails Delete, Move and AddRule; the calls made are recorded in deletes, moves
 	// and added.
 	actErr error
+	// deleteErr fails Delete only.
+	deleteErr error
+	// threads answers Thread by thread id; without it Thread answers threadErr, or an old server.
+	threads   map[int64][]api.Header
+	threadErr error
 
 	// dir answers Directory and version Version. UploadFile answers a ref named after the
 	// file (or uploadErr) and SendRetry answers sent (or sendErr); both are recorded in order
@@ -176,6 +181,9 @@ func (f *fakeMailbox) Delete(_ context.Context, r api.DeleteRequest) (api.Delete
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.deletes = append(f.deletes, r)
+	if f.deleteErr != nil {
+		return api.DeleteResult{}, f.deleteErr
+	}
 	return api.DeleteResult{}, f.actErr
 }
 
@@ -233,6 +241,18 @@ func (f *fakeMailbox) Download(_ context.Context, sha string, _ int64, w io.Writ
 	_, err := w.Write(f.blobs[sha])
 	return err
 }
+func (f *fakeMailbox) Thread(_ context.Context, id int64) ([]api.Header, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if hs, ok := f.threads[id]; ok {
+		return hs, nil
+	}
+	if f.threadErr != nil {
+		return nil, f.threadErr
+	}
+	return nil, &client.OldServerError{Feature: "threads", Since: client.ThreadSince}
+}
+
 func (f *fakeMailbox) SupportsFeed(context.Context) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()

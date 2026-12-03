@@ -22,6 +22,7 @@ const (
 	promptEveryone                   // delete for everyone? y/N
 	promptMove                       // the folder to move to
 	promptMute                       // what to mute: sender, group or thread
+	promptArchive                    // a group letter cannot be deleted: archive it? y/N
 )
 
 // letterRef is the letter an action applies to, with what a mute rule is built from.
@@ -89,7 +90,7 @@ func (a app) runAction(id int64, gone bool, fn func(context.Context, Mailbox) er
 
 // promptKey handles a key while a prompt is open; ctrl+c still quits.
 func (a app) promptKey(msg tea.KeyPressMsg) (app, tea.Cmd) {
-	k := msg.String()
+	k := keyOf(msg)
 	switch k {
 	case "ctrl+c":
 		return a, tea.Quit
@@ -101,6 +102,8 @@ func (a app) promptKey(msg tea.KeyPressMsg) (app, tea.Cmd) {
 	switch p.kind {
 	case promptDelete, promptEveryone:
 		return a.confirmKey(p.target, p.kind == promptEveryone, k)
+	case promptArchive:
+		return a.archiveKey(p.target, k)
 	case promptMove:
 		return a.moveKey(p, msg)
 	}
@@ -115,6 +118,21 @@ func (a app) confirmKey(t letterRef, everyone bool, k string) (app, tea.Cmd) {
 		a.prompt = nil
 		return a, a.runAction(t.id, true, func(ctx context.Context, mail Mailbox) error {
 			_, err := mail.Delete(ctx, api.DeleteRequest{IDs: []int64{t.id}, Everyone: everyone})
+			return err
+		})
+	case "n", "N", "enter":
+		a.prompt = nil
+	}
+	return a, nil
+}
+
+// archiveKey answers the offer to archive group letter t: y or Y moves it to Archive.
+func (a app) archiveKey(t letterRef, k string) (app, tea.Cmd) {
+	switch k {
+	case "y", "Y":
+		a.prompt = nil
+		return a, a.runAction(t.id, true, func(ctx context.Context, mail Mailbox) error {
+			_, err := mail.Move(ctx, []int64{t.id}, nil, archiveFolder)
 			return err
 		})
 	case "n", "N", "enter":
@@ -184,6 +202,11 @@ func (a app) muteKey(t letterRef, k string) (app, tea.Cmd) {
 // onAction shows a refusal on the status line; after a success the view reloads and a letter
 // that left it closes its pane.
 func (a app) onAction(msg actionMsg) (app, tea.Cmd) {
+	var apiErr *client.APIError
+	if errors.As(msg.err, &apiErr) && apiErr.Code == api.CodeGroupLetter {
+		a.prompt = &prompt{kind: promptArchive, target: letterRef{id: msg.id}}
+		return a, nil
+	}
 	if msg.err != nil {
 		a.actionConn = actionStatus(msg.err)
 		return a, nil
@@ -222,6 +245,8 @@ func (a app) promptLine() string {
 		return "Delete this letter? y/N"
 	case promptEveryone:
 		return "Delete for everyone? y/N"
+	case promptArchive:
+		return "Group letters can be archived, not deleted (the group's manager deletes them). Archive it? y/N"
 	case promptMove:
 		line := "Move to folder: " + safetext.Line(p.input, maxFieldRunes) + "▏"
 		if p.err != "" {

@@ -66,7 +66,7 @@ func TestEnterOpensAndMarksRead(t *testing.T) {
 	require.Contains(t, content, "Subject: Re: db schema")
 	require.Contains(t, content, "2026-12-02 12:00")
 	require.Contains(t, content, "ship it")
-	require.NotContains(t, lineWith(t, content, "→ sam"), unreadMark, "the row shows the letter read")
+	require.NotContains(t, lineWith(t, content, "jack        → sam"), unreadMark, "the row shows the letter read")
 }
 
 func TestOpeningClearsNewMark(t *testing.T) {

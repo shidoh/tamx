@@ -7,6 +7,25 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-03
+
+`tamx tui` is easier to use: the open letter shows its whole thread as a tree, command keys work in
+other keyboard layouts, and deleting a group letter offers to archive it. Update the server too: it
+hands out the client binaries for `tamx self-update`.
+
+### Changed
+
+- `tamx tui` shows the whole thread of an open letter as soon as it opens (0.5.0 server), as a tree:
+  replies under the letters they answer, with who wrote to whom. `t` only matters with older servers
+  and left the key hints.
+- `tamx tui` command keys work in other keyboard layouts: a key is read by its place on a US keyboard
+  (reported by terminals with the kitty keyboard protocol, else from the Russian ЙЦУКЕН layout).
+
+### Fixed
+
+- `d` on a letter that came through a group no longer ends in `group_letter`: `tamx tui` offers to
+  archive it instead.
+
 ## [0.5.0] - 2026-12-03
 
 Conversations are easier to follow: `tamx thread` and the agent's `thread` tool show a whole thread
@@ -383,7 +402,8 @@ First release: team mail between people and groups, used by their AI agents
 - The Helm chart has been checked with `helm lint` and `helm template`, not on a live
   cluster.
 
-[Unreleased]: https://github.com/shidoh/tamx/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/shidoh/tamx/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/shidoh/tamx/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/shidoh/tamx/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/shidoh/tamx/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/shidoh/tamx/compare/v0.2.1...v0.3.0
