@@ -7,6 +7,13 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-03
+
+Conversations are easier to follow: `tamx thread` and the agent's `thread` tool show a whole thread
+with who wrote to whom, and `reply` now says who the reply went to and warns when it left out people
+from the start of the thread. Upgrade the server to get them; older servers keep working with the new
+client, without these features.
+
 ### Added
 
 - `tamx thread POSITION|TEAM#ID` and the agent's `thread` tool show a whole conversation: every letter of
@@ -376,7 +383,8 @@ First release: team mail between people and groups, used by their AI agents
 - The Helm chart has been checked with `helm lint` and `helm template`, not on a live
   cluster.
 
-[Unreleased]: https://github.com/shidoh/tamx/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/shidoh/tamx/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/shidoh/tamx/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/shidoh/tamx/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/shidoh/tamx/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/shidoh/tamx/compare/v0.2.0...v0.2.1
