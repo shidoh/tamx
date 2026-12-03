@@ -119,16 +119,19 @@ type SendRequest struct {
 	ReplyAll    bool            `json:"reply_all,omitempty"`
 }
 
-// MessageRef answers a successful send.
+// MessageRef answers a successful send. To is who the letter went to, as stored: for a reply,
+// the recipients the server derived (absent from servers before 0.5.0).
 type MessageRef struct {
-	ID       int64 `json:"id"`
-	ThreadID int64 `json:"thread_id"`
+	ID       int64    `json:"id"`
+	ThreadID int64    `json:"thread_id"`
+	To       []string `json:"to,omitempty"`
 }
 
 // Header is the list-view summary of a message.
 type Header struct {
 	ID              int64     `json:"id"`
 	ThreadID        int64     `json:"thread_id"`
+	InReplyTo       *int64    `json:"in_reply_to,omitempty"` // absent from servers before 0.5.0
 	From            string    `json:"from"`
 	Subject         string    `json:"subject"`
 	Kind            string    `json:"kind"`

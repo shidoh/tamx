@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/shidoh/tamx/internal/api"
+	"github.com/shidoh/tamx/internal/model"
 )
 
 const apiPrefix = "/api/v1"
@@ -93,6 +94,7 @@ type ListOptions struct {
 	From     string
 	Limit    int
 	BeforeID int64
+	Thread   int64
 }
 
 func (o ListOptions) query() url.Values {
@@ -114,6 +116,9 @@ func (o ListOptions) query() url.Values {
 	}
 	if o.Limit > 0 {
 		v.Set("limit", strconv.Itoa(o.Limit))
+	}
+	if o.Thread > 0 {
+		v.Set("thread", strconv.FormatInt(o.Thread, 10))
 	}
 	if o.BeforeID > 0 {
 		v.Set("before", strconv.FormatInt(o.BeforeID, 10))
@@ -327,6 +332,26 @@ func capList[T any](items []T) []T {
 		return items[:maxListItems]
 	}
 	return items
+}
+
+// Thread lists the caller's letters of a thread in every folder, sent ones included, oldest
+// first: the newest maxThreadLetters of them. Letters of other threads are dropped, so a server
+// that ignores the parameter cannot pass its whole mailbox off as the thread.
+func (c *Client) Thread(ctx context.Context, threadID int64) ([]api.Header, error) {
+	if err := c.requireSince(ctx, featureThread, ThreadSince); err != nil {
+		return nil, err
+	}
+	list, err := c.List(ctx, ListOptions{Folder: model.FolderAll, All: true, Thread: threadID, Limit: maxThreadLetters})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]api.Header, 0, len(list.Messages))
+	for i := len(list.Messages) - 1; i >= 0; i-- {
+		if h := list.Messages[i]; h.ThreadID == threadID {
+			out = append(out, h)
+		}
+	}
+	return out, nil
 }
 
 // Get returns a full message.

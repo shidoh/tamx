@@ -86,12 +86,14 @@ const IdempotencyWindow = 24 * time.Hour
 // Folder model.FolderAll lists the deliveries in every folder and the letters the user sent,
 // each letter once: one he sent himself is listed by its delivery, the others in Sent, read.
 // With Endpoint set and All false, letters targeted at another endpoint of the user are hidden.
+// Thread, when not 0, keeps only the letters of that thread.
 type ListQuery struct {
 	Folder     string
 	Endpoint   string
 	All        bool
 	UnreadOnly bool
 	From       string
+	Thread     int64
 	Awaiting   bool
 	Limit      int
 	BeforeID   int64
@@ -100,6 +102,7 @@ type ListQuery struct {
 // Header is the list-view summary of a message.
 type Header struct {
 	ID, ThreadID    int64
+	InReplyTo       *int64 // the letter this one answers; nil for the first letter of a thread
 	From, Subject   string
 	Kind            model.Kind
 	Read            bool

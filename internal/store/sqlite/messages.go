@@ -109,15 +109,21 @@ func (d *DB) CreateMessage(ctx context.Context, m store.NewMessage, route store.
 // sentWithKey finds the letter the user sent with key within store.IdempotencyWindow.
 func sentWithKey(ctx context.Context, tx *sql.Tx, userID int64, key string) (model.Message, bool, error) {
 	cutoff := time.Now().UTC().Add(-store.IdempotencyWindow).Format(timeLayout)
-	var m model.Message
+	var (
+		m      model.Message
+		toJSON string
+	)
 	err := tx.QueryRowContext(ctx,
-		`SELECT m.id, m.thread_id FROM send_keys k JOIN messages m ON m.id=k.message_id
-		 WHERE k.user_id=? AND k.key=? AND k.created_at>?`, userID, key, cutoff).Scan(&m.ID, &m.ThreadID)
+		`SELECT m.id, m.thread_id, m.recipients_json FROM send_keys k JOIN messages m ON m.id=k.message_id
+		 WHERE k.user_id=? AND k.key=? AND k.created_at>?`, userID, key, cutoff).Scan(&m.ID, &m.ThreadID, &toJSON)
 	if errors.Is(err, sql.ErrNoRows) {
 		return model.Message{}, false, nil
 	}
 	if err != nil {
 		return model.Message{}, false, fmt.Errorf("look up send key: %w", err)
+	}
+	if err := json.Unmarshal([]byte(toJSON), &m.To); err != nil {
+		return model.Message{}, false, fmt.Errorf("recipients of message %d: %w", m.ID, err)
 	}
 	return m, true, nil
 }
@@ -250,7 +256,8 @@ func listSQL(userID int64, q store.ListQuery) (string, []any) {
 // listCols is the column list every listing selects, in the order listMessages scans it;
 // the two %s are the is_read and folder expressions.
 var listCols = `SELECT m.id, m.thread_id, ` + fromExpr("su") + `, m.subject, m.kind, %s AS is_read, %s AS folder,
-		(SELECT COUNT(*) FROM attachments a WHERE a.message_id=m.id), m.created_at, m.recipients_json
+		(SELECT COUNT(*) FROM attachments a WHERE a.message_id=m.id), m.created_at, m.recipients_json,
+		m.in_reply_to
 		FROM messages m JOIN users su ON su.id=m.sender_id `
 
 // listFilterSQL builds the listing query without paging (BeforeID, ORDER BY, LIMIT); order is
@@ -305,7 +312,7 @@ func sentSQL(userID int64, q store.ListQuery) (string, []any) {
 			AND EXISTS (SELECT 1 FROM json_each(m.recipients_json) j
 				WHERE j.value<>su.name AND substr(j.value, 1, length(su.name)+1)<>su.name||'+')`)
 	}
-	return withFrom(&sb, args, q.From)
+	return withFilters(&sb, args, q)
 }
 
 // deliveriesSQL lists the user's deliveries in folder, or in every folder when folder is "".
@@ -323,7 +330,7 @@ func deliveriesSQL(userID int64, q store.ListQuery, folder string) (string, []an
 	}
 	cond, condArgs := endpointCond("dl", q)
 	sb.WriteString(cond)
-	return withFrom(&sb, append(args, condArgs...), q.From)
+	return withFilters(&sb, append(args, condArgs...), q)
 }
 
 // endpointCond hides deliveries (table alias) targeted at another endpoint of the user than
@@ -337,11 +344,15 @@ func endpointCond(alias string, q store.ListQuery) (string, []any) {
 		[]any{q.Endpoint, q.Endpoint}
 }
 
-// withFrom adds the sender filter of a listing.
-func withFrom(sb *strings.Builder, args []any, from string) (string, []any) {
-	if from != "" {
+// withFilters adds the sender and thread filters of a listing.
+func withFilters(sb *strings.Builder, args []any, q store.ListQuery) (string, []any) {
+	if q.From != "" {
 		sb.WriteString(` AND su.name=?`)
-		args = append(args, from)
+		args = append(args, q.From)
+	}
+	if q.Thread != 0 {
+		sb.WriteString(` AND m.thread_id=?`)
+		args = append(args, q.Thread)
 	}
 	return sb.String(), args
 }
@@ -410,10 +421,14 @@ func listMessages(ctx context.Context, db queryer, userID int64, q store.ListQue
 			kind    string
 			created string
 			toJSON  string
+			replyTo sql.NullInt64
 		)
 		if err := rows.Scan(&h.ID, &h.ThreadID, &h.From, &h.Subject, &kind, &h.Read, &h.Folder,
-			&h.AttachmentCount, &created, &toJSON); err != nil {
+			&h.AttachmentCount, &created, &toJSON, &replyTo); err != nil {
 			return nil, err
+		}
+		if replyTo.Valid {
+			h.InReplyTo = &replyTo.Int64
 		}
 		if err := json.Unmarshal([]byte(toJSON), &h.To); err != nil {
 			return nil, fmt.Errorf("recipients of message %d: %w", h.ID, err)

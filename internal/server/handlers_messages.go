@@ -170,7 +170,7 @@ func (s *server) handleSend(w http.ResponseWriter, r *http.Request, u store.User
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, api.MessageRef{ID: msg.ID, ThreadID: msg.ThreadID})
+	writeJSON(w, http.StatusOK, api.MessageRef{ID: msg.ID, ThreadID: msg.ThreadID, To: msg.To})
 }
 
 // boolParam parses an optional boolean URL parameter.
@@ -219,6 +219,11 @@ func (s *server) listQuery(r *http.Request) (store.ListQuery, error) {
 		return q, fmt.Errorf("%w: invalid before: %v", errBadParam, err)
 	}
 	q.BeforeID = int64(before)
+	if t := v.Get("thread"); t != "" {
+		if q.Thread, err = strconv.ParseInt(t, 10, 64); err != nil || q.Thread <= 0 {
+			return q, fmt.Errorf("%w: invalid thread %q", errBadParam, t)
+		}
+	}
 	return q, nil
 }
 
@@ -243,7 +248,7 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request, u store.User
 	out := make([]api.Header, 0, len(hs))
 	for _, h := range hs {
 		out = append(out, api.Header{
-			ID: h.ID, ThreadID: h.ThreadID, From: h.From, Subject: h.Subject, Kind: string(h.Kind),
+			ID: h.ID, ThreadID: h.ThreadID, InReplyTo: h.InReplyTo, From: h.From, Subject: h.Subject, Kind: string(h.Kind),
 			Read: h.Read, Folder: h.Folder, AttachmentCount: h.AttachmentCount, CreatedAt: h.CreatedAt,
 			Groups: h.Groups, To: h.To,
 		})

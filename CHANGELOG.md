@@ -7,6 +7,22 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+### Added
+
+- `tamx thread POSITION|TEAM#ID` and the agent's `thread` tool show a whole conversation: every letter of
+  the thread you have, received and sent, oldest first, with who wrote to whom and which letter each
+  answers. Needs a 0.5.0 server.
+- `GET /api/v1/messages?thread=ID` narrows a listing to one thread; list headers carry `in_reply_to`.
+- `inbox` marks a reply with the letter it answers (`re corp#9`), and `read` shows `In-Reply-To:` and
+  `Thread:` for a reply.
+
+### Changed
+
+- `reply` (CLI and agent tool) says who the reply went to, and warns when it did not reach someone who
+  got the first letter of the thread: reply-all answers everyone on the letter you answer, so a reply to a
+  personal answer to a group request stays personal. The send answer carries `to`, the recipients as
+  stored.
+
 ## [0.4.0] - 2026-12-02
 
 Two new ways to work with tamx: `tamx tui`, a full-screen terminal UI for people, and an optional

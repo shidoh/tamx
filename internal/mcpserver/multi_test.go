@@ -101,7 +101,7 @@ func TestMultiInboxReadReplyMove(t *testing.T) {
 
 	text, isErr = call(t, me, "reply", map[string]any{"id": "acme#1", "body": "ok"})
 	require.False(t, isErr, text)
-	require.Regexp(t, `^Replied acme#2 in thread 1\.$`, text)
+	require.Regexp(t, `^Replied acme#2 to jack in thread 1\.$`, text)
 	text, _ = call(t, ts.work.session(t, "jack"), "inbox", nil)
 	require.Contains(t, text, "Re: from work")
 

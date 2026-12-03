@@ -21,6 +21,7 @@ const (
 	maxErrorBody     = 1 << 20 // bytes of an error answer read
 	maxJSONAnswer    = 8 << 20 // bytes of a JSON answer decoded
 	maxListItems     = 200     // items kept from a list answer
+	maxThreadLetters = 200     // letters of a thread asked for, the server's page size
 	discardDrainSize = 1 << 16 // bytes drained from an ignored answer
 )
 

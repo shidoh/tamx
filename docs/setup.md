@@ -238,8 +238,8 @@ created by an administrator: [admin.md](admin.md).
 
 ## 3. Connecting an agent
 
-The agent runs `tamx mcp` as a stdio MCP server. There are eight tools: `send`, `reply`, `inbox`, `read`,
-`move`, `delete`, `rules`, `directory`. `tamx mcp` flags: `--client` (the harness name: it is written into letters
+The agent runs `tamx mcp` as a stdio MCP server. There are nine tools: `send`, `reply`, `inbox`, `read`,
+`thread`, `move`, `delete`, `rules`, `directory`. `tamx mcp` flags: `--client` (the harness name: it is written into letters
 and yields the endpoint `<client>.<machine>`, default `mcp`),
 `--repo` (the repository for attachments; defaults to the git root of the current directory).
 

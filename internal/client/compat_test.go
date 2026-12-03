@@ -111,3 +111,42 @@ func TestSupportsFeedUnreachable(t *testing.T) {
 	c := client.New(url, "t", nil)
 	require.False(t, c.SupportsFeed(context.Background()))
 }
+
+// threadServer answers version srv and a listing of letters of two threads, as a server that
+// ignores the thread parameter would; query records the last listing query.
+func threadServer(t *testing.T, srv string, query *atomic.Value) *client.Client {
+	t.Helper()
+	return serve(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/version"):
+			_ = json.NewEncoder(w).Encode(api.VersionInfo{API: 1, Server: srv, MaxAttachment: 1 << 20})
+		case strings.HasSuffix(r.URL.Path, "/messages"):
+			query.Store(r.URL.RawQuery)
+			_ = json.NewEncoder(w).Encode(api.MessageList{Total: 3, Messages: []api.Header{
+				{ID: 9, ThreadID: 5}, {ID: 7, ThreadID: 2}, {ID: 5, ThreadID: 5},
+			}})
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+func TestThreadListsOldestFirstAcrossFolders(t *testing.T) {
+	var query atomic.Value
+	c := threadServer(t, "0.5.0", &query)
+	hs, err := c.Thread(context.Background(), 5)
+	require.NoError(t, err)
+	require.Equal(t, []int64{5, 9}, []int64{hs[0].ID, hs[1].ID}, "oldest first, other threads dropped")
+	require.Len(t, hs, 2)
+	q := query.Load().(string)
+	for _, want := range []string{"thread=5", "folder=%2A", "all=true"} {
+		require.Contains(t, q, want)
+	}
+}
+
+func TestThreadOnOldServerSaysTheServerIsOld(t *testing.T) {
+	c := threadServer(t, "0.4.0", &atomic.Value{})
+	_, err := c.Thread(context.Background(), 5)
+	require.ErrorContains(t, err, "does not support threads")
+	require.ErrorContains(t, err, "needs tamx server 0.5.0 or newer")
+}

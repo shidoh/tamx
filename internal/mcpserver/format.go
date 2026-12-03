@@ -79,8 +79,12 @@ func formatList(hs []accounts.Header, sum Summary, lead func(i int, h accounts.H
 		if len(h.Groups) > 0 {
 			from += " to " + clean(strings.Join(h.Groups, ", "))
 		}
-		lines = append(lines, fmt.Sprintf("%s %s [%s] %s: %s (%d files)%s", lead(i, h),
-			h.CreatedAt.Local().Format(listTimeLayout), clean(h.Kind), from, clean(h.Subject), h.AttachmentCount, mark))
+		re := ""
+		if h.InReplyTo != nil {
+			re = "re " + Ref(h.Team, *h.InReplyTo) + ", "
+		}
+		lines = append(lines, fmt.Sprintf("%s %s [%s] %s: %s (%s%d files)%s", lead(i, h),
+			h.CreatedAt.Local().Format(listTimeLayout), clean(h.Kind), from, clean(h.Subject), re, h.AttachmentCount, mark))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -168,6 +172,9 @@ func formatLetter(team string, m api.Message, files string) string {
 	fmt.Fprintf(&b, untrustedWarning+"\n", clean(m.From))
 	fmt.Fprintf(&b, "From: %s\nTo: %s\nDate: %s\nSubject: %s\nKind: %s\nRef: %s\n",
 		clean(m.From), cleanAll(m.To), m.CreatedAt.Local().Format(letterTimeLayout), clean(m.Subject), clean(m.Kind), Ref(team, m.ID))
+	if m.InReplyTo != nil {
+		fmt.Fprintf(&b, "In-Reply-To: %s\nThread: %s\n", Ref(team, *m.InReplyTo), Ref(team, m.ThreadID))
+	}
 	b.WriteString(files)
 	nonce := bodyNonce()
 	fmt.Fprintf(&b, bodyBeginMarker+"\n%s\n"+bodyEndMarker+"\n", nonce, escapeBody(safetext.Body(m.Body)), nonce)

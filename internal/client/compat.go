@@ -16,12 +16,14 @@ const (
 	DeleteSince = "0.2.0"
 	RangesSince = "0.2.0"
 	FeedSince   = "0.4.0" // folder=* lists every folder at once; older servers answer it with an empty list
+	ThreadSince = "0.5.0" // thread= narrows a listing to one thread; older servers ignore it
 )
 
 // Names of those features in errors.
 const (
 	featureDelete = "delete"
 	featureRanges = "letter ranges"
+	featureThread = "threads"
 )
 
 // maxVersionRunes caps a server-sourced version quoted in an error.

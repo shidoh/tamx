@@ -130,7 +130,7 @@ func TestToolsList(t *testing.T) {
 	for _, tool := range res.Tools {
 		names = append(names, tool.Name)
 	}
-	require.ElementsMatch(t, []string{"send", "reply", "inbox", "read", "move", "delete", "rules", "directory"}, names)
+	require.ElementsMatch(t, []string{"send", "reply", "inbox", "read", "move", "delete", "rules", "directory", "thread"}, names)
 }
 
 func TestSendReadFlow(t *testing.T) {
@@ -198,7 +198,7 @@ func TestAwaitingViaInbox(t *testing.T) {
 
 	text, isErr = call(t, jack, "reply", map[string]any{"id": id, "body": "done"})
 	require.False(t, isErr, text)
-	require.Regexp(t, `^Replied acme#\d+ in thread \d+\.$`, text)
+	require.Regexp(t, `^Replied acme#\d+ to me in thread \d+\.$`, text)
 	require.NotContains(t, text, "Replied "+id+" ")
 
 	text, _ = call(t, me, "inbox", map[string]any{"awaiting": true})

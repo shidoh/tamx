@@ -70,6 +70,7 @@ func addTools(s *mcp.Server, t *tools, o options) {
 	mcp.AddTool(s, &mcp.Tool{Name: "reply", Description: replyDesc}, t.reply)
 	mcp.AddTool(s, &mcp.Tool{Name: "inbox", Description: "List letter headers from other people (folder Inbox by default), from all your accounts unless account is given. Letters sent to another of your endpoints are hidden unless all=true. awaiting=true shows requests still waiting for an answer."}, t.inbox)
 	mcp.AddTool(s, &mcp.Tool{Name: "read", Description: readDesc}, t.read)
+	mcp.AddTool(s, &mcp.Tool{Name: "thread", Description: threadDesc}, t.thread)
 	mcp.AddTool(s, &mcp.Tool{Name: "move", Description: "Move letters to a folder (Inbox, Archive or your own folder; Sent is virtual). A range team#4-8 moves your letters in it and skips other numbers."}, t.move)
 	mcp.AddTool(s, &mcp.Tool{Name: "delete", Description: "Delete your own copies of letters addressed to you personally (team#id, or a range team#4-8 that skips other numbers). Show the letters to the user and get their confirmation first: deleting cannot be undone. Group letters cannot be deleted: archive them with move."}, t.delete)
 	if !o.noRules {
@@ -201,7 +202,7 @@ func (t *tools) reply(ctx context.Context, _ *mcp.CallToolRequest, in replyIn) (
 	if err != nil {
 		return t.apiFail(acc.Name, err), nil, nil
 	}
-	return text(fmt.Sprintf("Replied %s in thread %d.", Ref(acc.Team, ref.ID), ref.ThreadID)), nil, nil
+	return text(FormatReplied(acc.Team, ref, ReplyMissed(ctx, c, orig, ref, replyAll))), nil, nil
 }
 
 // fillTeams learns the teams missing from an old config; a failure shows up in the call itself.
