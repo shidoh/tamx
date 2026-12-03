@@ -15,7 +15,6 @@ import (
 
 	"github.com/shidoh/tamx/internal/api"
 	"github.com/shidoh/tamx/internal/client"
-	"github.com/shidoh/tamx/internal/model"
 )
 
 var (
@@ -111,27 +110,6 @@ func TestLetterViewSanitizesBody(t *testing.T) {
 	}
 }
 
-func TestThreadShowsLoadedSiblingsOldestFirst(t *testing.T) {
-	mail := twoLetters()
-	mail.lists = inboxOf(
-		api.Header{ID: 7, ThreadID: 3, From: "pete", Subject: "third word", CreatedAt: testDay},
-		api.Header{ID: 6, ThreadID: 6, From: "alex", Subject: "other thread", CreatedAt: testDay},
-		api.Header{ID: 4, ThreadID: 3, From: "jack", Subject: "second word", CreatedAt: testDay},
-		api.Header{ID: 3, ThreadID: 3, From: "sam", Subject: "first word", CreatedAt: testDay},
-	)
-	mail.letters[7] = api.Message{ID: 7, ThreadID: 3, From: "pete", Subject: "third word", CreatedAt: testDay}
-	m := start(t, New(samOptions(mail)))
-
-	m, _ = send(t, m, tea.WindowSizeMsg{Width: 100, Height: 40})
-	m, _ = send(t, m, enterKey)
-
-	pane := letterPaneText(t, m)
-	require.Contains(t, pane, "Thread: 3 letters")
-	first, second, third := strings.Index(pane, "first word"), strings.Index(pane, "second word"), strings.LastIndex(pane, "third word")
-	require.True(t, first >= 0 && first < second && second < third, "oldest first:\n%s", pane)
-	require.NotContains(t, pane, "other thread")
-}
-
 // letterPaneText is the screen below the line that starts the letter pane.
 func letterPaneText(t *testing.T, m tea.Model) string {
 	t.Helper()
@@ -139,87 +117,6 @@ func letterPaneText(t *testing.T, m tea.Model) string {
 	at := strings.Index(content, "From: ")
 	require.GreaterOrEqual(t, at, 0, "a letter is open:\n%s", content)
 	return content[at:]
-}
-
-// longThread is letter 400 of thread 1 in Inbox; the server holds 399 older letters of other
-// threads, then the thread's first letter 1.
-func longThread(oldServer bool) *fakeMailbox {
-	var older []api.Header
-	for id := int64(399); id >= 1; id-- {
-		thread := int64(2)
-		if id == 1 {
-			thread = 1
-		}
-		older = append(older, api.Header{ID: id, ThreadID: thread, From: "jack", Subject: "old", CreatedAt: testDay})
-	}
-	open := api.Header{ID: 400, ThreadID: 1, From: "jack", Subject: "latest", CreatedAt: testDay}
-	all := api.MessageList{Messages: append([]api.Header{open}, older...)}
-	return &fakeMailbox{oldServer: oldServer,
-		lists:   map[string]api.MessageList{"Inbox": all, model.FolderAll: all},
-		letters: map[int64]api.Message{400: {ID: 400, ThreadID: 1, From: "jack", Subject: "latest", CreatedAt: testDay}},
-	}
-}
-
-func TestThreadPagingStopsAfterFivePages(t *testing.T) {
-	mail := longThread(false)
-	mail.lists["Inbox"] = inboxOf(mail.lists["Inbox"].Messages[0])["Inbox"]
-	m := start(t, New(samOptions(mail)))
-	m, _ = send(t, m, tea.WindowSizeMsg{Width: 100, Height: 40})
-	m, _ = send(t, m, enterKey)
-	mail.listCalls()
-
-	m, _ = send(t, m, key('t'))
-
-	calls := mail.listCalls()
-	require.Len(t, calls, threadPages)
-	require.Equal(t, client.ListOptions{Folder: model.FolderAll, All: true, Limit: listLimit, BeforeID: 400}, calls[0])
-	require.Equal(t, int64(400-listLimit), calls[1].BeforeID, "the next page starts below the last")
-	require.Contains(t, m.View().Content, "(older letters of this thread not loaded)")
-}
-
-func TestThreadPagingOverAllFoldersStartsAtOpenLetter(t *testing.T) {
-	mail := longThread(false)
-	all := mail.lists[model.FolderAll].Messages
-	reply := &all[400-250] // letter 250
-	reply.ThreadID, reply.From, reply.Folder, reply.Subject = 1, "sam", "Sent", "my reply"
-	mail.lists["Inbox"] = api.MessageList{Messages: append([]api.Header{all[0]}, all[250:301]...)} // 400, 150..100
-	m := start(t, New(samOptions(mail)))
-	m, _ = send(t, m, tea.WindowSizeMsg{Width: 100, Height: 40})
-	m, _ = send(t, m, enterKey)
-	mail.listCalls()
-
-	m, _ = send(t, m, key('t'))
-
-	calls := mail.listCalls()
-	require.Equal(t, client.ListOptions{Folder: model.FolderAll, All: true, Limit: listLimit, BeforeID: 400}, calls[0],
-		"every folder is paged from the open letter down: the Inbox list says nothing of Sent")
-	require.Contains(t, letterPaneText(t, m), "my reply")
-}
-
-func TestThreadPagingStopsAtThreadStart(t *testing.T) {
-	var inbox []api.Header
-	for id := int64(150); id >= 1; id-- {
-		thread := int64(2)
-		if id == 150 || id == 1 {
-			thread = 1
-		}
-		inbox = append(inbox, api.Header{ID: id, ThreadID: thread, From: "jack", Subject: "old", CreatedAt: testDay})
-	}
-	mail := &fakeMailbox{oldServer: true, lists: inboxOf(inbox...),
-		letters: map[int64]api.Message{150: {ID: 150, ThreadID: 1, From: "jack", Subject: "latest", CreatedAt: testDay}}}
-	m := start(t, New(samOptions(mail)))
-	m, _ = send(t, m, tea.WindowSizeMsg{Width: 100, Height: 40})
-	m, _ = send(t, m, enterKey)
-	mail.listCalls()
-
-	m, _ = send(t, m, key('t'))
-
-	calls := mail.listCalls()
-	require.Len(t, calls, 2, "letters 100..51, then 50..1 reach letter 1, where the thread starts")
-	require.Equal(t, int64(101), calls[0].BeforeID, "paging the listed folder starts below the loaded letters")
-	content := m.View().Content
-	require.Contains(t, content, "Thread: 2 letters")
-	require.NotContains(t, content, "not loaded")
 }
 
 func TestLateAnswerToEarlierOpenIsDropped(t *testing.T) {
@@ -233,37 +130,6 @@ func TestLateAnswerToEarlierOpenIsDropped(t *testing.T) {
 	m, _ = drive(t, m, openFirst)
 
 	require.Equal(t, int64(3), m.(app).open.msg.ID, "the letter opened last stays shown")
-}
-
-func TestThreadPagingOnOldServerUsesCurrentFolder(t *testing.T) {
-	for _, tc := range []struct {
-		folder string
-		want   client.ListOptions
-	}{
-		{"Inbox", client.ListOptions{Folder: "Inbox", Limit: listLimit, BeforeID: 400}},
-		{feedView, client.ListOptions{Folder: "Inbox", All: true, Limit: listLimit, BeforeID: 400}},
-	} {
-		mail := longThread(true)
-		mail.lists["Inbox"] = inboxOf(mail.lists["Inbox"].Messages[0])["Inbox"]
-		mail.lists["Sent"] = api.MessageList{}
-		m := start(t, New(samOptions(mail)))
-		if tc.folder != "Inbox" {
-			m = openFolder(t, m, tc.folder)
-			m, _ = send(t, m, tea.KeyPressMsg{Code: tea.KeyTab})
-		}
-		m, _ = send(t, m, enterKey)
-		mail.listCalls()
-
-		_, _ = send(t, m, key('t'))
-
-		calls := mail.listCalls()
-		require.NotEmpty(t, calls, tc.folder)
-		require.Equal(t, tc.want, calls[0], tc.folder)
-		for _, c := range calls {
-			require.NotEqual(t, model.FolderAll, c.Folder)
-			require.NotEqual(t, feedView, c.Folder)
-		}
-	}
 }
 
 // withAttachment makes letter 4 of mail carry notes.txt and returns its content.

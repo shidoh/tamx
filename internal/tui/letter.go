@@ -14,20 +14,14 @@ import (
 	"github.com/shidoh/tamx/internal/api"
 	"github.com/shidoh/tamx/internal/client"
 	"github.com/shidoh/tamx/internal/localstore"
-	"github.com/shidoh/tamx/internal/mcpserver"
-	"github.com/shidoh/tamx/internal/model"
 	"github.com/shidoh/tamx/internal/safetext"
 )
 
 const (
-	// threadPages is how many pages of older letters one press of t loads looking for a thread.
-	threadPages = 5
 	// transferTimeout bounds saving a letter with its attachments, as in the CLI.
 	transferTimeout = 10 * time.Minute
 	// tabSpaces stands in for a tab of a letter body, which has no width of its own on screen.
 	tabSpaces = "    "
-	// threadNotLoaded ends a thread that paging did not follow to its first letter.
-	threadNotLoaded = "(older letters of this thread not loaded)"
 	// currentMark points at the open letter in its thread.
 	currentMark = "• "
 )
@@ -41,12 +35,8 @@ type openLetter struct {
 	msg api.Message
 	// groups are the groups among the recipients, from the letter's header in the list.
 	groups []string
-	// older are letters of the thread found by paging; pagedTo is the lowest id paged so far.
-	older   []api.Header
-	pagedTo int64
-	// paging is true while t loads; started tells that paging reached the thread's first
-	// letter; more that it gave up after threadPages pages with older letters left.
-	paging, started, more bool
+	// older are the letters of its thread the server listed when it opened.
+	older []api.Header
 	// attAt is the attachment under the cursor.
 	attAt int
 	// saving is true while the letter is being saved; saveDir and saved are where it went.
@@ -67,16 +57,12 @@ type letterMsg struct {
 	markErr error
 }
 
-// threadMsg carries letters of the thread of letter id found by paging down to pagedTo.
+// threadMsg carries the letters of the thread of the open letter id.
 type threadMsg struct {
-	gen           int
-	id            int64
-	found         []api.Header
-	pagedTo       int64
-	started, more bool
-	err           error
-	// whole marks the answer of a server that lists a thread at once; it does not end paging.
-	whole bool
+	gen   int
+	id    int64
+	found []api.Header
+	err   error
 }
 
 // savedMsg answers saving letter id.
@@ -189,54 +175,9 @@ func cmpID(x, y int64) int {
 	return 0
 }
 
-// loadThread pages older letters, up to threadPages pages, for more of the open letter's
-// thread; it stops at the thread's first letter, whose id is the thread id.
-func (a app) loadThread() (app, tea.Cmd) {
-	o := a.open
-	if o == nil || o.paging || o.started || o.msg.ThreadID == 0 {
-		return a, nil
-	}
-	next := *o
-	next.paging = true
-	a.open = &next
-	gen, mail, folder, id, thread, pagedTo := a.gen, a.mail(), a.folder, o.msg.ID, o.msg.ThreadID, o.pagedTo
-	listed := a.list.Messages
-	return a, func() tea.Msg {
-		ctx, cancel := a.call()
-		opts := threadListOptions(ctx, mail, folder)
-		cancel()
-		msg := threadMsg{gen: gen, id: id, pagedTo: pageStart(id, pagedTo, listed, listCovers(opts, folder))}
-		if msg.pagedTo <= thread {
-			msg.started = true
-			return msg
-		}
-		for range threadPages {
-			opts.BeforeID = msg.pagedTo
-			ctx, cancel := a.call()
-			page, err := mail.List(ctx, opts)
-			cancel()
-			if err != nil {
-				msg.err = err
-				return msg
-			}
-			for _, h := range page.Messages {
-				msg.pagedTo = min(msg.pagedTo, h.ID)
-				if h.ThreadID == thread {
-					msg.found = append(msg.found, h)
-				}
-			}
-			if len(page.Messages) < opts.Limit || msg.pagedTo <= thread {
-				msg.started = true
-				return msg
-			}
-		}
-		msg.more = true
-		return msg
-	}
-}
-
 // loadWholeThread asks the server for the whole thread of letter id, the open one, once it is
-// open. A server before 0.5.0 cannot list a thread: then nothing changes and t pages for it.
+// open, so the letter can say how many letters its thread has. A server before 0.5.0 cannot
+// list a thread: then the letters of the list are counted.
 func (a app) loadWholeThread(id int64) tea.Cmd {
 	o := a.open
 	if o == nil || o.msg.ID != id || o.msg.ThreadID == 0 {
@@ -249,69 +190,22 @@ func (a app) loadWholeThread(id int64) tea.Cmd {
 		hs, err := mail.Thread(ctx, thread)
 		var old *client.OldServerError
 		if errors.As(err, &old) {
-			return threadMsg{gen: gen, id: id, whole: true}
+			return threadMsg{gen: gen, id: id} // nothing to say: t tells it when asked
 		}
-		return threadMsg{gen: gen, id: id, whole: true, found: hs, started: err == nil, err: err}
+		return threadMsg{gen: gen, id: id, found: hs, err: err}
 	}
 }
 
-// listCovers tells whether the list of the open folder holds every letter that the pages opts
-// asks for above its lowest one: the pages are the list's own query.
-func listCovers(opts client.ListOptions, folder string) bool {
-	if opts.Folder == model.FolderAll {
-		return folder == feedView
-	}
-	return opts.Folder == folder
-}
-
-// pageStart is the id to page below: the open letter id, lowered to where earlier paging got
-// and, when the list covers what is paged, to the lowest listed letter.
-func pageStart(id, pagedTo int64, listed []api.Header, covered bool) int64 {
-	before := id
-	if covered {
-		for _, h := range listed {
-			before = min(before, h.ID)
-		}
-	}
-	if pagedTo > 0 {
-		before = min(before, pagedTo)
-	}
-	return before
-}
-
-// threadListOptions are the pages to look for a thread in: every folder on a server with the
-// Feed, else the open folder (Inbox for the Feed, whose fallback has no single folder).
-func threadListOptions(ctx context.Context, mail Mailbox, folder string) client.ListOptions {
-	switch {
-	case mail.SupportsFeed(ctx):
-		return client.ListOptions{Folder: model.FolderAll, All: true, Limit: listLimit}
-	case folder == feedView:
-		return client.ListOptions{Folder: inboxFolder, All: true, Limit: listLimit}
-	default:
-		return client.ListOptions{Folder: folder, Limit: listLimit}
-	}
-}
-
-// onThread adds the letters paging found to the open letter's thread.
+// onThread keeps the letters of the open letter's thread.
 func (a app) onThread(msg threadMsg) app {
 	if a.open == nil || a.open.msg.ID != msg.id {
 		return a
 	}
 	o := *a.open
-	o.older = slices.Concat(o.older, msg.found)
-	a.letterConn = ""
+	o.older = msg.found
 	if msg.err != nil {
 		a.letterConn = "thread not loaded: " + connStatus(msg.err)
 	}
-	if msg.whole {
-		if msg.started {
-			o.started, o.more, o.paging = true, false, false
-		}
-		a.open = &o
-		return a
-	}
-	o.paging = false
-	o.pagedTo, o.started, o.more = msg.pagedTo, msg.started, msg.more
 	a.open = &o
 	return a
 }
@@ -365,9 +259,6 @@ func (a app) letterKey(k string) (m app, cmd tea.Cmd, ok bool) {
 	o := *a.open
 	arrow := k == "up" || k == "k" || k == "down" || k == "j"
 	switch {
-	case k == "t":
-		m, cmd = a.loadThread()
-		return m, cmd, true
 	case k == "a" && len(o.msg.Attachments) > 0:
 		a.focus = focusAttachments
 		return a, nil, true
@@ -426,7 +317,7 @@ func (a app) letterLines(w int) []string {
 		"Date: " + m.CreatedAt.Local().Format("2006-01-02 15:04"),
 		"Subject: " + safeLine(m.Subject)}
 	lines = append(lines, a.attachmentLines()...)
-	lines = append(lines, a.threadLines(w)...)
+	lines = append(lines, a.threadLines()...)
 	lines = append(lines, "")
 	for _, l := range strings.Split(safetext.Body(m.Body), "\n") {
 		l = strings.ReplaceAll(l, "\t", tabSpaces)
@@ -461,39 +352,18 @@ func (a app) attachmentLines() []string {
 	return lines
 }
 
-// threadLines list the loaded letters of the thread, the open one marked, and whether older
-// ones are left.
-func (a app) threadLines(w int) []string {
-	thread := a.thread()
-	if len(thread) == 0 {
+// threadLines say how many letters the open letter's thread has, when it has others, and how
+// to see them.
+func (a app) threadLines() []string {
+	n := len(a.thread())
+	if n < 2 {
 		return nil
 	}
-	lines := []string{fmt.Sprintf("Thread: %d %s", len(thread), plural(len(thread), "letter"))}
-	now := a.opts.Now()
-	subject := thread[0].Subject // the first letter's: a reply repeats it only when it changed
-	for _, n := range threadTree(thread) {
-		h := n.h
-		mark := "  "
-		if h.ID == a.open.msg.ID {
-			mark = currentMark
-		}
-		line := mark + fit(rowTime(h.CreatedAt, now), len("Jan 02")) + " " +
-			strings.Repeat(treeIndent, min(n.depth, maxTreeDepth)) + safeLine(h.From)
-		if len(h.To) > 0 {
-			line += " → " + safeLine(strings.Join(h.To, ", "))
-		}
-		if n.depth == 0 || (h.Subject != subject && h.Subject != mcpserver.ReplySubject(subject)) {
-			line += "  " + safeLine(h.Subject)
-		}
-		lines = append(lines, line)
+	hint := " (t shows them)"
+	if a.threadView != nil {
+		hint = " (above)"
 	}
-	switch {
-	case a.open.paging:
-		lines = append(lines, "loading older letters…")
-	case a.open.more:
-		lines = append(lines, threadNotLoaded)
-	}
-	return lines
+	return []string{fmt.Sprintf("Thread: %d %s%s", n, plural(n, "letter"), hint)}
 }
 
 // treeIndent indents a reply under the letter it answers, up to maxTreeDepth levels.

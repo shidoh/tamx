@@ -2,11 +2,9 @@ package tui
 
 import (
 	"net/http"
-	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/require"
 
 	"github.com/shidoh/tamx/internal/api"
@@ -77,49 +75,4 @@ func TestGroupLetterDeleteOffersArchive(t *testing.T) {
 
 	_, moves, _ := mail.actionCalls()
 	require.Equal(t, []movedTo{{ids: []int64{4}, folder: "Archive"}}, moves)
-}
-
-// Opening a letter loads its whole thread from a 0.5.0 server and shows who wrote to whom,
-// replies indented under what they answer, without pressing t.
-func TestOpenLetterShowsWholeThreadAsTree(t *testing.T) {
-	mail := twoLetters()
-	r := int64(3)
-	r4 := int64(4)
-	mail.threads = map[int64][]api.Header{3: {
-		{ID: 3, ThreadID: 3, From: "sam", To: []string{"platform"}, Subject: "db schema", CreatedAt: testDay},
-		{ID: 4, ThreadID: 3, InReplyTo: &r, From: "jack", To: []string{"sam"}, Subject: "Re: db schema", CreatedAt: testDay},
-		{ID: 5, ThreadID: 3, InReplyTo: &r4, From: "sam", To: []string{"jack"}, Subject: "Re: db schema", CreatedAt: testDay},
-	}}
-	m := start(t, New(samOptions(mail)))
-	m, _ = send(t, m, tea.WindowSizeMsg{Width: 120, Height: 40})
-	m, _ = send(t, m, enterKey)
-
-	pane := letterPaneText(t, m)
-	require.Contains(t, pane, "Thread: 3 letters")
-	lines := strings.Split(pane, "\n")
-	find := func(s string) string {
-		for _, l := range lines {
-			if strings.Contains(l, s) {
-				return l
-			}
-		}
-		t.Fatalf("no line with %q in\n%s", s, pane)
-		return ""
-	}
-	root, reply, answer := find("sam → platform"), find("jack → sam"), find("sam → jack")
-	col := func(l, s string) int { return ansi.StringWidth(l[:strings.Index(l, s)]) }
-	require.Less(t, col(root, "sam → platform"), col(reply, "jack → sam"))
-	require.Less(t, col(reply, "jack → sam"), col(answer, "sam → jack"))
-	require.Contains(t, reply, currentMark, "the open letter is marked")
-	require.NotContains(t, pane, threadNotLoaded)
-}
-
-// An old server has no thread listing: the letter opens as before and t pages for the thread.
-func TestOpenLetterOnOldServerKeepsPaging(t *testing.T) {
-	mail := twoLetters()
-	mail.threadErr = &client.OldServerError{Feature: "threads", Since: "0.5.0"}
-	m := start(t, New(samOptions(mail)))
-	m, _ = send(t, m, enterKey)
-	require.Empty(t, m.(app).letterConn, "an old server is not an error to show")
-	require.False(t, m.(app).open.started, "t still pages for the thread")
 }

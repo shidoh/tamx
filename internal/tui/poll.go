@@ -87,9 +87,17 @@ func (a app) startLoad() app {
 // loadView loads the letters of the open folder as load number a.loadSeq.
 func (a app) loadView() tea.Cmd {
 	mail, folder, seq, gen, folders := a.mail(), a.folder, a.loadSeq, a.gen, countedFolders(a.folders())
+	var thread int64
+	if a.threadView != nil {
+		thread = a.threadView.id
+	}
 	return func() tea.Msg {
 		ctx, cancel := a.call()
 		defer cancel()
+		if folder == threadFolder {
+			list, err := mail.Thread(ctx, thread)
+			return listLoadedMsg{gen: gen, seq: seq, folder: folder, list: api.MessageList{Messages: treeOrder(list), Total: len(list)}, err: err}
+		}
 		if folder == feedView {
 			list, err := loadFeed(ctx, mail, folders, listLimit)
 			return listLoadedMsg{gen: gen, seq: seq, folder: folder, list: list, err: err}

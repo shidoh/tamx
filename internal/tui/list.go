@@ -36,12 +36,21 @@ func (a app) listPane(rows, w int) []string {
 		return padRows([]string{fit("(no letters)", w)}, rows, w)[:rows]
 	}
 	now := a.opts.Now()
-	top := scrollTop(a.cursor, rows, len(letters))
 	var out []string
+	var depths map[int64]int
+	if a.threadView != nil {
+		out = append(out, fit(a.threadTitle(), w))
+		depths = a.threadDepths()
+	}
+	letterRows := rows - len(out)
+	top := scrollTop(a.cursor, letterRows, len(letters))
 	for i := top; i < len(letters) && len(out) < rows; i++ {
 		h := letters[i]
 		mark := cursorMark(a.focus == focusList && i == a.cursor)
 		row := fit(mark+letterRow(h, now, w-ansi.StringWidth(mark), a.folder == feedView), w)
+		if a.threadView != nil {
+			row = fit(mark+a.threadRow(h, now, depths[h.ID]), w)
+		}
 		if a.fresh[h.ID] {
 			row = newLetterStyle.Render(row)
 		}

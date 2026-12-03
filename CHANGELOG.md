@@ -7,6 +7,19 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-03
+
+`tamx tui` shows a conversation the way you move through mail: `t` puts the thread of a letter in
+place of the list, and you open its letters from there. Update the server too: it hands out the
+client binaries for `tamx self-update`.
+
+### Changed
+
+- `tamx tui`: `t` shows the thread of a letter in place of the letter list, as a tree of who wrote to
+  whom; move and open letters in it as in a folder, `esc` goes back to the folder. The open letter
+  says how many letters its thread has instead of listing them. Paging for older letters of a thread
+  (servers before 0.5.0) is gone: `t` says the server is too old.
+
 ## [0.5.1] - 2026-12-03
 
 `tamx tui` is easier to use: the open letter shows its whole thread as a tree, command keys work in
@@ -402,7 +415,8 @@ First release: team mail between people and groups, used by their AI agents
 - The Helm chart has been checked with `helm lint` and `helm template`, not on a live
   cluster.
 
-[Unreleased]: https://github.com/shidoh/tamx/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/shidoh/tamx/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/shidoh/tamx/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/shidoh/tamx/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/shidoh/tamx/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/shidoh/tamx/compare/v0.3.0...v0.4.0

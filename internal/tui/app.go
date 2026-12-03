@@ -32,7 +32,7 @@ const (
 	// borderCells is what a pane border takes from a side, and from top plus bottom.
 	borderCells = 2
 	// keyHints is the last line of the screen.
-	keyHints = "tab pane  ↑↓ move  enter open  c compose  r reply  R reply sender  d del  D del all  m move  M mute  a attachments  esc back  q quit"
+	keyHints = "tab pane  ↑↓ move  enter open  c compose  r reply  R reply sender  d del  D del all  m move  M mute  t thread  a attachments  esc back  q quit"
 	// minListPaneHeight is the list pane's height, borders included, above an open letter.
 	minListPaneHeight = 4
 	// minSplitHeight is the pane height below which an open letter and the list do not share
@@ -123,6 +123,8 @@ type app struct {
 	adm adminView
 	// adminChanges counts the admin changes under way; A waits for them.
 	adminChanges int
+	// threadView is the thread shown in place of the list (folder threadFolder), nil when none.
+	threadView *threadView
 }
 
 // New returns the root model of the TUI.
@@ -195,6 +197,8 @@ func msgGen(msg tea.Msg) (gen int, ok bool) {
 		return m.gen, true
 	case threadMsg:
 		return m.gen, true
+	case threadOpenedMsg:
+		return m.gen, true
 	case savedMsg:
 		return m.gen, true
 	case actionMsg:
@@ -251,6 +255,8 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, a.loadWholeThread(msg.id)
 	case threadMsg:
 		return a.onThread(msg), nil
+	case threadOpenedMsg:
+		return a.onThreadOpened(msg), nil
 	case savedMsg:
 		return a.onSaved(msg), nil
 	case actionMsg:
@@ -301,13 +307,17 @@ func (a app) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a.newLetter()
 	case (k == "r" || k == "R") && a.open != nil:
 		return a.reply(k == "r"), nil
+	case k == "t":
+		return a.showThread()
+	case k == "esc" && a.focus == focusList && a.threadView != nil:
+		return a.leaveThread()
 	}
 	if isActionKey(k) {
 		if m, cmd, ok := a.actionKey(k); ok {
 			return m, cmd
 		}
 	}
-	if a.focus == focusLetter || a.focus == focusAttachments || k == "t" || k == "a" {
+	if a.focus == focusLetter || a.focus == focusAttachments || k == "a" {
 		if m, cmd, ok := a.letterKey(k); ok {
 			return m, cmd
 		}
