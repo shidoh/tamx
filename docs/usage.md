@@ -354,6 +354,23 @@ The agent has the same as the `watch` tool: it waits up to `timeout_seconds` (25
 most 50) and returns the letters since its previous call; the first call starts now. It needs a
 0.6.0 server; an older one answers with an error that names the version needed.
 
+### Search
+
+> "Find the letters about the database migration."
+
+```bash
+tamx search migrat                  # every folder and your sent letters
+tamx search rollout plan --from jack
+tamx search report --folder Archive
+```
+
+A letter matches when its subject or body contains every word, case ignored. A word matches any
+part of a word, so `migrat` finds "Migration" and "migrated", and a stem finds the other forms of a
+word in languages with endings. Each word needs at least 3 characters (`search words need at least
+3 characters` otherwise); quotes are ignored, so there is no phrase search. Found letters are
+numbered like the inbox, so `tamx read 1` opens the first. For the agent this is the `search`
+option of `inbox`. It needs a 0.7.0 server; an older one is refused before asking it.
+
 ### Requests awaiting an answer
 
 > "Show my requests that have not been answered yet."

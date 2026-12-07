@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/shidoh/tamx/internal/model"
 	"github.com/shidoh/tamx/internal/store"
@@ -364,7 +365,39 @@ func withFilters(sb *strings.Builder, args []any, q store.ListQuery) (string, []
 		sb.WriteString(` AND m.thread_id=?`)
 		args = append(args, q.Thread)
 	}
+	if len(searchWords(q.Search)) > 0 {
+		sb.WriteString(` AND m.id IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?)`)
+		args = append(args, matchExpr(q.Search))
+	}
 	return sb.String(), args
+}
+
+// searchWords splits a search into words. Double quotes are dropped: they could only be FTS5
+// syntax, and a search is plain words.
+func searchWords(search string) []string {
+	return strings.Fields(strings.ReplaceAll(search, `"`, " "))
+}
+
+// matchExpr turns search words into an FTS5 query that needs every word as a plain string:
+// each is quoted, so FTS5 syntax in them (AND, *, column:) is just text.
+func matchExpr(search string) string {
+	words := searchWords(search)
+	quoted := make([]string, len(words))
+	for i, w := range words {
+		quoted[i] = `"` + w + `"`
+	}
+	return strings.Join(quoted, " ")
+}
+
+// checkSearch refuses a search with a word too short for the trigram index, which would
+// match nothing.
+func checkSearch(search string) error {
+	for _, w := range searchWords(search) {
+		if utf8.RuneCountInString(w) < store.MinSearchRunes {
+			return fmt.Errorf("%w: search words need at least %d characters: %q", store.ErrBadSelection, store.MinSearchRunes, w)
+		}
+	}
+	return nil
 }
 
 // CountMessages counts the letters a listing with q would show without paging, and the unread among them.
@@ -373,6 +406,9 @@ func (d *DB) CountMessages(ctx context.Context, userID int64, q store.ListQuery)
 }
 
 func countMessages(ctx context.Context, db queryer, userID int64, q store.ListQuery) (total, unread int, err error) {
+	if err := checkSearch(q.Search); err != nil {
+		return 0, 0, err
+	}
 	base, args, _ := listFilterSQL(userID, q)
 	err = db.QueryRowContext(ctx,
 		`SELECT COUNT(*), COALESCE(SUM(is_read=0), 0) FROM (`+base+`)`, args...).Scan(&total, &unread)
@@ -414,6 +450,9 @@ func (d *DB) ListMessagesCounted(ctx context.Context, userID int64, q store.List
 }
 
 func listMessages(ctx context.Context, db queryer, userID int64, q store.ListQuery) ([]store.Header, error) {
+	if err := checkSearch(q.Search); err != nil {
+		return nil, err
+	}
 	if q.Watch && (q.BeforeID != 0 || q.Awaiting || q.Folder == model.FolderSent) {
 		return nil, fmt.Errorf("%w: a watch reports new deliveries: no before, awaiting or Sent", store.ErrBadSelection)
 	}

@@ -357,3 +357,26 @@ func TestRulesMuteThreadByRef(t *testing.T) {
 	text, isErr = call(t, jack, "rules", map[string]any{"action": "mute", "rule": map[string]any{"thread": "ghost#9"}})
 	require.True(t, isErr, text)
 }
+
+func TestInboxSearch(t *testing.T) {
+	e := newEnv(t)
+	me, jack := e.session(t, "me"), e.session(t, "jack")
+	text, isErr := call(t, me, "send", map[string]any{"to": []string{"jack"}, "subject": "Миграция базы", "body": "rollout завтра", "kind": "info"})
+	require.False(t, isErr, text)
+	_, isErr = call(t, me, "send", map[string]any{"to": []string{"jack"}, "subject": "lunch", "body": "pizza", "kind": "info"})
+	require.False(t, isErr)
+
+	text, isErr = call(t, jack, "inbox", map[string]any{"search": "ROLLOUT"})
+	require.False(t, isErr, text)
+	require.Contains(t, text, `Search "ROLLOUT": 1 letter`)
+	require.Contains(t, text, "Миграция базы")
+	require.NotContains(t, text, "lunch")
+
+	text, isErr = call(t, me, "inbox", map[string]any{"search": "pizza", "folder": "Sent"})
+	require.False(t, isErr, text)
+	require.Contains(t, text, `Search "pizza" in Sent: 1 letter`)
+
+	text, isErr = call(t, jack, "inbox", map[string]any{"search": "db"})
+	require.True(t, isErr)
+	require.Contains(t, text, "at least 3 characters")
+}

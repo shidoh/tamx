@@ -190,7 +190,7 @@ func boolParam(v url.Values, name string) (bool, error) {
 // listQuery builds a store.ListQuery from URL parameters and the request's endpoint.
 func (s *server) listQuery(r *http.Request) (store.ListQuery, error) {
 	v := r.URL.Query()
-	q := store.ListQuery{Folder: v.Get("folder"), Endpoint: endpointOf(r)}
+	q := store.ListQuery{Folder: v.Get("folder"), Endpoint: endpointOf(r), Search: v.Get("q")}
 	var err error
 	if q.UnreadOnly, err = boolParam(v, "unread"); err != nil {
 		return q, err

@@ -120,6 +120,16 @@ func ListLabel(folder string, awaiting bool) string {
 	return folder
 }
 
+// SearchLabel names a search in the summary line: `Search "words"`, plus " in <folder>" unless
+// it covers every folder.
+func SearchLabel(search, folder string) string {
+	label := fmt.Sprintf("Search %q", search)
+	if folder != model.FolderAll {
+		label += " in " + folder
+	}
+	return label
+}
+
 // Summary is what the inbox summary line says: the folder (or view) listed, how many letters
 // match it without the limit, and how many of them are unread.
 type Summary struct {

@@ -19,6 +19,8 @@ const (
 	ThreadSince = "0.5.0" // thread= narrows a listing to one thread; older servers ignore it
 	// WatchSince added GET /messages/watch; an older server takes "watch" for a letter number.
 	WatchSince = "0.6.0"
+	// SearchSince added q= to listings; an older server ignores it and lists every letter.
+	SearchSince = "0.7.0"
 )
 
 // Names of those features in errors.
@@ -27,6 +29,7 @@ const (
 	featureRanges = "letter ranges"
 	featureThread = "threads"
 	featureWatch  = "watch"
+	featureSearch = "search"
 )
 
 // maxVersionRunes caps a server-sourced version quoted in an error.

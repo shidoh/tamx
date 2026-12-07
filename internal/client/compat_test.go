@@ -150,3 +150,22 @@ func TestThreadOnOldServerSaysTheServerIsOld(t *testing.T) {
 	require.ErrorContains(t, err, "does not support threads")
 	require.ErrorContains(t, err, "needs tamx server 0.5.0 or newer")
 }
+
+func TestSearchRefusedBeforeSendingToOldServer(t *testing.T) {
+	var lists atomic.Int32
+	c := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/version") {
+			_ = json.NewEncoder(w).Encode(api.VersionInfo{API: 1, Server: "0.6.0"})
+			return
+		}
+		lists.Add(1)
+		_ = json.NewEncoder(w).Encode(api.MessageList{})
+	})
+	_, err := c.List(context.Background(), client.ListOptions{Folder: "*", Search: "rollout"})
+	require.ErrorContains(t, err, "(tamx 0.6.0) does not support search")
+	require.ErrorContains(t, err, "needs tamx server 0.7.0 or newer")
+	require.Zero(t, lists.Load(), "an old server ignores q= and would list every letter")
+
+	_, err = c.List(context.Background(), client.ListOptions{Folder: "*"})
+	require.NoError(t, err)
+}

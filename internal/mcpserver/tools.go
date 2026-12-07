@@ -280,6 +280,7 @@ type inboxIn struct {
 	All      bool   `json:"all,omitempty" jsonschema:"also show letters sent to your other endpoints"`
 	Limit    int    `json:"limit,omitempty" jsonschema:"maximum letters to show (default 20)"`
 	Account  string `json:"account,omitempty" jsonschema:"list only this account; empty means all accounts, newest first"`
+	Search   string `json:"search,omitempty" jsonschema:"only letters whose subject or body contains every word (3+ characters each, case ignored, any part of a word); searches every folder unless folder is given"`
 }
 
 func (t *tools) inbox(ctx context.Context, _ *mcp.CallToolRequest, in inboxIn) (*mcp.CallToolResult, any, error) {
@@ -287,20 +288,28 @@ func (t *tools) inbox(ctx context.Context, _ *mcp.CallToolRequest, in inboxIn) (
 	ctx, cancel := context.WithTimeout(ctx, apiTimeout)
 	defer cancel()
 	folder := in.Folder
-	if folder == "" {
+	switch {
+	case folder != "":
+	case in.Search != "":
+		folder = model.FolderAll
+	default:
 		folder = model.FolderInbox
+	}
+	label := ListLabel(folder, in.Awaiting)
+	if in.Search != "" {
+		label = SearchLabel(in.Search, folder)
 	}
 	limit := in.Limit
 	if limit <= 0 {
 		limit = defaultLimit
 	}
-	opts := client.ListOptions{Folder: folder, Unread: in.Unread, Awaiting: in.Awaiting, From: in.From, Limit: limit, All: in.All}
+	opts := client.ListOptions{Folder: folder, Unread: in.Unread, Awaiting: in.Awaiting, From: in.From, Limit: limit, All: in.All, Search: in.Search}
 	if in.Account == "" && !t.set.Single() {
 		hs, totals, failed, err := t.set.List(ctx, opts)
 		if err != nil {
 			return fail("%v", err), nil, nil
 		}
-		return text(FormatInbox(hs, Summary{Folder: ListLabel(folder, in.Awaiting), Total: totals.Total, Unread: totals.Unread}, failed, FormatHeaders)), nil, nil
+		return text(FormatInbox(hs, Summary{Folder: label, Total: totals.Total, Unread: totals.Unread}, failed, FormatHeaders)), nil, nil
 	}
 	c, acc, err := t.set.ForName(in.Account)
 	if err != nil {
@@ -311,7 +320,7 @@ func (t *tools) inbox(ctx context.Context, _ *mcp.CallToolRequest, in inboxIn) (
 		return t.apiFail(acc.Name, err), nil, nil
 	}
 	return text(FormatHeaders(accounts.Tag(acc, list.Messages),
-		Summary{Folder: ListLabel(folder, in.Awaiting), Total: list.Total, Unread: list.Unread})), nil, nil
+		Summary{Folder: label, Total: list.Total, Unread: list.Unread})), nil, nil
 }
 
 type readIn struct {
