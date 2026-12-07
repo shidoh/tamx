@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
 	"github.com/shidoh/tamx/internal/accounts"
@@ -78,8 +79,13 @@ func (d Deps) stdinIsTerminal() bool {
 	if d.Stdin != nil {
 		return false
 	}
-	fi, err := os.Stdin.Stat()
-	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+	return isTerminal(os.Stdin)
+}
+
+// isTerminal reports whether f is a terminal a person types into. A character device is not
+// enough: /dev/null is one too, and nobody answers a prompt there.
+func isTerminal(f *os.File) bool {
+	return term.IsTerminal(f.Fd())
 }
 
 // openAccount opens the config and picks the account of --account (default account if unset).
