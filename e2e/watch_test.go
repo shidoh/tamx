@@ -21,17 +21,18 @@ func TestWatchWakesOnLetter(t *testing.T) {
 	a, b := newUser(t, "a"), newUser(t, "b")
 	a.login(t, url, adminToken)
 	b.login(t, url, a.tamx(t, "admin", "user", "add", "b"))
-	b.tamx(t, "send", "--to", "a", "--subject", "before", "--body", "x")
+	before := firstID(t, b.tamx(t, "send", "--to", "a", "--subject", "before", "--body", "x"))
+	// the watch starts now: "before" is old news
+	require.Empty(t, a.tamx(t, "watch", "--once", "--json", "--timeout", "500ms"))
 
-	cmd := exec.Command(binPath, "watch", "--once", "--json", "--timeout", "30s")
+	// --since "before", so the next letter counts as news however late the watch starts
+	cmd := exec.Command(binPath, "watch", "--once", "--json", "--timeout", "30s", "--since", before)
 	cmd.Env = append(os.Environ(), "TAMX_CONFIG="+a.config)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	require.NoError(t, cmd.Start())
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
-	time.Sleep(time.Second) // let the watch start: "before" is old news
-
 	sent := time.Now()
 	b.tamx(t, "send", "--to", "a", "--subject", "wake up", "--body", "x", "--kind", "request")
 	select {

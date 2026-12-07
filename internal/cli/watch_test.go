@@ -32,8 +32,13 @@ func TestWatchOncePrintsTheNextLetter(t *testing.T) {
 	_, err := run(t, jackCfg, "send", "--to", "me", "--subject", "old", "--body", "b")
 	require.NoError(t, err)
 
-	done := runAsync(t, meCfg, "watch", "--once", "--json", "--timeout", "20s")
-	time.Sleep(300 * time.Millisecond) // the watch starts now: the old letter is not news
+	// the watch starts now: the old letter is not news
+	out, err := run(t, meCfg, "watch", "--once", "--json", "--timeout", "300ms")
+	require.NoError(t, err)
+	require.Empty(t, out)
+
+	// --since the old letter, so the fresh one counts as news however late the watch starts
+	done := runAsync(t, meCfg, "watch", "--once", "--json", "--timeout", "20s", "--since", "acme#1")
 	_, err = run(t, jackCfg, "send", "--to", "me", "--subject", "fresh", "--body", "b", "--kind", "request")
 	require.NoError(t, err)
 
