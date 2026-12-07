@@ -1,3 +1,10 @@
 .git
 .superpowers
 dist
+# Mirrors .gitignore: local files the image never needs.
+tamx
+THIRD_PARTY_LICENSES
+releases
+docs/superpowers
+deploy/compose/.env
+**/.DS_Store
