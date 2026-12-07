@@ -275,7 +275,10 @@ func migrateStep(ctx context.Context, conn *sql.Conn) (done bool, err error) {
 	if err := conn.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&v); err != nil {
 		return false, fmt.Errorf("read user_version: %w", err)
 	}
-	if v >= len(migrations) {
+	if v > len(migrations) {
+		return false, fmt.Errorf("database schema %d is newer than this server (knows %d); run a newer tamx", v, len(migrations))
+	}
+	if v == len(migrations) {
 		_, err = conn.ExecContext(ctx, `COMMIT`)
 		return true, err
 	}

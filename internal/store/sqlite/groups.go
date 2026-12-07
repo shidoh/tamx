@@ -147,9 +147,24 @@ func (d *DB) Group(ctx context.Context, name string) (store.Group, error) {
 // Groups lists all groups sorted by name.
 func (d *DB) Groups(ctx context.Context) ([]store.Group, error) { return d.loadGroups(ctx, "") }
 
-// loadGroups loads the group named only, or every group when only is "".
+// loadGroups loads the group named only, or every group when only is "". The groups and their
+// links are read in one transaction, so they come from one snapshot of the database.
 func (d *DB) loadGroups(ctx context.Context, only string) ([]store.Group, error) {
-	rows, err := d.sql.QueryContext(ctx,
+	var out []store.Group
+	err := d.inTx(ctx, func(tx *sql.Tx) error {
+		var err error
+		out, err = readGroups(ctx, tx, only)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// readGroups is loadGroups on q.
+func readGroups(ctx context.Context, q queryer, only string) ([]store.Group, error) {
+	rows, err := q.QueryContext(ctx,
 		`SELECT name, is_open, post_mode, members_hidden FROM groups WHERE ?='' OR name=? ORDER BY name`, only, only)
 	if err != nil {
 		return nil, err
@@ -170,25 +185,35 @@ func (d *DB) loadGroups(ctx context.Context, only string) ([]store.Group, error)
 		return nil, err
 	}
 	for _, l := range []link{management, membership} {
-		pairs, err := d.linkNames(ctx, l, only)
+		pairs, err := linkNames(ctx, q, l, only)
 		if err != nil {
 			return nil, err
 		}
-		for _, p := range pairs {
-			g := &out[index[p[0]]]
-			if l == management {
-				g.Managers = append(g.Managers, p[1])
-			} else {
-				g.Members = append(g.Members, p[1])
-			}
-		}
+		attachLinks(out, index, l, pairs)
 	}
 	return out, nil
 }
 
+// attachLinks adds the (group, user) pairs of relation l to the groups in out, found by name
+// through index. A pair whose group is not in index is skipped, never put on another group.
+func attachLinks(out []store.Group, index map[string]int, l link, pairs [][2]string) {
+	for _, p := range pairs {
+		i, ok := index[p[0]]
+		if !ok {
+			continue
+		}
+		g := &out[i]
+		if l == management {
+			g.Managers = append(g.Managers, p[1])
+		} else {
+			g.Members = append(g.Members, p[1])
+		}
+	}
+}
+
 // linkNames returns (group, user) name pairs of a relation, enabled users only, sorted.
-func (d *DB) linkNames(ctx context.Context, l link, only string) ([][2]string, error) {
-	rows, err := d.sql.QueryContext(ctx,
+func linkNames(ctx context.Context, q queryer, l link, only string) ([][2]string, error) {
+	rows, err := q.QueryContext(ctx,
 		`SELECT g.name, u.name FROM `+l.table+` m
 		 JOIN groups g ON g.id=m.group_id JOIN users u ON u.id=m.user_id
 		 WHERE u.disabled=0 AND (?='' OR g.name=?) ORDER BY g.name, u.name`, only, only)
