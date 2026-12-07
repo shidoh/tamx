@@ -47,7 +47,7 @@ func send(t *testing.T, m tea.Model, msg tea.Msg) (tea.Model, int) {
 
 // drive runs cmd as the program loop would: a batch fans out, each message goes back into the
 // model and the commands it returns run in turn. A tickMsg is counted, not delivered, so the
-// test decides when the next poll happens.
+// test decides when the next poll happens; a watchStartMsg is not delivered either.
 func drive(t *testing.T, m tea.Model, cmd tea.Cmd) (tea.Model, int) {
 	t.Helper()
 	ticks := 0
@@ -64,6 +64,8 @@ func drive(t *testing.T, m tea.Model, cmd tea.Cmd) (tea.Model, int) {
 			queue = append(queue, msg...)
 		case tickMsg:
 			ticks++
+		case watchStartMsg:
+			// like a tick, the test decides when a watch waits: send(t, m, msg)
 		default:
 			var next tea.Cmd
 			m, next = m.Update(msg)

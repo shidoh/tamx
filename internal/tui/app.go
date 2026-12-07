@@ -125,6 +125,13 @@ type app struct {
 	adminChanges int
 	// threadView is the thread shown in place of the list (folder threadFolder), nil when none.
 	threadView *threadView
+	// watchAfter is where the watch of new letters goes on once watchStarted; watchLive tells
+	// that its last request answered, so ticks may reload less often. refreshedAt is when the
+	// view was last reloaded.
+	watchAfter   int64
+	watchStarted bool
+	watchLive    bool
+	refreshedAt  time.Time
 }
 
 // New returns the root model of the TUI.
@@ -160,7 +167,7 @@ func (a app) Init() tea.Cmd {
 	if len(a.opts.Accounts) == 0 {
 		return nil
 	}
-	return tea.Batch(a.loadMe(), a.loadRules(), a.loadView(), a.nextTick())
+	return tea.Batch(a.loadMe(), a.loadRules(), a.loadView(), a.nextTick(), a.nextWatch())
 }
 
 // loadMe asks /me of the open account.
@@ -211,6 +218,10 @@ func msgGen(msg tea.Msg) (gen int, ok bool) {
 		return m.gen, true
 	case adminDoneMsg:
 		return m.gen, true
+	case watchMsg:
+		return m.gen, true
+	case watchStartMsg:
+		return m.gen, true
 	}
 	return 0, false
 }
@@ -223,7 +234,7 @@ func (a app) switchAccount() (app, tea.Cmd) {
 	next.cur, next.gen = (a.cur+1)%len(a.opts.Accounts), a.gen+1
 	next.width, next.height, next.execProcess = a.width, a.height, a.execProcess
 	next.loadSeq = a.loadSeq + 1
-	return next, tea.Batch(next.loadMe(), next.loadRules(), next.loadView())
+	return next, tea.Batch(next.loadMe(), next.loadRules(), next.loadView(), next.nextWatch())
 }
 
 // call returns the context of one API call: bounded by apiTimeout, ended with Options.Context.
@@ -275,6 +286,10 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.onPaste(msg), nil
 	case tickMsg:
 		return a.onTick()
+	case watchMsg:
+		return a.onWatch(msg)
+	case watchStartMsg:
+		return a, a.watchMail()
 	case tea.WindowSizeMsg:
 		a.width, a.height = msg.Width, msg.Height
 	case tea.KeyPressMsg:

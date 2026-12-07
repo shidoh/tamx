@@ -51,7 +51,7 @@ func newTUICmd(deps Deps) *cobra.Command {
 			return tui.Run(cmd.Context(), tui.Options{Accounts: accs, Poll: poll, Getenv: deps.getenv()})
 		},
 	}
-	cmd.Flags().DurationVar(&poll, "poll", tui.DefaultPoll, "how often to check for new letters (at least 5s)")
+	cmd.Flags().DurationVar(&poll, "poll", tui.DefaultPoll, "how often to reload the view (at least 5s); with a 0.6.0 server new letters show at once and the view is reloaded once a minute")
 	return cmd
 }
 

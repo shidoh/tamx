@@ -47,11 +47,22 @@ func (a app) nextTick() tea.Cmd {
 	return tea.Tick(a.opts.Poll, func(time.Time) tea.Msg { return tickMsg{} })
 }
 
-// onTick reloads the open folder and counts Inbox (every folder once otherCountsEvery has
-// passed, after the rules if their last load failed), asks /me again until it answers,
-// skipping a request of the same kind still under way, and schedules the next tick.
+// onTick schedules the next tick and refreshes the view; while the watch works it refreshes
+// only once watchedRefresh has passed (the watch reloads the view when letters come).
 func (a app) onTick() (app, tea.Cmd) {
-	cmds := []tea.Cmd{a.nextTick()}
+	if a.watchLive && a.opts.Now().Sub(a.refreshedAt) < watchedRefresh {
+		return a, a.nextTick()
+	}
+	a, refresh := a.refresh()
+	return a, tea.Batch(a.nextTick(), refresh)
+}
+
+// refresh reloads the open folder and counts Inbox (every folder once otherCountsEvery has
+// passed, after the rules if their last load failed), asks /me again until it answers,
+// skipping a request of the same kind still under way.
+func (a app) refresh() (app, tea.Cmd) {
+	a.refreshedAt = a.opts.Now()
+	var cmds []tea.Cmd
 	if a.me == nil && !a.meLoading {
 		a.meLoading = true
 		cmds = append(cmds, a.loadMe())

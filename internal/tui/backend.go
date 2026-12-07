@@ -28,6 +28,7 @@ type Mailbox interface {
 	Download(ctx context.Context, sha string, size int64, w io.Writer) error
 	SupportsFeed(ctx context.Context) bool
 	Thread(ctx context.Context, threadID int64) ([]api.Header, error)
+	Watch(ctx context.Context, o client.WatchOptions) (api.WatchResult, error)
 }
 
 // Admin is the administration API of one account's server; *client.Client satisfies it.
@@ -64,7 +65,8 @@ type Options struct {
 	Context context.Context
 	// Accounts in config order, the one to open first at the front.
 	Accounts []Account
-	// Poll is how often the open view is reloaded; zero means DefaultPoll.
+	// Poll is how often the open view is reloaded; zero means DefaultPoll. While the server's
+	// watch works, new letters show at once and the view is reloaded at most once a minute.
 	Poll time.Duration
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time

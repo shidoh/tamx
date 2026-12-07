@@ -46,6 +46,10 @@ type fakeMailbox struct {
 	// threads answers Thread by thread id; without it Thread answers threadErr, or an old server.
 	threads   map[int64][]api.Header
 	threadErr error
+	// watches answers Watch in turn and records the options in watchCalls; when they run out,
+	// Watch answers as an old server, which ends the watch.
+	watches    []watchAnswer
+	watchCalls []client.WatchOptions
 
 	// dir answers Directory and version Version. UploadFile answers a ref named after the
 	// file (or uploadErr) and SendRetry answers sent (or sendErr); both are recorded in order
@@ -251,6 +255,23 @@ func (f *fakeMailbox) Thread(_ context.Context, id int64) ([]api.Header, error) 
 		return nil, f.threadErr
 	}
 	return nil, &client.OldServerError{Feature: "threads", Since: client.ThreadSince}
+}
+
+type watchAnswer struct {
+	res api.WatchResult
+	err error
+}
+
+func (f *fakeMailbox) Watch(_ context.Context, o client.WatchOptions) (api.WatchResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.watchCalls = append(f.watchCalls, o)
+	if len(f.watches) == 0 {
+		return api.WatchResult{}, &client.OldServerError{Feature: "watch", Since: client.WatchSince}
+	}
+	w := f.watches[0]
+	f.watches = f.watches[1:]
+	return w.res, w.err
 }
 
 func (f *fakeMailbox) SupportsFeed(context.Context) bool {
