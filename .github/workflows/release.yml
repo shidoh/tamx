@@ -8,7 +8,48 @@ permissions:
   contents: read
 
 jobs:
+  ci-passed:
+    # A release publishes only a commit that passed the ci workflow on main. The tag is often
+    # pushed together with main, so that run may still be going: wait for it, within limits.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read # list the ci runs of the tagged commit
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: ci passed on the tagged commit
+        run: |
+          start=$(date +%s)
+          appear_by=$(( start + 5 * 60 ))  # a ci run that is just starting shows up by then
+          deadline=$(( start + 40 * 60 ))
+          while :; do
+            runs=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --event push \
+              --json status,conclusion,url)
+            ok=$(jq -r 'map(select(.conclusion == "success"))[0].url // empty' <<<"$runs")
+            if [ -n "$ok" ]; then echo "ci passed: $ok"; exit 0; fi
+            total=$(jq length <<<"$runs")
+            running=$(jq 'map(select(.status != "completed")) | length' <<<"$runs")
+            now=$(date +%s)
+            if [ "$total" -eq 0 ] && [ "$now" -ge "$appear_by" ]; then
+              echo "::error::no ci run for ${GITHUB_SHA}: push main, let ci pass, then tag ${GITHUB_REF_NAME}"
+              exit 1
+            fi
+            if [ "$total" -gt 0 ] && [ "$running" -eq 0 ]; then
+              echo "::error::ci did not pass on ${GITHUB_SHA}: $(jq -r '.[0].url' <<<"$runs")"
+              exit 1
+            fi
+            if [ "$now" -ge "$deadline" ]; then
+              echo "::error::ci on ${GITHUB_SHA} did not finish in 40 minutes"
+              exit 1
+            fi
+            echo "waiting for ci on ${GITHUB_SHA}: ${running} run(s) in progress"
+            sleep 30
+          done
+
   binaries:
+    needs: ci-passed # publish nothing unless the tagged commit passed ci
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the GitHub Release

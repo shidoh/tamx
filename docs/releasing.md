@@ -3,8 +3,11 @@
 Releases are cut by pushing a `v*` tag. The `release` workflow
 (`.github/workflows/release.yml`) then:
 
-0. checks that the tagged commit is reachable from `main` (tags on other branches are rejected);
-1. runs `go test ./...`;
+0. requires a successful `ci` workflow run (vet, race-enabled tests, e2e tests) on the tagged
+   commit, from its push to `main`. If that run is still going, the release waits for it, up to
+   40 minutes; if it failed, or no run shows up within 5 minutes, nothing is published;
+1. checks that the tagged commit is reachable from `main` (tags on other branches are rejected)
+   and runs `go test ./...` from a clean module cache;
 2. takes the release notes from the matching section of `CHANGELOG.md`
    (`scripts/release-notes.sh`) and fails if that section is missing or empty;
 3. builds binaries for darwin, linux and windows (amd64, arm64) with goreleaser and
@@ -23,14 +26,25 @@ Releases are cut by pushing a `v*` tag. The `release` workflow
    `appVersion` in `deploy/helm/tamx/Chart.yaml`.
 3. Check the notes locally: `scripts/release-notes.sh vX.Y.Z`.
 4. Run `go vet ./... && go test ./... && go test -tags e2e ./e2e/...`.
-5. Commit (`chore: release vX.Y.Z`), then tag and push:
+5. Commit (`chore: release vX.Y.Z`), push `main`, and wait for `ci` on that commit to pass:
+
+   ```sh
+   git push origin main
+   gh run list --workflow ci.yml --commit "$(git rev-parse HEAD)"   # note the run ID
+   gh run watch RUN_ID --exit-status
+   ```
+
+6. Tag the same commit and push the tag:
 
    ```sh
    git tag -a vX.Y.Z -m "tamx vX.Y.Z"
-   git push origin main vX.Y.Z
+   git push origin vX.Y.Z
    ```
 
-6. Watch the run: `gh run watch` (or the Actions tab). If it fails before the
+   Pushing `main` and the tag together (`git push origin main vX.Y.Z`) also works: the release
+   then waits for `ci`. Tagging after `ci` is green is quicker to recover from, since a red `ci`
+   needs no tag to be deleted.
+7. Watch the run: `gh run watch` (or the Actions tab). If it fails before the
    GitHub Release is published, fix the cause, delete the tag locally and on the
    remote, and tag again.
 
