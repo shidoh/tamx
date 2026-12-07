@@ -55,6 +55,8 @@ type Store interface {
 	CreateGroup(ctx context.Context, actor int64, name string) error
 	DeleteGroup(ctx context.Context, actor int64, name string) error
 	SetGroupOpen(ctx context.Context, actor int64, name string, open bool) error
+	// SetGroupPost sets who may write to the group; an unknown mode is model.ErrBadPostMode.
+	SetGroupPost(ctx context.Context, actor int64, name string, mode model.PostMode) error
 	AddMember(ctx context.Context, actor int64, group, user string) error
 	RemoveMember(ctx context.Context, actor int64, group, user string) error
 	AddManager(ctx context.Context, actor int64, group, user string) error
@@ -128,6 +130,7 @@ type EndpointSeen struct {
 type Group struct {
 	Name     string
 	Open     bool
+	Post     model.PostMode
 	Managers []string
 	Members  []string
 }

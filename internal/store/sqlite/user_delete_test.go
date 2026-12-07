@@ -56,7 +56,7 @@ func TestDeletedUserIsGoneButHisSentLettersStay(t *testing.T) {
 	names, groups, err := db.Directory(ctx)
 	require.NoError(t, err)
 	require.Equal(t, []string{"pete", "root"}, names)
-	require.Equal(t, store.Group{Name: "backend", Managers: []string{}, Members: []string{"pete"}}, groups[0])
+	require.Equal(t, store.Group{Name: "backend", Post: model.PostAnyone, Managers: []string{}, Members: []string{"pete"}}, groups[0])
 
 	_, unknown, err := resolveDeliveries(ctx, db.sql, []string{"jack"}, root, "")
 	require.NoError(t, err)

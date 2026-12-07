@@ -45,6 +45,9 @@ func (d *DB) CreateMessage(ctx context.Context, m store.NewMessage, route store.
 	if err != nil {
 		return model.Message{}, err
 	}
+	if to, err = allowedRecipients(ctx, tx, m.SenderID, to, m.InReplyTo != nil); err != nil {
+		return model.Message{}, err
+	}
 	if len(to) == 0 {
 		return model.Message{}, store.ErrNoRecipients
 	}

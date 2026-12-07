@@ -204,7 +204,7 @@ func (t *tools) reply(ctx context.Context, _ *mcp.CallToolRequest, in replyIn) (
 	if err != nil {
 		return t.apiFail(acc.Name, err), nil, nil
 	}
-	return text(FormatReplied(acc.Team, ref, ReplyMissed(ctx, c, orig, ref, replyAll))), nil, nil
+	return text(FormatReplied(acc.Team, ref, ReplyNotes(ctx, c, orig, ref, replyAll))), nil, nil
 }
 
 // fillTeams learns the teams missing from an old config; a failure shows up in the call itself.

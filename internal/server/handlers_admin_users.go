@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/shidoh/tamx/internal/api"
+	"github.com/shidoh/tamx/internal/model"
 	"github.com/shidoh/tamx/internal/store"
 )
 
@@ -39,6 +40,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, p string) {
 	}))
 	mux.HandleFunc("DELETE "+p+"/admin/groups/{group}", s.admin(s.handleDeleteGroup))
 	mux.HandleFunc("POST "+p+"/admin/groups/{group}/open", s.admin(s.handleGroupOpen))
+	mux.HandleFunc("POST "+p+"/admin/groups/{group}/post", s.admin(s.handleGroupPost))
 	mux.HandleFunc("POST "+p+"/admin/groups/{group}/managers/{user}", s.admin(s.handleManager(true)))
 	mux.HandleFunc("DELETE "+p+"/admin/groups/{group}/managers/{user}", s.admin(s.handleManager(false)))
 	mux.HandleFunc("GET "+p+"/admin/audit", s.admin(s.handleAudit))
@@ -86,6 +88,18 @@ func (s *server) handleGroupOpen(w http.ResponseWriter, r *http.Request, u store
 		return
 	}
 	if err := s.st.SetGroupOpen(r.Context(), u.ID, r.PathValue("group"), in.Open); err != nil {
+		s.fail(w, err)
+		return
+	}
+	noContent(w)
+}
+
+func (s *server) handleGroupPost(w http.ResponseWriter, r *http.Request, u store.User) {
+	in, ok := readJSON[api.GroupPostRequest](s, w, r)
+	if !ok {
+		return
+	}
+	if err := s.st.SetGroupPost(r.Context(), u.ID, r.PathValue("group"), model.PostMode(in.Mode)); err != nil {
 		s.fail(w, err)
 		return
 	}

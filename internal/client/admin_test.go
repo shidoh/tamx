@@ -53,6 +53,8 @@ func TestAdminAndGroupMethodsPathsAndVerbs(t *testing.T) {
 			recorded{"DELETE", "/api/v1/admin/groups/devs", "", ""}},
 		{"open group", ``, func(c *client.Client) error { return c.AdminSetGroupOpen(ctx, "devs", true) },
 			recorded{"POST", "/api/v1/admin/groups/devs/open", "", `{"open":true}`}},
+		{"post mode", ``, func(c *client.Client) error { return c.AdminSetGroupPost(ctx, "devs", "members") },
+			recorded{"POST", "/api/v1/admin/groups/devs/post", "", `{"mode":"members"}`}},
 		{"add manager", ``, func(c *client.Client) error { return c.AdminAddManager(ctx, "devs", "pete") },
 			recorded{"POST", "/api/v1/admin/groups/devs/managers/pete", "", ""}},
 		{"remove manager", ``, func(c *client.Client) error { return c.AdminRemoveManager(ctx, "devs", "pete") },

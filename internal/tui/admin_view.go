@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/shidoh/tamx/internal/api"
+	"github.com/shidoh/tamx/internal/model"
 )
 
 // tokenWarning is shown under a new token.
@@ -153,13 +154,16 @@ func groupNames(dir api.Directory) []string {
 	return names
 }
 
-// groupRow is group g: open or closed and its managers (when the server tells them), members.
+// groupRow is group g: open or closed, who may write when not anyone, and its managers (when the server tells them), members.
 func groupRow(g string, dir api.Directory) string {
 	row := safeLine(g)
 	if info, ok := dir.GroupInfo[g]; ok {
 		state := "closed"
 		if info.Open {
 			state = "open"
+		}
+		if note := model.PostMode(info.Post).Note(); note != "" {
+			state += "; " + note
 		}
 		row += "  " + state + "  managers: " + orNone(safeLines(info.Managers))
 	}

@@ -43,8 +43,8 @@ func TestManagerManagesOwnGroupOnly(t *testing.T) {
 	e.ok(t, "jack", http.MethodDelete, "/api/v1/groups/backend/members/pete")
 	gs := decode[[]api.Group](t, e.do(t, "pete", http.MethodGet, "/api/v1/groups", nil))
 	require.Equal(t, []api.Group{
-		{Name: "backend", Managers: []string{"jack"}, Members: []string{}},
-		{Name: "ops", Managers: []string{}, Members: []string{"pete"}, MeMember: true},
+		{Name: "backend", Post: "anyone", Managers: []string{"jack"}, Members: []string{}},
+		{Name: "ops", Post: "anyone", Managers: []string{}, Members: []string{"pete"}, MeMember: true},
 	}, gs)
 }
 
@@ -64,7 +64,7 @@ func TestOpenGroupJoinLeave(t *testing.T) {
 	requireError(t, e.do(t, "pete", http.MethodPost, "/api/v1/groups/ghost/join", nil), http.StatusNotFound, "not_found")
 
 	dir := decode[api.Directory](t, e.do(t, "pete", http.MethodGet, "/api/v1/directory", nil))
-	require.Equal(t, api.GroupMeta{Open: false, Managers: []string{"jack"}}, dir.GroupInfo["backend"])
+	require.Equal(t, api.GroupMeta{Open: false, Post: "anyone", Managers: []string{"jack"}}, dir.GroupInfo["backend"])
 }
 
 func TestDisableUser(t *testing.T) {
@@ -127,4 +127,24 @@ func TestDeleteGroupAndAudit(t *testing.T) {
 	requireError(t, e.do(t, "me", http.MethodGet, "/api/v1/admin/audit?limit=x", nil), http.StatusBadRequest, "bad_request")
 	all := decode[[]api.AuditEntry](t, e.do(t, "me", http.MethodGet, "/api/v1/admin/audit?limit=100000", nil))
 	require.NotEmpty(t, all)
+}
+
+func TestGroupPostMode(t *testing.T) {
+	e := groupEnv(t)
+	e.ok(t, "me", http.MethodPost, "/api/v1/groups/backend/members/pete")
+	requireError(t, e.postJSON(t, "jack", "/api/v1/admin/groups/backend/post", api.GroupPostRequest{Mode: "members"}), http.StatusForbidden, "forbidden")
+	requireError(t, e.postJSON(t, "me", "/api/v1/admin/groups/backend/post", api.GroupPostRequest{Mode: "everyone"}), http.StatusBadRequest, "bad_request")
+	requireError(t, e.postJSON(t, "me", "/api/v1/admin/groups/ghost/post", api.GroupPostRequest{Mode: "members"}), http.StatusNotFound, "not_found")
+	require.Equal(t, http.StatusNoContent, e.postJSON(t, "me", "/api/v1/admin/groups/backend/post", api.GroupPostRequest{Mode: "announce"}).StatusCode)
+
+	dir := decode[api.Directory](t, e.do(t, "pete", http.MethodGet, "/api/v1/directory", nil))
+	require.Equal(t, "announce", dir.GroupInfo["backend"].Post)
+	require.Equal(t, "anyone", dir.GroupInfo["ops"].Post)
+	gs := decode[[]api.Group](t, e.do(t, "pete", http.MethodGet, "/api/v1/groups", nil))
+	require.Equal(t, "announce", gs[0].Post)
+
+	d := requireError(t, e.postJSON(t, "pete", "/api/v1/messages", api.SendRequest{To: []string{"backend"}, Subject: "s", Body: "b", Kind: "info"}),
+		http.StatusForbidden, "forbidden")
+	require.Contains(t, d.Message, "only managers write to group backend")
+	require.Equal(t, http.StatusOK, e.postJSON(t, "jack", "/api/v1/messages", api.SendRequest{To: []string{"backend"}, Subject: "s", Body: "b", Kind: "info"}).StatusCode)
 }

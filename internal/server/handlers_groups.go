@@ -25,7 +25,7 @@ func (s *server) handleGroups(w http.ResponseWriter, r *http.Request, u store.Us
 	}
 	out := make([]api.Group, len(gs))
 	for i, g := range gs {
-		out[i] = api.Group{Name: g.Name, Open: g.Open, Managers: g.Managers, Members: g.Members,
+		out[i] = api.Group{Name: g.Name, Open: g.Open, Post: string(g.Post), Managers: g.Managers, Members: g.Members,
 			MeMember: slices.Contains(g.Members, u.Name)}
 	}
 	writeJSON(w, http.StatusOK, out)

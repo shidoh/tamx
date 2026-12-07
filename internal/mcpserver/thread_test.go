@@ -63,6 +63,30 @@ func TestReplyNamesRecipientsAndWhoTheThreadLost(t *testing.T) {
 	require.NotContains(t, text, "Not reached")
 }
 
+// A member answers an announcement with reply-all: the group is left out, the author still gets
+// the reply, and the reply says so instead of advising to reply to the first letter.
+func TestReplyLeavesOutGroupOnlyManagersWriteTo(t *testing.T) {
+	e := newEnv(t)
+	e.withPlatform(t)
+	admin := client.New(e.url, e.tokens["me"], nil)
+	require.NoError(t, admin.AdminSetGroupPost(context.Background(), "platform", "announce"))
+	me, pete := e.session(t, "me"), e.session(t, "pete")
+
+	text, isErr := call(t, me, "send", map[string]any{"to": []string{"platform"}, "subject": "release", "body": "b", "kind": "info"})
+	require.False(t, isErr, text)
+	root := firstRef(t, text)
+
+	text, isErr = call(t, pete, "reply", map[string]any{"id": root, "body": "thanks"})
+	require.False(t, isErr, text)
+	require.Contains(t, text, " to me in thread ")
+	require.Contains(t, text, "Left out: platform")
+	require.NotContains(t, text, "Not reached")
+
+	text, isErr = call(t, pete, "send", map[string]any{"to": []string{"platform"}, "subject": "s", "body": "b", "kind": "info"})
+	require.True(t, isErr)
+	require.Contains(t, text, "only managers write to group platform")
+}
+
 // thread shows the whole conversation oldest first, received and sent, with who wrote to whom
 // and what each letter answers; any letter of the thread opens it.
 func TestThreadShowsWhoAnsweredWhom(t *testing.T) {

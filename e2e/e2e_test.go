@@ -348,7 +348,7 @@ func TestManagersAndOpenGroups(t *testing.T) {
 	// the manager b adds c to his group; c joins the open group himself
 	require.Equal(t, "Added c to backend.", b.tamx(t, "group", "add", "backend", "c"))
 	require.Equal(t, "Joined lunch.", c.tamx(t, "group", "join", "lunch"))
-	require.Equal(t, "backend managers: b; members: 1; you: member\nlunch [open] managers: -; members: 1; you: member",
+	require.Equal(t, "backend [closed] managers: b; members: 1; you: member\nlunch [open] managers: -; members: 1; you: member",
 		c.tamx(t, "group", "list"))
 
 	sc := c.mcpSession(t, t.TempDir())

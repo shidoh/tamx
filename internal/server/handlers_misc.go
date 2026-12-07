@@ -35,7 +35,7 @@ func (s *server) handleDirectory(w http.ResponseWriter, r *http.Request, _ store
 	info := make(map[string]api.GroupMeta, len(gs))
 	for _, g := range gs {
 		groups[g.Name] = g.Members
-		info[g.Name] = api.GroupMeta{Open: g.Open, Managers: g.Managers}
+		info[g.Name] = api.GroupMeta{Open: g.Open, Post: string(g.Post), Managers: g.Managers}
 	}
 	endpoints, err := s.st.Endpoints(r.Context())
 	if err != nil {

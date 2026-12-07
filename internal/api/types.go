@@ -91,7 +91,10 @@ type Directory struct {
 
 // GroupMeta is how a group is run: open to self-service joining, and who manages it.
 type GroupMeta struct {
-	Open     bool     `json:"open"`
+	Open bool `json:"open"`
+	// Post says who may write to the group: anyone, members or announce (managers only).
+	// Servers before 0.7.0 leave it empty: anyone.
+	Post     string   `json:"post,omitempty"`
 	Managers []string `json:"managers"`
 }
 
@@ -248,9 +251,15 @@ type TokenResponse struct {
 type Group struct {
 	Name     string   `json:"name"`
 	Open     bool     `json:"open"`
+	Post     string   `json:"post,omitempty"`
 	Managers []string `json:"managers"`
 	Members  []string `json:"members"`
 	MeMember bool     `json:"me_member"`
+}
+
+// GroupPostRequest is the body of POST /api/v1/admin/groups/{g}/post.
+type GroupPostRequest struct {
+	Mode string `json:"mode"`
 }
 
 // GroupOpenRequest is the body of POST /api/v1/admin/groups/{g}/open.

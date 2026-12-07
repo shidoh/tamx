@@ -118,6 +118,10 @@ tamx send --to sam+hermes.home --subject "Run tests" --body "Run the full suite 
   other endpoint you get no copy. A person listed several ways gets one copy.
 - The inbox line of a letter written to a group names it after the sender:
   `jack+hermes.home to backend: Release plan (0 files) *`.
+- A group may limit who writes to it: only its members, or only its managers (an announcement
+  group). Writing to it otherwise is a `forbidden` error that says who may write, for example
+  `forbidden: only managers write to group releases`. Administrators may write to any group.
+  `tamx directory` shows the limit.
 - A nonexistent endpoint of an existing person is an `unknown_recipients` error. An endpoint appears
   once a client on that machine has contacted the server (for an agent: once `tamx mcp` has started).
 - A request addressed only to yourself does not appear in the "awaiting" view.
@@ -276,6 +280,15 @@ the reply went to, and when it did not reach someone who got the first letter of
 ```
 Replied corp#37 to pete+cli.agents in thread 35.
 [tamx] Not reached: platform, who got the first letter of this thread (corp#35); this reply did not go to them. To include them, reply to corp#35.
+```
+
+A reply never goes to a group you may not write to (a group only its members or managers write to):
+the server leaves the group out and the reply still reaches the others, the author of an
+announcement included. `reply` says so:
+
+```
+Replied corp#41 to jack in thread 40.
+[tamx] Left out: releases; you may not write there, so this reply did not go to it.
 ```
 
 Servers before 0.5.0 do not report the recipients, so with them `reply` prints only the letter
@@ -456,13 +469,16 @@ Users:
   pete
 Groups:
   backend (open; managers: jack): jack, pete
-  releases (closed): no members
+  releases (closed; only managers write; managers: jack): jack, pete
 ```
+
+A group without a note after open or closed takes letters from anyone; `only members write` and
+`only managers write` limit it.
 
 ### Join and leave groups
 
 ```bash
-tamx group list                    # groups and your role in each
+tamx group list                    # groups, open or closed, who writes, and your role in each
 tamx group join backend            # open groups only
 tamx group leave backend           # works for closed groups too
 ```

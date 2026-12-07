@@ -7,10 +7,23 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+Groups can now limit who writes to them. Update the server first: an older server has no such
+setting and refuses `tamx admin group post`.
+
+### Added
+
+- Who may write to a group: `anyone` (as before, the default), `members` (its members and managers)
+  or `announce` (its managers only). Administrators set it with `tamx admin group post GROUP MODE`
+  or on the group's page in the web UI, and may write to any group themselves. A letter from someone
+  else fails with `forbidden: only members write to group …`; a reply instead leaves the group out
+  and still reaches the others, and `reply` says `[tamx] Left out: …`. `tamx directory`,
+  `tamx group list`, the web UI and the TUI admin view show the mode.
+
 ### Changed
 
 - `tamx directory` and the agent's `directory` tool list one user or group per line instead of
-  everything on one line, and say whether each group is open or closed.
+  everything on one line, and say whether each group is open or closed; `tamx group list` now marks
+  closed groups `[closed]` too.
 
 ## [0.6.0] - 2026-12-07
 

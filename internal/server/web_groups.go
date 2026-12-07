@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/shidoh/tamx/internal/model"
 	"github.com/shidoh/tamx/internal/store"
 )
 
@@ -24,6 +25,7 @@ var groupNotices = map[string]string{
 	"deleted":   "Group deleted",
 	"opened":    "Group opened",
 	"closed":    "Group closed",
+	"post":      "Who may write changed",
 	"member":    "Member added",
 	"unmember":  "Member removed",
 	"manager":   "Manager added",
@@ -38,6 +40,7 @@ type groupsBody struct{ Groups []groupRow }
 type groupRow struct {
 	Name, Path string // Path is Name escaped for a URL path
 	Open       bool
+	PostNote   string // who may write, "" for anyone
 	Members    int
 	Managers   []string
 }
@@ -45,7 +48,22 @@ type groupRow struct {
 type groupBody struct {
 	Name, Path        string
 	Open              bool
+	Post              model.PostMode
+	PostNote          string
+	PostModes         []postOption
 	Managers, Members []nameRow
+}
+
+// postOption is a choice of who may write to a group, as the group page offers it.
+type postOption struct {
+	Mode  model.PostMode
+	Label string
+}
+
+var postOptions = []postOption{
+	{model.PostAnyone, "anyone"},
+	{model.PostMembers, "members"},
+	{model.PostAnnounce, "only managers"},
 }
 
 // nameRow is a user name with its escaped path segment.
@@ -96,6 +114,13 @@ func (s *server) webGroupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+g+"/close", adminOnly("closed", func(ctx context.Context, actor int64, group, _ string) error {
 		return s.st.SetGroupOpen(ctx, actor, group, false)
 	}))
+	mux.HandleFunc("POST "+g+"/post", admin(func(w http.ResponseWriter, r *http.Request, u store.User, sess session) {
+		mode := model.PostMode(r.PostFormValue("mode"))
+		set := func(ctx context.Context, actor int64, group, _ string) error {
+			return s.st.SetGroupPost(ctx, actor, group, mode)
+		}
+		s.webGroupChange("post", set, func(store.User, store.Group) bool { return true })(w, r, u, sess)
+	}))
 }
 
 func (s *server) handleGroupsPage(w http.ResponseWriter, r *http.Request, u store.User, sess session) {
@@ -112,7 +137,7 @@ func (s *server) groupsPage(w http.ResponseWriter, r *http.Request, u store.User
 	mine := managedGroups(u, gs)
 	rows := make([]groupRow, len(mine))
 	for i, g := range mine {
-		rows[i] = groupRow{Name: g.Name, Path: url.PathEscape(g.Name), Open: g.Open, Members: len(g.Members), Managers: g.Managers}
+		rows[i] = groupRow{Name: g.Name, Path: url.PathEscape(g.Name), Open: g.Open, PostNote: g.Post.Note(), Members: len(g.Members), Managers: g.Managers}
 	}
 	d := signedInPage(u, sess, "Groups", groupsTab)
 	d.Notice, d.Error, d.Body = notice, errText, groupsBody{Groups: rows}
@@ -176,6 +201,7 @@ func (s *server) groupPage(w http.ResponseWriter, r *http.Request, u store.User,
 	d := signedInPage(u, sess, g.Name, groupsTab)
 	d.Notice, d.Error = notice, errText
 	d.Body = groupBody{Name: g.Name, Path: url.PathEscape(g.Name), Open: g.Open,
+		Post: g.Post, PostNote: g.Post.Note(), PostModes: postOptions,
 		Managers: nameRows(g.Managers), Members: nameRows(g.Members)}
 	s.render(w, r, status, "group", d)
 }

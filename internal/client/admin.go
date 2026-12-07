@@ -62,6 +62,11 @@ func (c *Client) AdminDeleteGroup(ctx context.Context, name string) error {
 	return c.do(ctx, http.MethodDelete, groupPath(name), nil, nil)
 }
 
+// AdminSetGroupPost sets who may write to a group: anyone, members or announce (managers only).
+func (c *Client) AdminSetGroupPost(ctx context.Context, name, mode string) error {
+	return c.do(ctx, http.MethodPost, groupPath(name)+"/post", api.GroupPostRequest{Mode: mode}, nil)
+}
+
 // AdminSetGroupOpen opens or closes a group for self-service joining.
 func (c *Client) AdminSetGroupOpen(ctx context.Context, name string, open bool) error {
 	return c.do(ctx, http.MethodPost, groupPath(name)+"/open", api.GroupOpenRequest{Open: open}, nil)

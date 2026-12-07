@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/shidoh/tamx/internal/model"
 	"github.com/shidoh/tamx/internal/store"
 )
 
@@ -96,6 +97,21 @@ func TestAdminSeesAllGroups(t *testing.T) {
 	requireGroupDone(t, w.adminPost(t, c, "/admin/groups/qa/close", nil), "qa", "closed")
 	g, _ = w.group(t, "qa")
 	require.False(t, g.Open)
+
+	// Who may write: the page offers the modes, a set mode shows as a tag, a bad one is an error.
+	body = readBody(t, w.send(t, http.MethodGet, "/admin/groups/qa", nil, c))
+	require.Contains(t, body, `action="/admin/groups/qa/post"`)
+	require.Contains(t, body, `<option value="announce">only managers</option>`)
+	requireGroupDone(t, w.adminPost(t, c, "/admin/groups/qa/post", url.Values{"mode": {"announce"}}), "qa", "post")
+	g, _ = w.group(t, "qa")
+	require.Equal(t, model.PostAnnounce, g.Post)
+	body = readBody(t, w.send(t, http.MethodGet, "/admin/groups/qa?done=post", nil, c))
+	require.Contains(t, body, `<span class="tag">only managers write</span>`)
+	require.Contains(t, body, `<option value="announce" selected>only managers</option>`)
+	require.Contains(t, readBody(t, w.send(t, http.MethodGet, "/admin/groups", nil, c)), `<span class="tag">only managers write</span>`)
+	resp = w.adminPost(t, c, "/admin/groups/qa/post", url.Values{"mode": {"everyone"}})
+	require.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	require.Contains(t, readBody(t, resp), `role="alert"`)
 
 	// Managers are added and removed by name.
 	requireGroupDone(t, w.adminPost(t, c, "/admin/groups/qa/managers", url.Values{"user": {" pete "}}), "qa", "manager")
