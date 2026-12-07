@@ -22,7 +22,7 @@ from the first. There is no horizontal scaling, and none is planned.
 - Compose: a single `tamx` service; do not use `--scale`.
 - Kubernetes: a StatefulSet with exactly 1 replica, a `ReadWriteOnce` PVC. The chart has no
   `replicaCount`; the number is hard-coded. On upgrade the old pod stops before the new one starts
-  (downtime is seconds).
+  (downtime is seconds, or longer when the new version migrates a large database).
 
 ## 3. TLS
 
@@ -71,6 +71,12 @@ The container: the process runs as uid 65532, with a read-only root filesystem, 
 `tamx healthcheck` (the distroless image has no shell or curl). There are no secrets in the compose
 files or `.env`: tokens live in the database.
 
+**Building the image here.** With `TAMX_IMAGE` empty, compose builds the image from the checkout.
+Check out a release tag (`git checkout v0.7.1`) and set `TAMX_VERSION=0.7.1` in `.env`: the server
+then reports that version and hands out client binaries for `tamx self-update`. Left empty, the build
+is a development one (version `dev`) and the image carries no client binaries. A released image
+(`TAMX_IMAGE`) needs no `TAMX_VERSION`.
+
 ## 5. Kubernetes (Helm)
 
 ```bash
@@ -88,6 +94,10 @@ tag; `image.repository` points to it by default, and `image.tag` defaults to the
 If you build your own image, push it to your registry and set `image.repository` (and
 `imagePullSecrets` if the registry needs credentials).
 
+Without `ingress.tls` the Ingress serves plain HTTP, and `helm install` (NOTES) warns that tokens and
+letters travel unencrypted. Leave `tls` out only when TLS ends in front of the ingress controller (a
+cloud load balancer, for example).
+
 The chart's object names are `<fullname>`: the release name if it already contains `tamx`, otherwise
 `<release>-tamx` (or `fullnameOverride`). In the example above the release is `tamx`, so the StatefulSet
 is `statefulset/tamx`. `helm status <release>` (NOTES) prints the exact names.
@@ -100,7 +110,9 @@ is `statefulset/tamx`. `helm status <release>` (NOTES) prints the exact names.
   seccomp `RuntimeDefault`; `/tmp` is an emptyDir.
 - The StatefulSet refers to an ordinary (not headless) Service: with a single replica, pod DNS names are
   not needed.
-- Probes: liveness `/healthz`, readiness `/readyz`.
+- Probes: startup and liveness `/healthz`, readiness `/readyz`. The startup probe gives the first
+  start `startupProbe.periodSeconds` × `startupProbe.failureThreshold` (30 minutes by default) to
+  migrate the database before liveness checks begin.
 - `networkPolicy.enabled=true` admits traffic to the server only from the ingress controller's namespace
   (`networkPolicy.ingressFrom`, by default `kubernetes.io/metadata.name: ingress-nginx`) and, with
   `networkPolicy.denyEgress=true`, forbids outgoing connections, which the server does not need.
@@ -125,10 +137,11 @@ Where to run it:
   ```bash
   sudo install -d -o tamx -g tamx -m 0700 /var/backups/tamx
   ```
-  Then add backup and attachment cleanup to the crontab of user `tamx` (`sudo crontab -u tamx -e`):
+  Then add backup and attachment cleanup to the crontab of user `tamx` (`sudo crontab -u tamx -e`;
+  cron's `PATH` has no `/usr/local/bin`, so give the full path):
   ```
-  15 3 * * * tamx backup --config /etc/tamx/server.toml --out /var/backups/tamx
-  30 3 * * * tamx admin blobs gc --config /etc/tamx/server.toml
+  15 3 * * * /usr/local/bin/tamx backup --config /etc/tamx/server.toml --out /var/backups/tamx
+  30 3 * * * /usr/local/bin/tamx admin blobs gc --config /etc/tamx/server.toml
   ```
 - **Compose:** `docker compose --profile backup run --rm backup` writes to the `tamx-backup` volume;
   the schedule is a cron job on the host (an example is in `compose.yaml`).
@@ -138,7 +151,8 @@ Where to run it:
   schedule is skipped (`backup.startingDeadlineSeconds: 3600`) and one still running after an hour is
   stopped (`backup.activeDeadlineSeconds: 3600`), so a stuck or Pending pod does not block the
   following nights. To run it out of schedule:
-  `kubectl create job --from=cronjob/<fullname>-backup <fullname>-backup-manual`.
+  `kubectl create job --from=cronjob/<fullname>-backup <fullname>-backup-$(date +%s)` (a job name
+  can be used only once).
 
 **Attachment cleanup.** Files uploaded but never sent in a letter are removed by
 `tamx admin blobs gc --config server.toml [--older-than 24h]`, run like `backup` (same host or
@@ -152,7 +166,7 @@ are never touched.
 - **Helm:** a CronJob `<fullname>-gc` (`gc.enabled`, on by default, daily at 03:45, `gc.olderThan: 24h`)
   mounts the data volume like the backup job and runs on the server's node. Its deadlines work the same
   way (`gc.startingDeadlineSeconds: 3600`, `gc.activeDeadlineSeconds: 1800`). To run it out of schedule:
-  `kubectl create job --from=cronjob/<fullname>-gc <fullname>-gc-manual`.
+  `kubectl create job --from=cronjob/<fullname>-gc <fullname>-gc-$(date +%s)`.
 
 A backup on the same disk protects against mistakes but not against losing the disk: copy `DIR` off the
 machine (restic, rclone, volume snapshots).
@@ -162,30 +176,34 @@ directories and files, and backup output owner-only (0700 for directories, 0600 
 read them (restic, rclone, a copy job) must run as the server's user or as root. Directories created
 by older versions keep their modes; `chmod -R go-rwx` on `data_dir` and `DIR` makes them match.
 
-**Restore:**
+**Restore:** the server returns to the snapshot. Letters sent after it are lost, and their numbers
+(`corp#57`) are given again to new letters, so tell the users: a number they noted from that time may
+now name a different letter.
 
 1. Stop the server (`systemctl stop tamx` / `docker compose stop tamx` /
    `kubectl scale statefulset/<fullname> --replicas=0`).
 2. In `data_dir`, delete `tamx.db-wal` and `tamx.db-shm`, replace `tamx.db` with the chosen
    `tamx-….db` snapshot, and copy everything from `DIR/blobs/` into `data_dir/blobs/` (without
-   overwriting). The files must be owned by the server's user (uid 65532 in containers).
+   overwriting, keeping the 0600 modes: `cp -Rnp`). The files must be owned by the server's user
+   (uid 65532 in containers).
 3. Start the server and check `/readyz`, then run `tamx inbox` yourself.
 
 **Compose**, step 2: the volumes are `tamx-data` and `tamx-backup` (the names are fixed in
-`compose.yaml`), using a temporary container running as the server's uid:
+`compose.yaml`), using a temporary container running as the server's uid. Pause the host's cron
+lines for `backup` and `gc` meanwhile: they would start the server again (`depends_on`).
 
 ```bash
 cd deploy/compose
 docker compose stop tamx
-docker run --rm -v tamx-backup:/backup alpine:3.20 ls /backup        # pick a tamx-….db snapshot
+docker run --rm -v tamx-backup:/backup alpine:3.25 ls /backup        # pick a tamx-….db snapshot
 SNAP=tamx-20261201T031500Z.db
-docker run --rm -u 65532 -e SNAP="$SNAP" -v tamx-data:/data -v tamx-backup:/backup alpine:3.20 sh -c '
+docker run --rm -u 65532 -e SNAP="$SNAP" -v tamx-data:/data -v tamx-backup:/backup alpine:3.25 sh -c '
   set -e
   test -f "/backup/$SNAP"
   rm -f /data/tamx.db-wal /data/tamx.db-shm
   cp "/backup/$SNAP" /data/tamx.db
   mkdir -p /data/blobs
-  cp -Rn /backup/blobs/. /data/blobs/'
+  cp -Rnp /backup/blobs/. /data/blobs/'
 docker compose start tamx
 ```
 
@@ -196,23 +214,27 @@ as in the Compose example:
 ```bash
 NS=tamx; NAME=tamx; SNAP=tamx-20261201T031500Z.db
 kubectl -n $NS scale statefulset/$NAME --replicas=0
-kubectl -n $NS run tamx-restore --rm -i --restart=Never --image=alpine:3.20 --overrides='{
-  "spec": {"securityContext": {"runAsUser": 65532, "runAsGroup": 65532, "fsGroup": 65532},
-    "containers": [{"name": "tamx-restore", "image": "alpine:3.20", "stdin": true,
-      "command": ["sh", "-c", "set -e; test -f /backup/'$SNAP'; rm -f /data/tamx.db-wal /data/tamx.db-shm; cp /backup/'$SNAP' /data/tamx.db; mkdir -p /data/blobs; cp -Rn /backup/blobs/. /data/blobs/"],
+kubectl -n $NS run tamx-restore --rm -i --restart=Never --image=alpine:3.25 --overrides='{
+  "spec": {"securityContext": {"runAsNonRoot": true, "runAsUser": 65532, "runAsGroup": 65532,
+      "fsGroup": 65532, "seccompProfile": {"type": "RuntimeDefault"}},
+    "containers": [{"name": "tamx-restore", "image": "alpine:3.25", "stdin": true,
+      "securityContext": {"allowPrivilegeEscalation": false, "capabilities": {"drop": ["ALL"]}},
+      "command": ["sh", "-c", "set -e; test -f /backup/'$SNAP'; rm -f /data/tamx.db-wal /data/tamx.db-shm; cp /backup/'$SNAP' /data/tamx.db; mkdir -p /data/blobs; cp -Rnp /backup/blobs/. /data/blobs/"],
       "volumeMounts": [{"name": "data", "mountPath": "/data"}, {"name": "backup", "mountPath": "/backup"}]}],
     "volumes": [{"name": "data", "persistentVolumeClaim": {"claimName": "data-'$NAME'-0"}},
       {"name": "backup", "persistentVolumeClaim": {"claimName": "'$NAME'-backup"}}]}}'
 kubectl -n $NS scale statefulset/$NAME --replicas=1
 ```
 
-Both volumes are ReadWriteOnce: if they sit on different nodes, the pod cannot start; then restore in
+The pod meets the Pod Security `restricted` profile. Both volumes are ReadWriteOnce: if they sit on different nodes, the pod cannot start; then restore in
 two steps (copy the snapshot out of the backup volume with `kubectl cp` from a pod on its node).
 
 ## 7. Upgrades
 
 1. Take a backup (`tamx backup` / run the job manually).
-2. Change the image or binary: `TAMX_IMAGE` in `.env` and `docker compose up -d`;
+2. Change the image or binary: `TAMX_IMAGE` in `.env` and `docker compose up -d`; with an image
+   built here, `git fetch --tags && git checkout v<new>`, set `TAMX_VERSION` in `.env`, then
+   `docker compose up -d --build`;
    `helm upgrade … --set image.tag=…`; for systemd, replace `/usr/local/bin/tamx` and run
    `systemctl restart tamx`.
 3. Schema migrations are applied automatically at startup. Rolling back a version after a migration is
