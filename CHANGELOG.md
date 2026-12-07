@@ -7,6 +7,22 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+### Changed
+
+- Compose: a locally built image carries the client binaries for `tamx self-update` when
+  `TAMX_VERSION` in `.env` names the release you checked out; before, a local build handed out none.
+- Helm: the install notes name the deployed image tag, and the manual backup and gc jobs they
+  suggest get a unique name, so running them twice works.
+- The documentation is checked against the code: all 14 agent tools, the quick start with a token
+  per person, restore steps that keep file modes, cron lines with the full path to `tamx`, and
+  flags that were missing (`watch --unread/--all/--limit`, `search --all/--limit`,
+  `version --client`).
+
+### Fixed
+
+- `tamx delete --everyone`, `tamx admin user delete` and `tamx tui` treat `</dev/null` as no
+  terminal: they refuse instead of asking a question nobody can answer.
+
 ## [0.7.1] - 2026-12-07
 
 Small fixes from a review of the whole project. Server and clients may be updated in any order.
