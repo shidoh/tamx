@@ -312,11 +312,14 @@ func directorySection(title string, entries []string) string {
 	return title + ":\n  " + strings.Join(entries, "\n  ")
 }
 
-// formatGroup renders "name (open|closed; managers: a, b): member, member" or ": no members".
+// formatGroup renders "name (open|closed[; only … write][; managers: a, b]): members" or ": no members".
 func formatGroup(name string, members []string, meta api.GroupMeta) string {
 	kind := "closed"
 	if meta.Open {
 		kind = "open"
+	}
+	if note := model.PostMode(meta.Post).Note(); note != "" {
+		kind += "; " + note
 	}
 	if len(meta.Managers) > 0 {
 		kind += "; managers: " + cleanAll(meta.Managers)

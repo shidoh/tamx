@@ -1,5 +1,5 @@
 {{define "page"}}{{$admin := .IsAdmin}}{{$csrf := .CSRF}}{{with .Body}}{{$g := .Path}}<div class="head">
-<h1>Group <span class="n">{{.Name}}</span> {{if .Open}}<span class="tag">open</span>{{else}}<span class="tag off">closed</span>{{end}}</h1>
+<h1>Group <span class="n">{{.Name}}</span> {{if .Open}}<span class="tag">open</span>{{else}}<span class="tag off">closed</span>{{end}}{{with .PostNote}} <span class="tag">{{.}}</span>{{end}}</h1>
 <a href="/admin/groups">all groups</a>
 </div>
 <section class="panel">
@@ -70,6 +70,16 @@
 </form>
 <a class="btn danger" href="/admin/groups/{{$g}}/confirm?action=delete">delete group</a>
 </div>
+<form method="post" action="/admin/groups/{{$g}}/post" class="inline">
+<input type="hidden" name="csrf" value="{{$csrf}}">
+<label for="post-mode">who may write</label>
+<select id="post-mode" name="mode">
+{{- $cur := .Post}}{{range .PostModes}}
+<option value="{{.Mode}}"{{if eq .Mode $cur}} selected{{end}}>{{.Label}}</option>
+{{- end}}
+</select>
+<button type="submit" class="btn plain">set</button>
+</form>
 </section>
 {{- end}}
 {{end}}{{end}}

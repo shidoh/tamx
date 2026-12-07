@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/shidoh/tamx/internal/client"
+	"github.com/shidoh/tamx/internal/model"
 )
 
 // apiAction is the body of a simple command: one or a few API calls, returning the line to print.
@@ -74,6 +75,9 @@ func newAdminGroupCmd(deps Deps) *cobra.Command {
 		simpleCmd(deps, "close NAME", "Only managers and administrators add members", 1, func(ctx context.Context, c *client.Client, a []string) (string, error) {
 			return fmt.Sprintf("Group %s is closed.", a[0]), c.AdminSetGroupOpen(ctx, a[0], false)
 		}),
+		simpleCmd(deps, "post NAME anyone|members|announce", "Set who may write to the group: anyone, its members, or only its managers", 2, func(ctx context.Context, c *client.Client, a []string) (string, error) {
+			return fmt.Sprintf("Group %s: %s to it.", a[0], postPhrase(a[1])), c.AdminSetGroupPost(ctx, a[0], a[1])
+		}),
 		manager, member,
 	)
 	return group
@@ -96,4 +100,12 @@ func newAdminAuditCmd(deps Deps) *cobra.Command {
 		return nil
 	}
 	return cmd
+}
+
+// postPhrase says who writes to a group in post mode mode, for the reply to "admin group post".
+func postPhrase(mode string) string {
+	if note := model.PostMode(mode).Note(); note != "" {
+		return note
+	}
+	return "anyone writes"
 }

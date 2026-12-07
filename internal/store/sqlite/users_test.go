@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/shidoh/tamx/internal/model"
 	"github.com/shidoh/tamx/internal/store"
 	"github.com/stretchr/testify/require"
 )
@@ -80,8 +81,8 @@ func TestMembersAndDirectory(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"alex", "jack"}, users)
 	require.Equal(t, []store.Group{
-		{Name: "backend", Managers: []string{}, Members: []string{"jack"}},
-		{Name: "empty", Managers: []string{}, Members: []string{}},
+		{Name: "backend", Post: model.PostAnyone, Managers: []string{}, Members: []string{"jack"}},
+		{Name: "empty", Post: model.PostAnyone, Managers: []string{}, Members: []string{}},
 	}, groups)
 
 	require.NoError(t, db.RemoveMember(ctx, 0, "backend", "jack"))

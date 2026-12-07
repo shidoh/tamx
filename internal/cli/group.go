@@ -10,6 +10,7 @@ import (
 
 	"github.com/shidoh/tamx/internal/api"
 	"github.com/shidoh/tamx/internal/client"
+	"github.com/shidoh/tamx/internal/model"
 )
 
 func newGroupCmd(deps Deps) *cobra.Command {
@@ -42,17 +43,21 @@ func newGroupCmd(deps Deps) *cobra.Command {
 	return cmd
 }
 
-// formatGroups renders "<name> [open] managers: a, b; members: N; you: member|manager|-" per group.
+// formatGroups renders "<name> [open|closed[; only … write]] managers: a, b; members: N; you: member|manager|-" per group.
 func formatGroups(gs []api.Group, me string) string {
 	if len(gs) == 0 {
 		return "No groups."
 	}
 	lines := make([]string, len(gs))
 	for i, g := range gs {
-		name := field(g.Name)
+		state := "closed"
 		if g.Open {
-			name += " [open]"
+			state = "open"
 		}
+		if note := model.PostMode(g.Post).Note(); note != "" {
+			state += "; " + note
+		}
+		name := fmt.Sprintf("%s [%s]", field(g.Name), state)
 		you := "-"
 		switch {
 		case slices.Contains(g.Managers, me):

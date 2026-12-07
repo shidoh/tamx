@@ -538,3 +538,10 @@ func TestAdminFlagKeepsTheNameAsked(t *testing.T) {
 	require.Contains(t, adm.recorded(), "admin jack")
 	require.NotContains(t, adm.recorded(), "unadmin pete")
 }
+
+func TestGroupRowShowsWhoMayWrite(t *testing.T) {
+	dir := devsDirectory()
+	require.Contains(t, groupRow("devs", dir), "devs  closed  managers: jack")
+	dir.GroupInfo["devs"] = api.GroupMeta{Post: "announce", Managers: []string{"jack"}}
+	require.Contains(t, groupRow("devs", dir), "devs  closed; only managers write  managers: jack")
+}

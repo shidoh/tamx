@@ -78,13 +78,14 @@ func TestFormatDirectoryGroupMarks(t *testing.T) {
 		Groups: map[string][]string{"backend": {"jack", "pete"}, "ops": {"pete"}, "qa": {}, "web": {}},
 		GroupInfo: map[string]api.GroupMeta{
 			"backend": {Open: true, Managers: []string{"jack"}},
-			"ops":     {Managers: []string{"jack", "pete"}},
+			"ops":     {Post: "announce", Managers: []string{"jack", "pete"}},
+			"qa":      {Post: "members"},
 			"web":     {Open: true},
 		},
 	})
 	require.Equal(t, "Users:\n  jack\n  pete\nGroups:\n"+
 		"  backend (open; managers: jack): jack, pete\n"+
-		"  ops (closed; managers: jack, pete): pete\n"+
-		"  qa (closed): no members\n"+
+		"  ops (closed; only managers write; managers: jack, pete): pete\n"+
+		"  qa (closed; only members write): no members\n"+
 		"  web (open): no members", got)
 }

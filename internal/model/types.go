@@ -20,6 +20,36 @@ const (
 // Valid reports whether k is a known kind.
 func (k Kind) Valid() bool { return k == KindRequest || k == KindInfo }
 
+// PostMode says who may write to a group. Administrators may always write.
+type PostMode string
+
+const (
+	// PostAnyone lets every user write to the group.
+	PostAnyone PostMode = "anyone"
+	// PostMembers lets its members and managers write.
+	PostMembers PostMode = "members"
+	// PostAnnounce lets only its managers write.
+	PostAnnounce PostMode = "announce"
+)
+
+// ErrBadPostMode means the post mode is not one of the known ones.
+var ErrBadPostMode = errors.New("bad_post_mode")
+
+// Valid reports whether p is a known post mode.
+func (p PostMode) Valid() bool { return p == PostAnyone || p == PostMembers || p == PostAnnounce }
+
+// Note says who may write to a group run in mode p: "only members write", "only managers
+// write", or "" for anyone and for an empty mode (servers before 0.7.0 do not say).
+func (p PostMode) Note() string {
+	switch p {
+	case PostMembers:
+		return "only members write"
+	case PostAnnounce:
+		return "only managers write"
+	}
+	return ""
+}
+
 const (
 	FolderInbox   = "Inbox"
 	FolderArchive = "Archive"

@@ -442,7 +442,7 @@ func classifyError(err error) (e apiError, ok bool) {
 func isBadRequest(err error) bool {
 	for _, target := range []error{
 		store.ErrBadRule, store.ErrNoRecipients, store.ErrBadSelection, errBadParam,
-		model.ErrBadName, model.ErrBadEndpoint, model.ErrBadFolder, model.ErrReservedFolder,
+		model.ErrBadName, model.ErrBadPostMode, model.ErrBadEndpoint, model.ErrBadFolder, model.ErrReservedFolder,
 	} {
 		if errors.Is(err, target) {
 			return true

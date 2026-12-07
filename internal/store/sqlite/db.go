@@ -118,6 +118,8 @@ var migrations = []string{
 	// deleted_at marks a deleted user. The row stays so his sent letters keep their sender and
 	// his name stays taken; a deleted user is also disabled, so every enabled-only query skips him.
 	`ALTER TABLE users ADD COLUMN deleted_at TEXT;`,
+	// post_mode says who may write to the group: anyone, members or announce (managers only).
+	`ALTER TABLE groups ADD COLUMN post_mode TEXT NOT NULL DEFAULT 'anyone';`,
 }
 
 // inTx runs fn in a transaction and commits it when fn succeeds.

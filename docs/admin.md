@@ -91,13 +91,14 @@ administrator's token is rotated by another administrator, or by themselves.
 
 ## Groups
 
-A new group is **closed**. Only the administrator creates and deletes groups, appoints managers and
-changes the open flag.
+A new group is **closed**, and anyone may write to it. Only the administrator creates and deletes
+groups, appoints managers, opens and closes them and decides who may write to them.
 
 ```bash
 tamx admin group add backend
 tamx admin group open backend             # anyone can join and leave on their own
 tamx admin group close backend            # only managers and administrators add members
+tamx admin group post backend members     # who may write: anyone (default), members or announce
 tamx admin group manager add backend jack
 tamx admin group manager remove backend jack
 tamx admin group member add backend pete
@@ -107,6 +108,21 @@ tamx admin group delete backend           # members and managers are removed; se
 
 A letter to a group reaches each member as of the time of sending; people who join later do not see
 older letters. `tamx directory` shows a group as `backend (open; managers: jack): jack, pete`.
+
+**Who may write.** Joining and writing are separate: an open group may still take letters only from
+its own people, and a closed one from anyone.
+
+| Mode | Who may write to the group |
+|---|---|
+| `anyone` (default) | every user |
+| `members` | its members and managers |
+| `announce` | its managers only |
+
+Administrators may write to any group. A letter from anyone else fails with `forbidden: only members
+write to group backend` (or `only managers`). A reply is not refused: the server leaves the group out
+and sends the reply to the rest, so a member answering an announcement reaches its author. The mode
+shows in `tamx directory` (`backend (closed; only managers write; managers: jack): …`), in
+`tamx group list` and on the group's page in the web UI, where an administrator also changes it.
 
 ### Group managers
 
@@ -181,8 +197,8 @@ own port directly: reach it only through the proxy.
 
 - Users (administrators): create a user (the token is shown once), issue a new token, grant or revoke
   administrator rights, disable or enable, remove an endpoint, delete.
-- Groups: create and delete (administrators), open or close, appoint and remove managers
-  (administrators), add and remove members (administrators and the group's managers).
+- Groups: create and delete (administrators), open or close, who may write, appoint and remove
+  managers (administrators), add and remove members (administrators and the group's managers).
 - Audit (administrators): the newest 100 entries, newest first, the same log as `tamx admin audit`.
 
 ![Users page: each user with their role and endpoints, and the actions on them](images/web-users.png)

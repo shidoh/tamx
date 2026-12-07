@@ -63,7 +63,7 @@ func newReplyCmd(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return line(cmd, mcpserver.FormatReplied(acc.Team, ref, mcpserver.ReplyMissed(cmd.Context(), c, orig, ref, !onlySender)))
+			return line(cmd, mcpserver.FormatReplied(acc.Team, ref, mcpserver.ReplyNotes(cmd.Context(), c, orig, ref, !onlySender)))
 		},
 	}
 	cmd.Flags().StringVar(&body, "body", "", "reply text")

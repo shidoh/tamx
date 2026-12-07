@@ -37,6 +37,15 @@ func (d *DB) SetGroupOpen(ctx context.Context, actor int64, name string, open bo
 		`UPDATE groups SET is_open=? WHERE name=?`, open)
 }
 
+// SetGroupPost sets who may write to the group.
+func (d *DB) SetGroupPost(ctx context.Context, actor int64, name string, mode model.PostMode) error {
+	if !mode.Valid() {
+		return fmt.Errorf("%w: %q (want anyone, members or announce)", model.ErrBadPostMode, mode)
+	}
+	return d.changeGroup(ctx, actor, name, "group.post", "post="+string(mode),
+		`UPDATE groups SET post_mode=? WHERE name=?`, string(mode))
+}
+
 // changeGroup runs stmt (its last argument is the group name) and fails with ErrNotFound when no group matched.
 func (d *DB) changeGroup(ctx context.Context, actor int64, name, action, detail, stmt string, args ...any) error {
 	return d.inTx(ctx, func(tx *sql.Tx) error {
@@ -135,7 +144,7 @@ func (d *DB) Groups(ctx context.Context) ([]store.Group, error) { return d.loadG
 // loadGroups loads the group named only, or every group when only is "".
 func (d *DB) loadGroups(ctx context.Context, only string) ([]store.Group, error) {
 	rows, err := d.sql.QueryContext(ctx,
-		`SELECT name, is_open FROM groups WHERE ?='' OR name=? ORDER BY name`, only, only)
+		`SELECT name, is_open, post_mode FROM groups WHERE ?='' OR name=? ORDER BY name`, only, only)
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +152,7 @@ func (d *DB) loadGroups(ctx context.Context, only string) ([]store.Group, error)
 	index := map[string]int{}
 	for rows.Next() {
 		g := store.Group{Managers: []string{}, Members: []string{}}
-		if err := rows.Scan(&g.Name, &g.Open); err != nil {
+		if err := rows.Scan(&g.Name, &g.Open, &g.Post); err != nil {
 			rows.Close()
 			return nil, err
 		}

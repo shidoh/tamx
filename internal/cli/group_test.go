@@ -49,14 +49,17 @@ func TestGroupCommands(t *testing.T) {
 	mustRun(t, adminCfg, "admin", "group", "add", "ops")
 	require.Equal(t, "jack now manages backend.\n", mustRun(t, adminCfg, "admin", "group", "manager", "add", "backend", "jack"))
 	require.Equal(t, "Group ops is open.\n", mustRun(t, adminCfg, "admin", "group", "open", "ops"))
+	require.Equal(t, "Group backend: only members write to it.\n", mustRun(t, adminCfg, "admin", "group", "post", "backend", "members"))
+	_, err := run(t, adminCfg, "admin", "group", "post", "backend", "everyone")
+	require.ErrorContains(t, err, "anyone, members or announce")
 
 	require.Equal(t, "Added me to backend.\n", mustRun(t, jackCfg, "group", "add", "backend", "me"))
-	_, err := run(t, jackCfg, "group", "add", "ops", "me")
+	_, err = run(t, jackCfg, "group", "add", "ops", "me")
 	require.ErrorContains(t, err, "forbidden")
 	require.Equal(t, "Joined ops.\n", mustRun(t, jackCfg, "group", "join", "ops"))
 
 	require.Equal(t,
-		"backend managers: jack; members: 1; you: manager\n"+
+		"backend [closed; only members write] managers: jack; members: 1; you: manager\n"+
 			"ops [open] managers: -; members: 1; you: member\n",
 		mustRun(t, jackCfg, "group", "list"))
 	require.Equal(t, "Left ops.\n", mustRun(t, jackCfg, "group", "leave", "ops"))
@@ -67,6 +70,7 @@ func TestGroupCommands(t *testing.T) {
 	require.ErrorContains(t, err, "forbidden")
 	require.Equal(t, "jack no longer manages backend.\n", mustRun(t, adminCfg, "admin", "group", "manager", "remove", "backend", "jack"))
 	require.Equal(t, "Group ops deleted.\n", mustRun(t, adminCfg, "admin", "group", "delete", "ops"))
-	require.Contains(t, mustRun(t, jackCfg, "directory"), "  backend (closed): no members")
-	require.Equal(t, "backend managers: -; members: 0; you: -\n", mustRun(t, jackCfg, "group", "list"))
+	require.Contains(t, mustRun(t, jackCfg, "directory"), "  backend (closed; only members write): no members")
+	require.Equal(t, "Group backend: anyone writes to it.\n", mustRun(t, adminCfg, "admin", "group", "post", "backend", "anyone"))
+	require.Equal(t, "backend [closed] managers: -; members: 0; you: -\n", mustRun(t, jackCfg, "group", "list"))
 }

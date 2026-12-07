@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/shidoh/tamx/internal/model"
 	"github.com/shidoh/tamx/internal/store"
 )
 
@@ -97,7 +98,7 @@ func TestGroupsOpenManagersAndDelete(t *testing.T) {
 
 	g, err := db.Group(ctx, "backend")
 	require.NoError(t, err)
-	require.Equal(t, store.Group{Name: "backend", Open: true, Managers: []string{"jack"}, Members: []string{"pete"}}, g)
+	require.Equal(t, store.Group{Name: "backend", Open: true, Post: model.PostAnyone, Managers: []string{"jack"}, Members: []string{"pete"}}, g)
 	_, err = db.Group(ctx, "nogroup")
 	require.ErrorIs(t, err, store.ErrNotFound)
 
