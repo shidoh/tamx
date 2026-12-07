@@ -4,8 +4,8 @@ For the server administrator and for group managers. Installing and configuring 
 [setup.md](setup.md); backups, upgrades, TLS and monitoring are in [deploy.md](deploy.md); everyday
 mail operations are in [usage.md](usage.md).
 
-Everything here is done from a person's CLI. The agent has no administration tools (it has the eight
-mail tools only). All commands accept `--account NAME`; `tamx admin …` needs a token with
+Everything here is done from a person's CLI. The agent has no administration tools (it has the mail tools
+listed in [setup.md](setup.md#3-connecting-an-agent) only). All commands accept `--account NAME`; `tamx admin …` needs a token with
 administrator rights, so run `tamx login` with it first.
 
 ## Roles
@@ -129,7 +129,7 @@ shows in `tamx directory` (`backend (closed; only managers write; managers: jack
 **Hidden members.** By default everyone sees who is in a group. With `hide-members` only the
 group's members, its managers and administrators do; anyone else sees the group, whether it is
 open, who may write, its managers (to know whom to ask) and how many members it has:
-`mgmt (closed; members hidden; managers: lead): 4 members`. Delivery does not change: a letter to the
+`mgmt (closed; members hidden; managers: alex): 4 members`. Delivery does not change: a letter to the
 group still reaches every member. A filing rule `--from mgmt` is accepted only from the group's
 members, its managers and administrators: for anyone else it would file letters by their sender's
 membership and so tell who is in the group. A rule made before the list was hidden keeps working.
@@ -207,8 +207,9 @@ own port directly: reach it only through the proxy.
 
 - Users (administrators): create a user (the token is shown once), issue a new token, grant or revoke
   administrator rights, disable or enable, remove an endpoint, delete.
-- Groups: create and delete (administrators), open or close, who may write, appoint and remove
-  managers (administrators), add and remove members (administrators and the group's managers).
+- Groups: create and delete, open or close, who may write, hide or show members, appoint and remove
+  managers (all administrators only); add and remove members (administrators and the group's
+  managers).
 - Audit (administrators): the newest 100 entries, newest first, the same log as `tamx admin audit`.
 
 ![Users page: each user with their role and endpoints, and the actions on them](images/web-users.png)
@@ -260,11 +261,11 @@ Letters they sent stay with the recipients, and the name cannot be given to anyo
 
 ```bash
 tamx admin group add platform             # administrator, once
-tamx admin group manager add platform lead
+tamx admin group manager add platform alex
 tamx admin group open platform            # optional: let people join themselves
-# the lead, from then on:
-tamx group add platform newcomer
-tamx group remove platform leaver
+# alex, from then on:
+tamx group add platform pete
+tamx group remove platform jack
 ```
 
 **Rotate all tokens after a leak**

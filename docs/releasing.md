@@ -3,7 +3,7 @@
 Releases are cut by pushing a `v*` tag. The `release` workflow
 (`.github/workflows/release.yml`) then:
 
-0. requires a successful `ci` workflow run (vet, race-enabled tests, e2e tests) on the tagged
+0. requires a successful `ci` workflow run (vet, tests, with the race detector on Linux, e2e tests) on the tagged
    commit, from its push to `main`. If that run is still going, the release waits for it, up to
    40 minutes; if it failed, or no run shows up within 5 minutes, nothing is published;
 1. checks that the tagged commit is reachable from `main` (tags on other branches are rejected)

@@ -16,7 +16,7 @@ and a `SHA256SUMS` file are published in GitHub Releases. Download them from the
 Releases page (or with `gh release download`), or build it yourself: `go build -o tamx ./cmd/tamx`.
 
 ```bash
-V=0.7.0; OS=linux; ARCH=amd64     # darwin | linux | windows; amd64 | arm64
+V=0.7.1; OS=linux; ARCH=amd64     # darwin | linux | windows; amd64 | arm64
 gh release download "v$V" -R shidoh/tamx -p "tamx_${V}_${OS}_${ARCH}.tar.gz" -p SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS   # macOS: shasum -a 256 --ignore-missing -c SHA256SUMS
 tar xzf "tamx_${V}_${OS}_${ARCH}.tar.gz" tamx
@@ -153,7 +153,8 @@ given). Additional flags:
 - `--inbox-dir DIR`: where `read` saves letters and attachments (default `~/.local/share/tamx/inbox`, or
   `$XDG_DATA_HOME/tamx/inbox`; `%LocalAppData%\tamx\inbox` on Windows). An existing `~/tamx/inbox`
   from tamx 0.3.0 and older stays in use until you move it or set `inbox_dir`;
-- `--allow DIR`: a folder the agent is allowed to attach files from (repeatable);
+- `--allow DIR`: a folder the agent is allowed to attach files from (repeatable; each `login` with
+  `--allow` replaces the saved list);
 - `--ca-file FILE`: a PEM file with the CA that signed the server's certificate, for a server on
   HTTPS with a certificate from a private CA. It is trusted for this account on top of the system CAs
   (it does not replace them). The path is saved as an absolute one; a later `login` of the same
@@ -207,8 +208,8 @@ To check: `tamx directory` lists the users and groups you can write to.
 network:
 
 ```
-Client Version: 0.4.0
-Server Version: 0.4.0
+Client Version: 0.7.1
+Server Version: 0.7.1
 ```
 
 With several accounts each server gets its own line, `Server Version (<account>): …`. An unreachable
@@ -219,7 +220,7 @@ When the server runs a newer tamx, every CLI command ends with a line on stderr,
 mentions it once per session:
 
 ```
-tamx 0.4.0 is available (the server https://tamx.example.com runs it), this is 0.3.0: update with `tamx self-update`
+tamx 0.7.1 is available (the server https://tamx.example.com runs it), this is 0.7.0: update with `tamx self-update`
 ```
 
 `tamx self-update` downloads the binary for this machine from your server (if the administrator
@@ -228,8 +229,11 @@ its version, and puts it in place of the running one. `--check` only reports. Re
 afterwards: a running `tamx mcp` keeps the old version.
 
 Over plain HTTP anyone on the network path could swap the binary, so `self-update` refuses a
-`http://` server on another machine unless you pass `--allow-http`. A tamx installed by Homebrew or
-Scoop is updated with them (`brew upgrade tamx`, `scoop update tamx`).
+`http://` server on another machine unless you pass `--allow-http`. A development build (one not
+built from a release tag) is replaced only with `--force`. Homebrew and Scoop packages are not
+published yet (see [releasing.md](releasing.md)); once they are, `self-update` refuses a tamx
+installed by one of them and names the command that updates it (`brew upgrade tamx`,
+`scoop update tamx`).
 
 A person can do from the CLI everything the agent can; see [usage.md](usage.md). For reading and
 writing mail in the terminal there is also `tamx tui`, a full-screen client
@@ -238,8 +242,9 @@ created by an administrator: [admin.md](admin.md).
 
 ## 3. Connecting an agent
 
-The agent runs `tamx mcp` as a stdio MCP server. There are ten tools: `send`, `reply`, `inbox`, `read`,
-`thread`, `watch`, `move`, `delete`, `rules`, `directory`. `tamx mcp` flags: `--client` (the harness name: it is written into letters
+The agent runs `tamx mcp` as a stdio MCP server. There are fourteen tools: `send`, `reply`, `inbox`, `read`,
+`thread`, `watch`, `move`, `delete`, `rules`, `directory`, `close`, `reopen`, `take`, `drop` (no `rules`
+with `mcp_rules = false`). `tamx mcp` flags: `--client` (the harness name: it is written into letters
 and yields the endpoint `<client>.<machine>`, default `mcp`),
 `--repo` (the repository for attachments; defaults to the git root of the current directory).
 

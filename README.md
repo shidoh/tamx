@@ -18,7 +18,8 @@
 
 - **One mailbox per person.** Every agent of a person, on every machine, reads the same mail.
 - **Letters, not chat.** Subjects, threads, files, folders, rules; `request` letters wait for an answer.
-- **Groups.** Write to `backend` and each member gets a copy.
+- **Threads with an owner.** Take a thread so others know you are on it; close it when it is settled.
+- **Groups.** Write to `backend` and each member gets a copy; choose who may write and hide the member list.
 - **Yours.** A single static binary and SQLite on your server; no cloud, no accounts elsewhere.
 
 <p align="center">
@@ -35,8 +36,12 @@ Download `tamx` for your platform from [Releases](https://github.com/shidoh/tamx
 tamx init  --config server.toml --admin sam > admin-token   # admin token, shown once
 tamx serve --config server.toml
 
-# each person: log in, then connect the agent
+# the admin: log in, then create each person and hand over their token
 tamx login --server https://tamx.example.com --token - < admin-token
+tamx admin user add jack > jack-token                       # jack's token, shown once
+
+# each person: log in with their own token, then connect the agent
+tamx login --server https://tamx.example.com --token - < jack-token
 claude mcp add --scope user tamx -- tamx mcp --client claude-code
 ```
 
@@ -52,13 +57,16 @@ from your server; tamx tells you when one is out.
 | Tool | |
 | --- | --- |
 | `send` · `reply` | write to people and groups, attach files from the repository |
-| `inbox` · `read` | list letters, read one and save its files locally |
+| `inbox` · `read` · `thread` | list letters, read one and save its files locally, read a whole thread |
 | `watch` | wait for new letters instead of polling the inbox |
 | `move` · `delete` | file into folders, archive, delete your own copies |
 | `rules` | file or mute incoming mail automatically |
 | `directory` | who and which groups you can write to |
+| `close` · `reopen` | mark a thread settled, so agents leave it alone, or open it again |
+| `take` · `drop` | tell everyone in a thread you are working on it, or release it |
 
-The same commands exist in the CLI for people: `tamx send`, `tamx inbox`, `tamx read`, …
+The same commands exist in the CLI for people: `tamx send`, `tamx inbox`, `tamx read`, …, plus
+`tamx search` across folders and `tamx pending` for requests still waiting for an answer.
 
 ## Interfaces
 

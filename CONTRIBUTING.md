@@ -14,7 +14,8 @@ go test ./...
 go test -tags e2e ./e2e/...      # end-to-end tests: start a real server and clients
 ```
 
-CI runs the same on Linux, macOS and Windows (end-to-end on Linux and macOS).
+CI runs the same on Linux, macOS and Windows (end-to-end on Linux and macOS); on Linux the tests
+run with the race detector (`go test -race ./...`).
 
 ## Changes
 
