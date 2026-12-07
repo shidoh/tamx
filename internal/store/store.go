@@ -69,6 +69,9 @@ type Store interface {
 	// ListMessagesCounted lists as ListMessages does and counts what it would list without Limit
 	// and BeforeID, and the unread among it, from one read of the store: they cannot disagree.
 	ListMessagesCounted(ctx context.Context, userID int64, q ListQuery) (hs []Header, total, unread int, err error)
+	// LastMessageID is the newest letter id on the server, 0 when there is none: a watch that
+	// starts "now" reports the letters after it.
+	LastMessageID(ctx context.Context) (int64, error)
 	GetMessage(ctx context.Context, userID, id int64) (model.Message, error)
 	MarkRead(ctx context.Context, userID, id int64) error
 	// Move files the user's copies of the selected letters into folder and returns their

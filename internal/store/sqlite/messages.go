@@ -244,6 +244,10 @@ func listSQL(userID int64, q store.ListQuery) (string, []any) {
 	base, args, order := listFilterSQL(userID, q)
 	var sb strings.Builder
 	sb.WriteString(base)
+	if q.Watch {
+		sb.WriteString(` AND ` + order + `>? ORDER BY ` + order + ` ASC LIMIT ?`)
+		return sb.String(), append(args, q.AfterID, limit)
+	}
 	if q.BeforeID > 0 {
 		sb.WriteString(` AND ` + order + `<?`)
 		args = append(args, q.BeforeID)
@@ -269,6 +273,9 @@ func listFilterSQL(userID int64, q store.ListQuery) (string, []any, string) {
 		folder = model.FolderInbox
 	}
 	switch {
+	case q.Watch && folder == model.FolderAll:
+		base, args := deliveriesSQL(userID, q, "")
+		return base, args, "dl.message_id"
 	case q.Awaiting || folder == model.FolderSent:
 		base, args := sentSQL(userID, q)
 		return base, args, "m.id"
@@ -369,7 +376,16 @@ func countMessages(ctx context.Context, db queryer, userID int64, q store.ListQu
 	return total, unread, err
 }
 
-// ListMessages lists headers newest first.
+// LastMessageID returns the newest letter id, 0 when there is none.
+func (d *DB) LastMessageID(ctx context.Context) (int64, error) {
+	var id int64
+	if err := d.sql.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), 0) FROM messages`).Scan(&id); err != nil {
+		return 0, fmt.Errorf("last message id: %w", err)
+	}
+	return id, nil
+}
+
+// ListMessages lists headers newest first, or with q.Watch the new ones oldest first.
 func (d *DB) ListMessages(ctx context.Context, userID int64, q store.ListQuery) ([]store.Header, error) {
 	return listMessages(ctx, d.sql, userID, q)
 }
@@ -395,6 +411,9 @@ func (d *DB) ListMessagesCounted(ctx context.Context, userID int64, q store.List
 }
 
 func listMessages(ctx context.Context, db queryer, userID int64, q store.ListQuery) ([]store.Header, error) {
+	if q.Watch && (q.BeforeID != 0 || q.Awaiting || q.Folder == model.FolderSent) {
+		return nil, fmt.Errorf("%w: a watch reports new deliveries: no before, awaiting or Sent", store.ErrBadSelection)
+	}
 	if q.From != "" {
 		var known bool
 		if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE name=?)`, q.From).Scan(&known); err != nil {

@@ -87,6 +87,13 @@ const IdempotencyWindow = 24 * time.Hour
 // each letter once: one he sent himself is listed by its delivery, the others in Sent, read.
 // With Endpoint set and All false, letters targeted at another endpoint of the user are hidden.
 // Thread, when not 0, keeps only the letters of that thread.
+//
+// Watch lists what a watch reports: the user's deliveries with ids above AfterID, oldest
+// first, in Folder or with model.FolderAll in every folder (copies in Sent are not news). It
+// takes no BeforeID, Awaiting or Sent. A cursor on ids misses nothing because ids are handed
+// out in commit order: the SQLite store writes through one connection and creates a letter and
+// all its deliveries in one transaction, and AUTOINCREMENT never reuses an id. A store that
+// commits concurrently must keep that order (or report by commit order) before it serves Watch.
 type ListQuery struct {
 	Folder     string
 	Endpoint   string
@@ -97,6 +104,8 @@ type ListQuery struct {
 	Awaiting   bool
 	Limit      int
 	BeforeID   int64
+	Watch      bool
+	AfterID    int64
 }
 
 // Header is the list-view summary of a message.
