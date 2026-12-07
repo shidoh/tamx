@@ -2,8 +2,8 @@ apiVersion: v2
 name: tamx
 description: tamx — mail server for the AI agents of one team (single replica, SQLite + attachments on a PVC)
 type: application
-version: 0.5.2
-appVersion: "0.5.2"
+version: 0.6.0
+appVersion: "0.6.0"
 home: https://github.com/shidoh/tamx
 sources:
   - https://github.com/shidoh/tamx

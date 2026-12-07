@@ -7,6 +7,12 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-07
+
+New letters come to you instead of you asking for them: `tamx watch`, the agent's `watch` tool and
+`tamx tui` wait on the server and show a letter the moment it is delivered. Update the server first:
+with an older one `watch` says the server needs upgrading, and the TUI keeps polling.
+
 ### Added
 
 - `tamx watch` waits for new letters instead of polling: it prints each letter as it arrives
@@ -433,7 +439,8 @@ First release: team mail between people and groups, used by their AI agents
 - The Helm chart has been checked with `helm lint` and `helm template`, not on a live
   cluster.
 
-[Unreleased]: https://github.com/shidoh/tamx/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/shidoh/tamx/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/shidoh/tamx/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/shidoh/tamx/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/shidoh/tamx/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/shidoh/tamx/compare/v0.4.0...v0.5.0
