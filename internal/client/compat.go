@@ -17,6 +17,8 @@ const (
 	RangesSince = "0.2.0"
 	FeedSince   = "0.4.0" // folder=* lists every folder at once; older servers answer it with an empty list
 	ThreadSince = "0.5.0" // thread= narrows a listing to one thread; older servers ignore it
+	// WatchSince added GET /messages/watch; an older server takes "watch" for a letter number.
+	WatchSince = "0.6.0"
 )
 
 // Names of those features in errors.
@@ -24,6 +26,7 @@ const (
 	featureDelete = "delete"
 	featureRanges = "letter ranges"
 	featureThread = "threads"
+	featureWatch  = "watch"
 )
 
 // maxVersionRunes caps a server-sourced version quoted in an error.
