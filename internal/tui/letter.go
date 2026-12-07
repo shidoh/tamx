@@ -305,6 +305,15 @@ func (a app) letterPane(rows, w int) []string {
 	return padRows(out, rows, w)
 }
 
+// closedHeader says who closed the letter's thread, when, and their note.
+func closedHeader(c *api.Closure) string {
+	line := "Closed: by " + safeLine(c.By) + " " + c.At.Local().Format("2006-01-02 15:04")
+	if c.Note != "" {
+		line += ": " + safeLine(c.Note)
+	}
+	return line
+}
+
 // letterLines are the lines of the open letter w cells wide: header, attachments, thread, body.
 func (a app) letterLines(w int) []string {
 	o := a.open
@@ -316,6 +325,9 @@ func (a app) letterLines(w int) []string {
 	lines := []string{head,
 		"Date: " + m.CreatedAt.Local().Format("2006-01-02 15:04"),
 		"Subject: " + safeLine(m.Subject)}
+	if m.Closed != nil {
+		lines = append(lines, closedHeader(m.Closed))
+	}
 	lines = append(lines, a.attachmentLines()...)
 	lines = append(lines, a.threadLines()...)
 	lines = append(lines, "")

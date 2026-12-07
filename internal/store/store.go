@@ -59,6 +59,14 @@ type Store interface {
 	SetGroupPost(ctx context.Context, actor int64, name string, mode model.PostMode) error
 	// SetGroupMembersHidden hides the group's member list from people outside it, or shows it again.
 	SetGroupMembersHidden(ctx context.Context, actor int64, name string, hidden bool) error
+	// CloseThread marks the thread of letter id closed for everyone in it; only someone in the
+	// thread (who sent or got a letter of it) or an administrator may, others get ErrNotFound.
+	CloseThread(ctx context.Context, actor User, id int64, note string) error
+	// ReopenThread undoes CloseThread, on the same terms.
+	ReopenThread(ctx context.Context, actor User, id int64) error
+	// ThreadClosure says how a thread was closed, nil when it is open. It does not check who
+	// asks: the caller shows it only with a letter of the thread the user may read.
+	ThreadClosure(ctx context.Context, threadID int64) (*Closure, error)
 	AddMember(ctx context.Context, actor int64, group, user string) error
 	RemoveMember(ctx context.Context, actor int64, group, user string) error
 	AddManager(ctx context.Context, actor int64, group, user string) error

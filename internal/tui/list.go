@@ -60,7 +60,7 @@ func (a app) listPane(rows, w int) []string {
 }
 
 // letterRow is one letter in a list w cells wide: unread mark, time, sender, → recipients,
-// subject; a Feed row (withFolder) names the folder after the time.
+// [closed] for a closed thread, subject; a Feed row (withFolder) names the folder after the time.
 func letterRow(h api.Header, now time.Time, w int, withFolder bool) string {
 	mark := " "
 	if !h.Read {
@@ -70,9 +70,13 @@ func letterRow(h api.Header, now time.Time, w int, withFolder bool) string {
 	if withFolder {
 		folder = fit(safeLine(h.Folder), min(folderColumnWidth, w/6)) + " "
 	}
+	closed := ""
+	if h.Closed {
+		closed = "[closed] "
+	}
 	return mark + " " + fit(rowTime(h.CreatedAt, now), len("Jan 02")) + " " + folder +
 		fit(safeLine(h.From), min(senderWidth, w/5)) + " → " + fit(recipients(h), min(recipientsWidth, w/6)) + " " +
-		safeLine(h.Subject)
+		closed + safeLine(h.Subject)
 }
 
 // rowTime is the local time of a letter of today, the date of an older one.

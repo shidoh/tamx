@@ -42,7 +42,7 @@ func TestWithoutRulesHidesTheRulesTool(t *testing.T) {
 	tools := toolDescriptions(t, me)
 
 	require.NotContains(t, tools, "rules")
-	require.Len(t, tools, 9)
+	require.Len(t, tools, 11)
 	for name, d := range tools {
 		require.NotContains(t, d, "rules tool", name)
 	}

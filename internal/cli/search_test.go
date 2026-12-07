@@ -43,3 +43,17 @@ func TestPendingListsUnansweredRequestsWithTheirWait(t *testing.T) {
 	mustRun(t, jackCfg, "reply", "#1", "--body", "done")
 	require.Equal(t, "No messages.\n", mustRun(t, meCfg, "pending"))
 }
+
+func TestCloseAndReopenCommands(t *testing.T) {
+	e := newEnv(t)
+	meCfg, _ := e.login(t, "me")
+	jackCfg, _ := e.login(t, "jack")
+	mustRun(t, meCfg, "send", "--to", "jack", "--subject", "need a db", "--body", "b", "--kind", "request")
+
+	require.Contains(t, mustRun(t, jackCfg, "close", "#1", "--note", "done"), "Closed thread acme#1.")
+	require.Contains(t, mustRun(t, jackCfg, "inbox"), "[request] [closed] me")
+	require.Equal(t, "No messages.\n", mustRun(t, jackCfg, "inbox", "--open"))
+	require.Contains(t, mustRun(t, jackCfg, "read", "#1"), "[tamx] Thread closed by jack")
+	require.Contains(t, mustRun(t, jackCfg, "reopen", "#1"), "Reopened thread acme#1.")
+	require.NotContains(t, mustRun(t, jackCfg, "inbox"), "[closed]")
+}

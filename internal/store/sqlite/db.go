@@ -134,6 +134,13 @@ var migrations = []string{
 	CREATE TRIGGER messages_fts_delete AFTER DELETE ON messages BEGIN
 		INSERT INTO messages_fts(messages_fts, rowid, subject, body) VALUES ('delete', old.id, old.subject, old.body);
 	END;`,
+	// thread_states holds the closed threads: a row means closed, reopening deletes it.
+	`CREATE TABLE thread_states (
+		thread_id INTEGER PRIMARY KEY,
+		closed_by INTEGER NOT NULL REFERENCES users(id),
+		closed_at TEXT NOT NULL,
+		note      TEXT NOT NULL DEFAULT ''
+	);`,
 }
 
 // inTx runs fn in a transaction and commits it when fn succeeds.

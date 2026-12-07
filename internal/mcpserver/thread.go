@@ -32,6 +32,9 @@ func FormatThread(team string, threadID int64, hs []api.Header) string {
 	} else {
 		title += " (its first letter is not among these: not yours, or older than the letters shown)"
 	}
+	if slices.ContainsFunc(hs, func(h api.Header) bool { return h.Closed }) {
+		title += " (closed)"
+	}
 	lines := []string{inboxWarning, title,
 		fmt.Sprintf("%s, %d unread (oldest first)", plural(len(hs), "letter"), unread)}
 	for _, h := range hs {

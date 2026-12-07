@@ -321,6 +321,26 @@ It shows the newest 200 letters of a thread; when the first letter is not among 
 yours, or the thread is longer), the title says so. The agent has the same as the `thread` tool. It needs a
 0.5.0 server; an older one answers with an error that names the version needed.
 
+### Close a thread
+
+> "The db question is settled, close the thread."
+
+```bash
+tamx close 3 --note "created db1"      # the thread of the 3rd letter of the last list
+tamx reopen 3
+tamx inbox --open                       # leave out letters of closed threads
+```
+
+Closing says the matter is settled, for everyone in the thread: anyone who sent or got one of its
+letters may close it (and an administrator). Nothing moves: lists mark its letters `[closed]`,
+`tamx pending` drops its requests, and reading a letter of it starts with who closed it and why,
+asking the agent not to act on it unless you ask. A new letter in a closed thread opens it again, so
+reply first, then close. The agent has the `close` and `reopen` tools and the `open` option of
+`inbox`. Closing needs a 0.7.0 server.
+
+To stop seeing a thread yourself, without telling the others, mute it instead (see
+[Mute and ignore](#mute-and-ignore)).
+
 ### Wait for new letters
 
 > "Tell me as soon as sam answers."

@@ -91,3 +91,11 @@ func TestCursorRowAlignsWithOtherRows(t *testing.T) {
 	arrowAt := func(line string) int { return ansi.StringWidth(line[:strings.Index(line, "→")]) }
 	require.Equal(t, arrowAt(lineWith(t, content, "second")), arrowAt(lineWith(t, content, "first")))
 }
+
+func TestLetterRowMarksClosedThreads(t *testing.T) {
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.Local)
+	h := api.Header{ID: 1, From: "jack", To: []string{"sam"}, Subject: "need a db", CreatedAt: now, Read: true}
+	require.NotContains(t, letterRow(h, now, 120, false), "[closed]")
+	h.Closed = true
+	require.Contains(t, letterRow(h, now, 120, false), "[closed] need a db")
+}

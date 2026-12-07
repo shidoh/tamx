@@ -198,6 +198,9 @@ func (s *server) listQuery(r *http.Request) (store.ListQuery, error) {
 	if q.All, err = boolParam(v, "all"); err != nil {
 		return q, err
 	}
+	if q.OpenOnly, err = boolParam(v, "open"); err != nil {
+		return q, err
+	}
 	switch view := v.Get("view"); view {
 	case "":
 	case viewAwaiting:
@@ -256,7 +259,7 @@ func apiHeaders(hs []store.Header) []api.Header {
 		out = append(out, api.Header{
 			ID: h.ID, ThreadID: h.ThreadID, InReplyTo: h.InReplyTo, From: h.From, Subject: h.Subject, Kind: string(h.Kind),
 			Read: h.Read, Folder: h.Folder, AttachmentCount: h.AttachmentCount, CreatedAt: h.CreatedAt,
-			Groups: h.Groups, To: h.To,
+			Groups: h.Groups, To: h.To, Closed: h.Closed,
 		})
 	}
 	return out
@@ -276,10 +279,19 @@ func (s *server) handleGet(w http.ResponseWriter, r *http.Request, u store.User)
 	for _, a := range m.Attachments {
 		atts = append(atts, api.AttachmentRef{Name: a.Name, SHA256: a.SHA256, Size: a.Size})
 	}
+	closure, err := s.st.ThreadClosure(r.Context(), m.ThreadID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	var closed *api.Closure
+	if closure != nil {
+		closed = &api.Closure{By: closure.By, At: closure.At, Note: closure.Note}
+	}
 	writeJSON(w, http.StatusOK, api.Message{
 		ID: m.ID, ThreadID: m.ThreadID, InReplyTo: m.InReplyTo, From: m.From, To: m.To,
 		Subject: m.Subject, Body: m.Body, Kind: string(m.Kind), Client: m.Client,
-		Attachments: atts, CreatedAt: m.CreatedAt,
+		Attachments: atts, CreatedAt: m.CreatedAt, Closed: closed,
 	})
 }
 
@@ -335,4 +347,34 @@ func nonNil(ids []int64) []int64 {
 		return []int64{}
 	}
 	return ids
+}
+
+// handleCloseThread closes the thread of the letter in the path, with an optional note.
+func (s *server) handleCloseThread(w http.ResponseWriter, r *http.Request, u store.User) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	in, ok := readJSON[api.CloseRequest](s, w, r)
+	if !ok {
+		return
+	}
+	if err := s.st.CloseThread(r.Context(), u, id, in.Note); err != nil {
+		s.fail(w, err)
+		return
+	}
+	noContent(w)
+}
+
+// handleReopenThread opens the thread of the letter in the path again.
+func (s *server) handleReopenThread(w http.ResponseWriter, r *http.Request, u store.User) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.st.ReopenThread(r.Context(), u, id); err != nil {
+		s.fail(w, err)
+		return
+	}
+	noContent(w)
 }
