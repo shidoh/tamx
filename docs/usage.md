@@ -447,8 +447,17 @@ tamx rules delete 1                # undo
 tamx directory
 ```
 
-Lists users (with their endpoints) and groups you can write to; for groups it shows whether they are
-open and who manages them, for example `backend (open; managers: jack; jack, pete)`.
+Lists users (with their endpoints) and groups you can write to, one per line; for a group it shows
+whether it is open or closed, who manages it and its members:
+
+```
+Users:
+  jack (cli.laptop, hermes.home)
+  pete
+Groups:
+  backend (open; managers: jack): jack, pete
+  releases (closed): no members
+```
 
 ### Join and leave groups
 

@@ -176,7 +176,7 @@ func TestReplyMoveRulesDirectory(t *testing.T) {
 
 	out, err = run(t, jackCfg, "directory")
 	require.NoError(t, err)
-	require.Contains(t, out, "Users: ")
+	require.Contains(t, out, "Users:\n  jack (cli.laptop)\n  me (cli.laptop)\nGroups: none")
 }
 
 func TestAdminCreatesUser(t *testing.T) {

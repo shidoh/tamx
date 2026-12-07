@@ -128,13 +128,13 @@ func TestMultiInboxUnavailableAccount(t *testing.T) {
 
 	text, isErr = call(t, me, "directory", nil)
 	require.False(t, isErr, text)
-	require.Contains(t, text, "Account work (acme):\nUsers: ")
-	require.Contains(t, text, "Account home (b):\nUsers: ")
+	require.Contains(t, text, "Account work (acme):\nUsers:\n  jack\n  me\n")
+	require.Contains(t, text, "Account home (b):\nUsers:\n  jack\n  me\n")
 	require.Regexp(t, `(?m)^\[tamx\] account dead unavailable: `, text)
 
 	text, isErr = call(t, me, "directory", map[string]any{"account": "home"})
 	require.False(t, isErr, text)
-	require.True(t, strings.HasPrefix(text, "Users: "), text)
+	require.True(t, strings.HasPrefix(text, "Users:\n"), text)
 
 	text, isErr = call(t, me, "rules", map[string]any{"action": "add", "account": "home", "rule": map[string]any{"from": "jack", "folder": "Archive"}})
 	require.False(t, isErr, text)

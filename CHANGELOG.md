@@ -7,6 +7,11 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+### Changed
+
+- `tamx directory` and the agent's `directory` tool list one user or group per line instead of
+  everything on one line, and say whether each group is open or closed.
+
 ## [0.6.0] - 2026-12-07
 
 New letters come to you instead of you asking for them: `tamx watch`, the agent's `watch` tool and

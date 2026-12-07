@@ -43,7 +43,7 @@ func TestInboxAllAndEndpointDirectory(t *testing.T) {
 	require.Contains(t, text, "note to self")
 
 	text, _ = call(t, m1, "directory", nil)
-	require.Contains(t, text, "Users: jack, me (mcp.m1, mcp.m2)")
+	require.Contains(t, text, "Users:\n  jack\n  me (mcp.m1, mcp.m2)\n")
 }
 
 func TestFormatDirectoryEndpoints(t *testing.T) {
@@ -52,7 +52,7 @@ func TestFormatDirectoryEndpoints(t *testing.T) {
 		Groups:    map[string][]string{"backend": {"jack"}},
 		Endpoints: map[string][]string{"sam": {"cli.laptop", "hermes.home"}},
 	})
-	require.Equal(t, "Users: jack, sam (cli.laptop, hermes.home)\nGroups: backend (jack)", got)
+	require.Equal(t, "Users:\n  jack\n  sam (cli.laptop, hermes.home)\nGroups:\n  backend (closed): jack", got)
 }
 
 func TestFormatInboxUnavailableOnly(t *testing.T) {
@@ -69,7 +69,7 @@ func TestFormatInboxUnavailableOnly(t *testing.T) {
 
 func TestFormatDirectoriesUnknownTeam(t *testing.T) {
 	got := mcpserver.FormatDirectories([]accounts.Directory{{Account: "old", Directory: api.Directory{Users: []string{"jack"}}}}, nil)
-	require.Equal(t, "Account old (team unknown):\nUsers: jack\nGroups: ", got)
+	require.Equal(t, "Account old (team unknown):\nUsers:\n  jack\nGroups: none", got)
 }
 
 func TestFormatDirectoryGroupMarks(t *testing.T) {
@@ -82,5 +82,9 @@ func TestFormatDirectoryGroupMarks(t *testing.T) {
 			"web":     {Open: true},
 		},
 	})
-	require.Equal(t, "Users: jack, pete\nGroups: backend (open; managers: jack; jack, pete), ops (managers: jack, pete; pete), qa (), web (open)", got)
+	require.Equal(t, "Users:\n  jack\n  pete\nGroups:\n"+
+		"  backend (open; managers: jack): jack, pete\n"+
+		"  ops (closed; managers: jack, pete): pete\n"+
+		"  qa (closed): no members\n"+
+		"  web (open): no members", got)
 }

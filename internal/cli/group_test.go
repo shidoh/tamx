@@ -67,6 +67,6 @@ func TestGroupCommands(t *testing.T) {
 	require.ErrorContains(t, err, "forbidden")
 	require.Equal(t, "jack no longer manages backend.\n", mustRun(t, adminCfg, "admin", "group", "manager", "remove", "backend", "jack"))
 	require.Equal(t, "Group ops deleted.\n", mustRun(t, adminCfg, "admin", "group", "delete", "ops"))
-	require.Contains(t, mustRun(t, jackCfg, "directory"), "Groups: backend ()")
+	require.Contains(t, mustRun(t, jackCfg, "directory"), "  backend (closed): no members")
 	require.Equal(t, "backend managers: -; members: 0; you: -\n", mustRun(t, jackCfg, "group", "list"))
 }
