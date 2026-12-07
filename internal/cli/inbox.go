@@ -24,36 +24,8 @@ func newInboxCmd(deps Deps) *cobra.Command {
 		Short: "List letter headers (of all accounts, newest first, unless --account)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if limit < 1 || limit > maxInboxLimit {
-				return fmt.Errorf("--limit must be 1..%d", maxInboxLimit)
-			}
-			s, err := deps.open(clientTag)
-			if err != nil {
-				return err
-			}
-			s.fillTeams(cmd)
-			ctx, cancel := call(cmd)
-			defer cancel()
 			opts := client.ListOptions{Folder: folder, Unread: unread, Awaiting: awaiting, From: from, Limit: limit, All: all}
-			if account(cmd) == "" && !s.set.Single() {
-				hs, totals, failed, err := s.set.List(ctx, opts)
-				if err != nil {
-					return err
-				}
-				sum := mcpserver.Summary{Folder: mcpserver.ListLabel(folder, awaiting), Total: totals.Total, Unread: totals.Unread}
-				return showList(cmd, s, folder, mcpserver.FormatInbox(hs, sum, failed, mcpserver.FormatNumbered), hs)
-			}
-			c, acc, err := s.set.ForName(account(cmd))
-			if err != nil {
-				return err
-			}
-			list, err := c.List(ctx, opts)
-			if err != nil {
-				return err
-			}
-			sum := mcpserver.Summary{Folder: mcpserver.ListLabel(folder, awaiting), Total: list.Total, Unread: list.Unread}
-			hs := accounts.Tag(acc, list.Messages)
-			return showList(cmd, s, folder, mcpserver.FormatNumbered(hs, sum), hs)
+			return listLetters(cmd, deps, opts, mcpserver.ListLabel(folder, awaiting))
 		},
 	}
 	cmd.Flags().StringVar(&folder, "folder", "Inbox", "folder to list (Sent shows letters you sent)")
@@ -63,6 +35,40 @@ func newInboxCmd(deps Deps) *cobra.Command {
 	cmd.Flags().BoolVar(&all, "all", false, "also show letters sent to your other endpoints")
 	cmd.Flags().IntVar(&limit, "limit", defaultInboxLimit, "maximum letters to show")
 	return cmd
+}
+
+// listLetters lists the letters opts selects, from every account unless --account, under the
+// summary label, and remembers the listing for positions.
+func listLetters(cmd *cobra.Command, deps Deps, opts client.ListOptions, label string) error {
+	if opts.Limit < 1 || opts.Limit > maxInboxLimit {
+		return fmt.Errorf("--limit must be 1..%d", maxInboxLimit)
+	}
+	s, err := deps.open(clientTag)
+	if err != nil {
+		return err
+	}
+	s.fillTeams(cmd)
+	ctx, cancel := call(cmd)
+	defer cancel()
+	if account(cmd) == "" && !s.set.Single() {
+		hs, totals, failed, err := s.set.List(ctx, opts)
+		if err != nil {
+			return err
+		}
+		sum := mcpserver.Summary{Folder: label, Total: totals.Total, Unread: totals.Unread}
+		return showList(cmd, s, opts.Folder, mcpserver.FormatInbox(hs, sum, failed, mcpserver.FormatNumbered), hs)
+	}
+	c, acc, err := s.set.ForName(account(cmd))
+	if err != nil {
+		return err
+	}
+	list, err := c.List(ctx, opts)
+	if err != nil {
+		return err
+	}
+	sum := mcpserver.Summary{Folder: label, Total: list.Total, Unread: list.Unread}
+	hs := accounts.Tag(acc, list.Messages)
+	return showList(cmd, s, opts.Folder, mcpserver.FormatNumbered(hs, sum), hs)
 }
 
 // showList prints a listing and remembers it, so that commands can take its positions. An empty

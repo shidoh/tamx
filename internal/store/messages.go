@@ -106,7 +106,13 @@ type ListQuery struct {
 	BeforeID   int64
 	Watch      bool
 	AfterID    int64
+	// Search keeps letters whose subject or body contains every word of it, case ignored;
+	// each word needs MinSearchRunes characters.
+	Search string
 }
+
+// MinSearchRunes is the shortest word a search can look for.
+const MinSearchRunes = 3
 
 // Header is the list-view summary of a message.
 type Header struct {

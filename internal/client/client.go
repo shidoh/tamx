@@ -95,12 +95,17 @@ type ListOptions struct {
 	Limit    int
 	BeforeID int64
 	Thread   int64
+	// Search keeps letters whose subject or body contains every word, case ignored.
+	Search string
 }
 
 func (o ListOptions) query() url.Values {
 	v := url.Values{}
 	if o.Folder != "" {
 		v.Set("folder", o.Folder)
+	}
+	if o.Search != "" {
+		v.Set("q", o.Search)
 	}
 	if o.Unread {
 		v.Set("unread", "true")
@@ -318,6 +323,11 @@ func (c *Client) sendKeyed(ctx context.Context, req api.SendRequest, key string)
 
 // List returns message headers matching opts, at most maxListItems of them.
 func (c *Client) List(ctx context.Context, opts ListOptions) (api.MessageList, error) {
+	if opts.Search != "" {
+		if err := c.requireSince(ctx, featureSearch, SearchSince); err != nil {
+			return api.MessageList{}, err
+		}
+	}
 	path := "/messages"
 	if q := opts.query().Encode(); q != "" {
 		path += "?" + q

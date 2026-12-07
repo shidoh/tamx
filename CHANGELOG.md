@@ -7,7 +7,8 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
-Groups can now limit who writes to them and hide their members from others. Update the server
+Search your letters, and groups can now limit who writes to them and hide their members from
+others. Update the server
 first: an older server has no such settings and refuses `tamx admin group post` and
 `hide-members`.
 
@@ -19,6 +20,10 @@ first: an older server has no such settings and refuses `tamx admin group post` 
   else fails with `forbidden: only members write to group …`; a reply instead leaves the group out
   and still reaches the others, and `reply` says `[tamx] Left out: …`. `tamx directory`,
   `tamx group list`, the web UI and the TUI admin view show the mode.
+- `tamx search WORD...` finds letters whose subject or body contains every word, in every folder
+  and your sent letters (`--folder`, `--from` narrow it); for the agent it is the `search` option
+  of `inbox`. A word matches any part of a word, case ignored, and needs at least 3 characters.
+  The server builds the index of existing letters once, when it starts after the upgrade.
 - Hidden members: `tamx admin group hide-members GROUP` (or the group's page in the web UI) keeps the
   member list to the group's members, its managers and administrators. Others still see the group,
   who may write, its managers and the number of members. `show-members` undoes it.

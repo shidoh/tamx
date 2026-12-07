@@ -122,6 +122,18 @@ var migrations = []string{
 	`ALTER TABLE groups ADD COLUMN post_mode TEXT NOT NULL DEFAULT 'anyone';`,
 	// members_hidden keeps the member list to the group's own people and administrators.
 	`ALTER TABLE groups ADD COLUMN members_hidden INTEGER NOT NULL DEFAULT 0;`,
+	// messages_fts indexes subjects and bodies for search. The trigram tokenizer finds any
+	// substring of 3+ characters, case ignored, so a word stem finds its other forms too.
+	// Letters are never edited, only added and deleted, and the triggers follow both.
+	`CREATE VIRTUAL TABLE messages_fts USING fts5(subject, body,
+		content='messages', content_rowid='id', tokenize='trigram');
+	INSERT INTO messages_fts(messages_fts) VALUES('rebuild');
+	CREATE TRIGGER messages_fts_insert AFTER INSERT ON messages BEGIN
+		INSERT INTO messages_fts(rowid, subject, body) VALUES (new.id, new.subject, new.body);
+	END;
+	CREATE TRIGGER messages_fts_delete AFTER DELETE ON messages BEGIN
+		INSERT INTO messages_fts(messages_fts, rowid, subject, body) VALUES ('delete', old.id, old.subject, old.body);
+	END;`,
 }
 
 // inTx runs fn in a transaction and commits it when fn succeeds.
