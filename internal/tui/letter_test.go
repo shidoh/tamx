@@ -252,3 +252,9 @@ func TestClosedHeaderLine(t *testing.T) {
 	require.Equal(t, "Closed: by jack 2026-12-07 12:00: created db1", closedHeader(&api.Closure{By: "jack", At: at, Note: "created\ndb1"}))
 	require.Equal(t, "Closed: by jack 2026-12-07 12:00", closedHeader(&api.Closure{By: "jack", At: at}))
 }
+
+func TestTakenHeaderLine(t *testing.T) {
+	at := time.Date(2026, 12, 7, 12, 0, 0, 0, time.Local)
+	require.Equal(t, "Taken: by pete+cli.x 2026-12-07 12:00: on it", takenHeader(&api.Claim{By: "pete+cli.x", At: at, Note: "on it"}))
+	require.Equal(t, "Taken: by you 2026-12-07 12:00", takenHeader(&api.Claim{By: "sam", At: at, Mine: true}))
+}

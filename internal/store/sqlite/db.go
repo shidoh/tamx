@@ -141,6 +141,15 @@ var migrations = []string{
 		closed_at TEXT NOT NULL,
 		note      TEXT NOT NULL DEFAULT ''
 	);`,
+	// thread_claims holds who took a thread ("I'm on it"); closing the thread deletes the row.
+	`CREATE TABLE thread_claims (
+		thread_id      INTEGER PRIMARY KEY,
+		user_id        INTEGER NOT NULL REFERENCES users(id),
+		endpoint       TEXT NOT NULL DEFAULT '',
+		taken_at       TEXT NOT NULL,
+		note           TEXT NOT NULL DEFAULT '',
+		took_over_from TEXT NOT NULL DEFAULT ''
+	);`,
 }
 
 // inTx runs fn in a transaction and commits it when fn succeeds.

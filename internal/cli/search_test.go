@@ -57,3 +57,18 @@ func TestCloseAndReopenCommands(t *testing.T) {
 	require.Contains(t, mustRun(t, jackCfg, "reopen", "#1"), "Reopened thread acme#1.")
 	require.NotContains(t, mustRun(t, jackCfg, "inbox"), "[closed]")
 }
+
+func TestTakeAndDropCommands(t *testing.T) {
+	e := newEnv(t)
+	meCfg, _ := e.login(t, "me")
+	jackCfg, _ := e.login(t, "jack")
+	mustRun(t, meCfg, "send", "--to", "jack", "--subject", "need a db", "--body", "b", "--kind", "request")
+
+	require.Equal(t, "Took thread acme#1 as jack+cli.laptop.\n", mustRun(t, jackCfg, "take", "#1", "--note", "on it"))
+	_, err := run(t, meCfg, "take", "#1")
+	require.ErrorContains(t, err, "jack+cli.laptop took it at")
+	require.Contains(t, mustRun(t, meCfg, "inbox", "--folder", "Sent"), "[taken: jack+cli.laptop]")
+	require.Contains(t, mustRun(t, meCfg, "read", "#1"), "[tamx] Taken by jack+cli.laptop")
+	require.Equal(t, "Took thread acme#1 as me+cli.laptop. Taken over from jack+cli.laptop.\n", mustRun(t, meCfg, "take", "#1", "--force"))
+	require.Equal(t, "Dropped thread acme#1.\n", mustRun(t, meCfg, "drop", "#1"))
+}

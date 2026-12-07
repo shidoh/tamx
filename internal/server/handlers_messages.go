@@ -259,7 +259,7 @@ func apiHeaders(hs []store.Header) []api.Header {
 		out = append(out, api.Header{
 			ID: h.ID, ThreadID: h.ThreadID, InReplyTo: h.InReplyTo, From: h.From, Subject: h.Subject, Kind: string(h.Kind),
 			Read: h.Read, Folder: h.Folder, AttachmentCount: h.AttachmentCount, CreatedAt: h.CreatedAt,
-			Groups: h.Groups, To: h.To, Closed: h.Closed,
+			Groups: h.Groups, To: h.To, Closed: h.Closed, TakenBy: h.TakenBy,
 		})
 	}
 	return out
@@ -288,10 +288,20 @@ func (s *server) handleGet(w http.ResponseWriter, r *http.Request, u store.User)
 	if closure != nil {
 		closed = &api.Closure{By: closure.By, At: closure.At, Note: closure.Note}
 	}
+	claim, err := s.st.ThreadClaim(r.Context(), m.ThreadID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	var taken *api.Claim
+	if claim != nil {
+		c := apiClaim(*claim, u)
+		taken = &c
+	}
 	writeJSON(w, http.StatusOK, api.Message{
 		ID: m.ID, ThreadID: m.ThreadID, InReplyTo: m.InReplyTo, From: m.From, To: m.To,
 		Subject: m.Subject, Body: m.Body, Kind: string(m.Kind), Client: m.Client,
-		Attachments: atts, CreatedAt: m.CreatedAt, Closed: closed,
+		Attachments: atts, CreatedAt: m.CreatedAt, Closed: closed, Taken: taken,
 	})
 }
 
@@ -373,6 +383,42 @@ func (s *server) handleReopenThread(w http.ResponseWriter, r *http.Request, u st
 		return
 	}
 	if err := s.st.ReopenThread(r.Context(), u, id); err != nil {
+		s.fail(w, err)
+		return
+	}
+	noContent(w)
+}
+
+// apiClaim is a claim as user u sees it.
+func apiClaim(c store.Claim, u store.User) api.Claim {
+	return api.Claim{By: c.By, At: c.At, Note: c.Note, TookOverFrom: c.TookOverFrom, Mine: c.UserID == u.ID}
+}
+
+// handleTakeThread makes the caller, at their endpoint, the holder of the thread in the path.
+func (s *server) handleTakeThread(w http.ResponseWriter, r *http.Request, u store.User) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	in, ok := readJSON[api.TakeRequest](s, w, r)
+	if !ok {
+		return
+	}
+	c, err := s.st.TakeThread(r.Context(), u, endpointOf(r), id, in.Note, in.Force)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, apiClaim(c, u))
+}
+
+// handleDropThread releases the thread in the path.
+func (s *server) handleDropThread(w http.ResponseWriter, r *http.Request, u store.User) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.st.DropThread(r.Context(), u, id); err != nil {
 		s.fail(w, err)
 		return
 	}

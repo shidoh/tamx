@@ -240,6 +240,8 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+p+"/messages/{id}/read", s.authed(s.handleRead))
 	mux.HandleFunc("POST "+p+"/threads/{id}/close", s.authed(s.handleCloseThread))
 	mux.HandleFunc("POST "+p+"/threads/{id}/reopen", s.authed(s.handleReopenThread))
+	mux.HandleFunc("POST "+p+"/threads/{id}/take", s.authed(s.handleTakeThread))
+	mux.HandleFunc("POST "+p+"/threads/{id}/drop", s.authed(s.handleDropThread))
 	mux.HandleFunc("GET "+p+"/rules", s.authed(s.handleRulesList))
 	mux.HandleFunc("POST "+p+"/rules", s.authed(s.handleRulesAdd))
 	mux.HandleFunc("DELETE "+p+"/rules/{id}", s.authed(s.handleRulesDelete))
@@ -417,8 +419,11 @@ func classifyError(err error) (e apiError, ok bool) {
 	var (
 		unknown *store.UnknownRecipientsError
 		tooBig  *http.MaxBytesError
+		taken   *store.TakenError
 	)
 	switch {
+	case errors.As(err, &taken):
+		return apiError{http.StatusConflict, api.CodeTaken, api.CodeTaken + ": " + taken.Error()}, true
 	case errors.As(err, &unknown):
 		return apiError{http.StatusUnprocessableEntity, api.CodeUnknownRecipients, unknown.Error()}, true
 	case errors.As(err, &tooBig), errors.Is(err, blob.ErrTooLarge):

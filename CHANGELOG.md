@@ -32,6 +32,11 @@ first: an older server has no such settings and refuses `tamx admin group post` 
   its requests, and reading one of its letters says who closed it and asks the agent to leave it
   alone; `tamx inbox --open` leaves closed threads out. A new letter in the thread opens it again;
   `tamx reopen` does it by hand. The agent has the `close` and `reopen` tools and `open` in `inbox`.
+- Taking threads: `tamx take LETTER --note "…"` tells everyone in the thread you are on it, so a
+  request to a group is worked on once. The first to take a thread gets it; others are refused with
+  who holds it, unless `--force` takes it over. Lists mark it `[taken: …]`, and reading its letters
+  tells other agents not to start it. `tamx drop` releases it, and closing the thread does too. The
+  agent has the `take` and `drop` tools and is told to take a group request before starting on it.
 - Hidden members: `tamx admin group hide-members GROUP` (or the group's page in the web UI) keeps the
   member list to the group's members, its managers and administrators. Others still see the group,
   who may write, its managers and the number of members. `show-members` undoes it.

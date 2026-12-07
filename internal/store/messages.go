@@ -120,8 +120,29 @@ type Closure struct {
 	Note string
 }
 
-// MaxCloseNoteRunes caps the note that says why a thread was closed.
-const MaxCloseNoteRunes = 300
+// Claim says who took a thread (name, or name+endpoint), when, and their note; TookOverFrom
+// names the holder it was taken from with force. UserID is the holder's id.
+type Claim struct {
+	By, Note, TookOverFrom string
+	At                     time.Time
+	UserID                 int64
+}
+
+// TakenError refuses to take a thread someone else holds.
+type TakenError struct {
+	Claim Claim
+}
+
+func (e *TakenError) Error() string {
+	msg := fmt.Sprintf("%s took it at %s", e.Claim.By, e.Claim.At.UTC().Format(time.RFC3339))
+	if e.Claim.Note != "" {
+		msg += fmt.Sprintf(" (note: %q)", e.Claim.Note)
+	}
+	return msg + "; take it over (force) only if they are not on it"
+}
+
+// MaxThreadNoteRunes caps the note that says why a thread was closed or taken.
+const MaxThreadNoteRunes = 300
 
 // MinSearchRunes is the shortest word a search can look for.
 const MinSearchRunes = 3
@@ -129,7 +150,9 @@ const MinSearchRunes = 3
 // Header is the list-view summary of a message.
 type Header struct {
 	// Closed: the letter's thread is closed (see Closure).
-	Closed          bool
+	Closed bool
+	// TakenBy is who holds the letter's thread (see Claim), "" when nobody does.
+	TakenBy         string
 	ID, ThreadID    int64
 	InReplyTo       *int64 // the letter this one answers; nil for the first letter of a thread
 	From, Subject   string

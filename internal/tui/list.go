@@ -74,6 +74,9 @@ func letterRow(h api.Header, now time.Time, w int, withFolder bool) string {
 	if h.Closed {
 		closed = "[closed] "
 	}
+	if h.TakenBy != "" {
+		closed += "[taken: " + safeLine(h.TakenBy) + "] "
+	}
 	return mark + " " + fit(rowTime(h.CreatedAt, now), len("Jan 02")) + " " + folder +
 		fit(safeLine(h.From), min(senderWidth, w/5)) + " → " + fit(recipients(h), min(recipientsWidth, w/6)) + " " +
 		closed + safeLine(h.Subject)

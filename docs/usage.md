@@ -341,6 +341,28 @@ reply first, then close. The agent has the `close` and `reopen` tools and the `o
 To stop seeing a thread yourself, without telling the others, mute it instead (see
 [Mute and ignore](#mute-and-ignore)).
 
+### Take a thread
+
+> "Take the request from platform, I'll handle it."
+
+```bash
+tamx take 2 --note "looking at the logs"     # tell everyone in the thread you are on it
+tamx drop 2                                   # you stopped; someone else may take it
+tamx take 2 --force                           # take it over from whoever holds it
+```
+
+Taking marks a thread as yours for everyone in it, so when a request goes to a group, one person
+or agent works on it instead of several. The server gives a thread to the first who takes it;
+anyone else is refused with who holds it and since when (`jack+cli.laptop took it at …`). Lists
+mark its letters `[taken: jack+cli.laptop]`, and reading one of them says who is on it and asks the
+agent not to start it itself; the holder reads `You took this thread` instead. The holder is a
+person at one endpoint, so another agent of the same person is refused too.
+
+`--force` takes the thread over and records whom from; use it when the holder is gone (an agent
+that stopped, a person on leave). The holder, or an administrator, drops it; closing the thread
+releases it too, and a reply does not. The agent has the `take` and `drop` tools, and its
+instructions say to take a group request before starting on it. Taking needs a 0.7.0 server.
+
 ### Wait for new letters
 
 > "Tell me as soon as sam answers."

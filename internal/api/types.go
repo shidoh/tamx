@@ -37,6 +37,7 @@ const (
 	CodeInternal          = "internal"
 	CodeGroupLetter       = "group_letter"
 	CodeTooManyWatches    = "too_many_watches"
+	CodeTaken             = "taken"
 )
 
 // ErrorBody is the payload of every error response: {"error":{"code","message"}}.
@@ -147,9 +148,10 @@ type Header struct {
 	Folder          string    `json:"folder"`
 	AttachmentCount int       `json:"attachment_count"`
 	CreatedAt       time.Time `json:"created_at"`
-	To              []string  `json:"to,omitempty"`     // recipients as the sender wrote them
-	Groups          []string  `json:"groups,omitempty"` // groups among the recipients
-	Closed          bool      `json:"closed,omitempty"` // the letter's thread is closed
+	To              []string  `json:"to,omitempty"`       // recipients as the sender wrote them
+	Groups          []string  `json:"groups,omitempty"`   // groups among the recipients
+	Closed          bool      `json:"closed,omitempty"`   // the letter's thread is closed
+	TakenBy         string    `json:"taken_by,omitempty"` // who holds the letter's thread
 }
 
 // MessageList answers GET /api/v1/messages.
@@ -183,6 +185,24 @@ type Message struct {
 	CreatedAt   time.Time       `json:"created_at"`
 	// Closed says who closed the letter's thread, when and why; absent while it is open.
 	Closed *Closure `json:"closed,omitempty"`
+	// Taken says who holds the letter's thread; absent while nobody does.
+	Taken *Claim `json:"taken,omitempty"`
+}
+
+// Claim is who took a thread (name or name+endpoint), when, their note, whom it was taken
+// over from, and whether the asker holds it.
+type Claim struct {
+	By           string    `json:"by"`
+	At           time.Time `json:"at"`
+	Note         string    `json:"note,omitempty"`
+	TookOverFrom string    `json:"took_over_from,omitempty"`
+	Mine         bool      `json:"mine,omitempty"`
+}
+
+// TakeRequest is the body of POST /api/v1/threads/{id}/take; Force takes it over from its holder.
+type TakeRequest struct {
+	Note  string `json:"note,omitempty"`
+	Force bool   `json:"force,omitempty"`
 }
 
 // Closure is how a thread was closed.
