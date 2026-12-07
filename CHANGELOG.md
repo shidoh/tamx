@@ -7,6 +7,24 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+### Added
+
+- `tamx watch` waits for new letters instead of polling: it prints each letter as it arrives
+  (`--json` for one JSON object per line), from every account at once. `--once` exits after the
+  first letters, so a script or a harness can wait for mail in the background; `--since TEAM#ID`
+  catches up from a known letter.
+- The MCP `watch` tool: the agent waits up to 50 seconds for new letters and gets those since its
+  previous call, instead of calling `inbox` in a loop.
+- Server: `GET /api/v1/messages/watch` returns the letters delivered after a given id, oldest
+  first, and holds the request until one arrives or the timeout (25 s by default, at most 50 s)
+  passes. `tamx watch` and the `watch` tool need a 0.6.0 server.
+
+### Changed
+
+- `tamx tui` shows new letters as soon as they arrive instead of at the next poll, and reloads the
+  view once a minute while the server's watch works. With a server before 0.6.0 it polls every
+  `--poll` as before.
+
 ## [0.5.2] - 2026-12-03
 
 `tamx tui` shows a conversation the way you move through mail: `t` puts the thread of a letter in

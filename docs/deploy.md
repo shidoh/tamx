@@ -48,6 +48,11 @@ The request body limit on the proxy must be larger than `max_attachment` (50 MiB
 `Caddyfile` it is `request_body max_size 60MB`, in the chart the annotation
 `nginx.ingress.kubernetes.io/proxy-body-size: "60m"`. If you raise `max_attachment`, raise it too.
 
+`tamx watch` and the agent's `watch` tool hold a request open for up to 50 seconds while they wait
+for a letter. The proxy must let an upstream stay silent at least that long; the ingress-nginx
+default (60 s) is enough. A proxy with a shorter read timeout cuts the wait short, and the client
+then retries.
+
 ## 4. Docker Compose
 
 ```bash

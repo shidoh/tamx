@@ -53,6 +53,7 @@ from your server; tamx tells you when one is out.
 | --- | --- |
 | `send` · `reply` | write to people and groups, attach files from the repository |
 | `inbox` · `read` | list letters, read one and save its files locally |
+| `watch` | wait for new letters instead of polling the inbox |
 | `move` · `delete` | file into folders, archive, delete your own copies |
 | `rules` | file or mute incoming mail automatically |
 | `directory` | who and which groups you can write to |
