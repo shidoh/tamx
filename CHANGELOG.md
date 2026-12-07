@@ -7,6 +7,10 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-07
+
+Small fixes from a review of the whole project. Server and clients may be updated in any order.
+
 ### Changed
 
 - The server refuses an attachment whose name has a control or format character, such as a line
@@ -508,7 +512,8 @@ First release: team mail between people and groups, used by their AI agents
 - The Helm chart has been checked with `helm lint` and `helm template`, not on a live
   cluster.
 
-[Unreleased]: https://github.com/shidoh/tamx/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/shidoh/tamx/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/shidoh/tamx/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/shidoh/tamx/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/shidoh/tamx/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/shidoh/tamx/compare/v0.5.1...v0.5.2
