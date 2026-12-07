@@ -87,8 +87,8 @@ func TestCLIAccountsSendInboxRead(t *testing.T) {
 
 	out, err = run(t, cfgPath, "directory")
 	require.NoError(t, err)
-	require.Contains(t, out, "Account work (acme):\nUsers: ")
-	require.Contains(t, out, "Account home (fam):\nUsers: ")
+	require.Contains(t, out, "Account work (acme):\nUsers:\n  jack\n")
+	require.Contains(t, out, "Account home (fam):\nUsers:\n  jack (cli.laptop)\n")
 
 	out, err = run(t, cfgPath, "move", "--to-folder", "Archive", "fam#2")
 	require.NoError(t, err)

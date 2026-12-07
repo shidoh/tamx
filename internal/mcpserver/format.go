@@ -286,7 +286,8 @@ func FormatRules(rs []api.Rule) string {
 	return strings.Join(lines, "\n")
 }
 
-// FormatDirectory renders users (with their endpoints) and groups (with open flag and managers).
+// FormatDirectory renders users (with their endpoints) and groups (open or closed, managers,
+// members), one per line under each heading.
 func FormatDirectory(d api.Directory) string {
 	users := make([]string, len(d.Users))
 	for i, u := range d.Users {
@@ -300,22 +301,31 @@ func FormatDirectory(d api.Directory) string {
 		groups = append(groups, formatGroup(name, members, d.GroupInfo[name]))
 	}
 	sort.Strings(groups)
-	return fmt.Sprintf("Users: %s\nGroups: %s", strings.Join(users, ", "), strings.Join(groups, ", "))
+	return directorySection("Users", users) + "\n" + directorySection("Groups", groups)
 }
 
-// formatGroup renders "name (open; managers: a, b; member, member)", leaving out what is absent.
+// directorySection renders "Title:" and one indented line per entry, or "Title: none".
+func directorySection(title string, entries []string) string {
+	if len(entries) == 0 {
+		return title + ": none"
+	}
+	return title + ":\n  " + strings.Join(entries, "\n  ")
+}
+
+// formatGroup renders "name (open|closed; managers: a, b): member, member" or ": no members".
 func formatGroup(name string, members []string, meta api.GroupMeta) string {
-	var parts []string
+	kind := "closed"
 	if meta.Open {
-		parts = append(parts, "open")
+		kind = "open"
 	}
 	if len(meta.Managers) > 0 {
-		parts = append(parts, "managers: "+cleanAll(meta.Managers))
+		kind += "; managers: " + cleanAll(meta.Managers)
 	}
-	if len(members) > 0 || len(parts) == 0 {
-		parts = append(parts, cleanAll(members))
+	list := "no members"
+	if len(members) > 0 {
+		list = cleanAll(members)
 	}
-	return fmt.Sprintf("%s (%s)", clean(name), strings.Join(parts, "; "))
+	return fmt.Sprintf("%s (%s): %s", clean(name), kind, list)
 }
 
 // FormatUnavailable renders the lines of accounts that did not answer.

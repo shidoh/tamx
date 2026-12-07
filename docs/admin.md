@@ -106,7 +106,7 @@ tamx admin group delete backend           # members and managers are removed; se
 ```
 
 A letter to a group reaches each member as of the time of sending; people who join later do not see
-older letters. `tamx directory` shows groups as `backend (open; managers: jack; jack, pete)`.
+older letters. `tamx directory` shows a group as `backend (open; managers: jack): jack, pete`.
 
 ### Group managers
 

@@ -221,7 +221,7 @@ func TestMoveRulesDirectory(t *testing.T) {
 
 	text, isErr := call(t, me, "directory", nil)
 	require.False(t, isErr, text)
-	require.Contains(t, text, "Users: ")
+	require.Contains(t, text, "Users:\n  jack\n  me\nGroups: none")
 	require.Contains(t, text, "jack")
 
 	text, _ = call(t, me, "send", map[string]any{"to": []string{"jack"}, "subject": "a", "body": "b"})
