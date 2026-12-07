@@ -79,6 +79,40 @@ func addTools(s *mcp.Server, t *tools, o options) {
 		addRulesTool(s, t)
 	}
 	mcp.AddTool(s, &mcp.Tool{Name: "directory", Description: "List users (with their endpoints) and groups you can write to, for every account unless account is given."}, t.directory)
+	mcp.AddTool(s, &mcp.Tool{Name: "close", Description: "Close the thread of a letter (team#id) for everyone in it: the matter is settled, so their agents leave it alone. note says why. Close a thread when its question is answered or its work is done; a new letter in it opens it again."}, t.closeThread)
+	mcp.AddTool(s, &mcp.Tool{Name: "reopen", Description: "Open a closed thread (team#id of any of its letters) again."}, t.reopenThread)
+}
+
+type closeIn struct {
+	ID   string `json:"id" jsonschema:"any letter of the thread, team#id"`
+	Note string `json:"note,omitempty" jsonschema:"why it is closed, shown to everyone in the thread (up to 300 characters)"`
+}
+
+func (t *tools) closeThread(ctx context.Context, _ *mcp.CallToolRequest, in closeIn) (*mcp.CallToolResult, any, error) {
+	return t.threadState(ctx, in.ID, func(ctx context.Context, c *client.Client, id int64) error {
+		return c.CloseThread(ctx, id, in.Note)
+	}, "Closed thread %s.")
+}
+
+func (t *tools) reopenThread(ctx context.Context, _ *mcp.CallToolRequest, in readIn) (*mcp.CallToolResult, any, error) {
+	return t.threadState(ctx, in.ID, func(ctx context.Context, c *client.Client, id int64) error {
+		return c.ReopenThread(ctx, id)
+	}, "Reopened thread %s.")
+}
+
+// threadState applies change to the thread of letter ref and reports done (one %s: the ref).
+func (t *tools) threadState(ctx context.Context, ref string, change func(context.Context, *client.Client, int64) error, done string) (*mcp.CallToolResult, any, error) {
+	t.fillTeams(ctx)
+	c, acc, id, err := t.set.ForRef(ref, "")
+	if err != nil {
+		return fail("%v", err), nil, nil
+	}
+	callCtx, cancel := apiCall(ctx)
+	defer cancel()
+	if err := change(callCtx, c, id); err != nil {
+		return t.apiFail(acc.Name, err), nil, nil
+	}
+	return text(fmt.Sprintf(done, Ref(acc.Team, id))), nil, nil
 }
 
 func addRulesTool(s *mcp.Server, t *tools) {
@@ -280,6 +314,7 @@ type inboxIn struct {
 	All      bool   `json:"all,omitempty" jsonschema:"also show letters sent to your other endpoints"`
 	Limit    int    `json:"limit,omitempty" jsonschema:"maximum letters to show (default 20)"`
 	Account  string `json:"account,omitempty" jsonschema:"list only this account; empty means all accounts, newest first"`
+	Open     bool   `json:"open,omitempty" jsonschema:"leave out letters of closed threads"`
 	Search   string `json:"search,omitempty" jsonschema:"only letters whose subject or body contains every word (3+ characters each, case ignored, any part of a word); searches every folder unless folder is given"`
 }
 
@@ -306,7 +341,7 @@ func (t *tools) inbox(ctx context.Context, _ *mcp.CallToolRequest, in inboxIn) (
 	if limit <= 0 {
 		limit = defaultLimit
 	}
-	opts := client.ListOptions{Folder: folder, Unread: in.Unread, Awaiting: in.Awaiting, From: in.From, Limit: limit, All: in.All, Search: in.Search}
+	opts := client.ListOptions{Folder: folder, Unread: in.Unread, Awaiting: in.Awaiting, From: in.From, Limit: limit, All: in.All, Search: in.Search, Open: in.Open}
 	if in.Account == "" && !t.set.Single() {
 		hs, totals, failed, err := t.set.List(ctx, opts)
 		if err != nil {

@@ -246,3 +246,9 @@ func TestLetterScrollsWithinItsLines(t *testing.T) {
 	m, _ = send(t, m, tea.KeyPressMsg{Code: tea.KeyUp})
 	require.NotContains(t, m.View().Content, "line 50", "one key up moves back from the end, however far down was pressed")
 }
+
+func TestClosedHeaderLine(t *testing.T) {
+	at := time.Date(2026, 12, 7, 12, 0, 0, 0, time.Local)
+	require.Equal(t, "Closed: by jack 2026-12-07 12:00: created db1", closedHeader(&api.Closure{By: "jack", At: at, Note: "created\ndb1"}))
+	require.Equal(t, "Closed: by jack 2026-12-07 12:00", closedHeader(&api.Closure{By: "jack", At: at}))
+}

@@ -238,6 +238,8 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+p+"/messages/delete", s.authed(s.handleDelete))
 	mux.HandleFunc("GET "+p+"/messages/{id}", s.authed(s.handleGet))
 	mux.HandleFunc("POST "+p+"/messages/{id}/read", s.authed(s.handleRead))
+	mux.HandleFunc("POST "+p+"/threads/{id}/close", s.authed(s.handleCloseThread))
+	mux.HandleFunc("POST "+p+"/threads/{id}/reopen", s.authed(s.handleReopenThread))
 	mux.HandleFunc("GET "+p+"/rules", s.authed(s.handleRulesList))
 	mux.HandleFunc("POST "+p+"/rules", s.authed(s.handleRulesAdd))
 	mux.HandleFunc("DELETE "+p+"/rules/{id}", s.authed(s.handleRulesDelete))

@@ -72,6 +72,11 @@ func (d *DB) CreateMessage(ctx context.Context, m store.NewMessage, route store.
 	if err := insertMessage(ctx, tx, &msg, m.SenderID, m.SenderEndpoint, threadID); err != nil {
 		return model.Message{}, err
 	}
+	if m.InReplyTo != nil { // a new letter in a closed thread opens it again
+		if _, err := tx.ExecContext(ctx, `DELETE FROM thread_states WHERE thread_id=?`, msg.ThreadID); err != nil {
+			return model.Message{}, fmt.Errorf("reopen thread %d: %w", msg.ThreadID, err)
+		}
+	}
 	if m.IdempotencyKey != "" {
 		if err := rememberKey(ctx, tx, m.SenderID, m.IdempotencyKey, msg.ID); err != nil {
 			return model.Message{}, err
@@ -261,11 +266,14 @@ func listSQL(userID int64, q store.ListQuery) (string, []any) {
 	return sb.String(), args
 }
 
+// closedExpr says whether the thread of letter m is closed.
+const closedExpr = `EXISTS (SELECT 1 FROM thread_states ts WHERE ts.thread_id=m.thread_id)`
+
 // listCols is the column list every listing selects, in the order listMessages scans it;
 // the two %s are the is_read and folder expressions.
 var listCols = `SELECT m.id, m.thread_id, ` + fromExpr("su") + `, m.subject, m.kind, %s AS is_read, %s AS folder,
 		(SELECT COUNT(*) FROM attachments a WHERE a.message_id=m.id), m.created_at, m.recipients_json,
-		m.in_reply_to
+		m.in_reply_to, ` + closedExpr + ` AS closed
 		FROM messages m JOIN users su ON su.id=m.sender_id `
 
 // listFilterSQL builds the listing query without paging (BeforeID, ORDER BY, LIMIT); order is
@@ -318,7 +326,7 @@ func sentSQL(userID int64, q store.ListQuery) (string, []any) {
 	args := []any{userID}
 	if q.Awaiting {
 		// A request awaits an answer from someone else; letters only to oneself never do.
-		sb.WriteString(` AND m.kind='request' AND NOT EXISTS (
+		sb.WriteString(` AND m.kind='request' AND NOT ` + closedExpr + ` AND NOT EXISTS (
 			SELECT 1 FROM messages r WHERE r.thread_id=m.thread_id AND r.id>m.id AND r.sender_id<>m.sender_id)
 			AND EXISTS (SELECT 1 FROM json_each(m.recipients_json) j
 				WHERE j.value<>su.name AND substr(j.value, 1, length(su.name)+1)<>su.name||'+')`)
@@ -364,6 +372,9 @@ func withFilters(sb *strings.Builder, args []any, q store.ListQuery) (string, []
 	if q.Thread != 0 {
 		sb.WriteString(` AND m.thread_id=?`)
 		args = append(args, q.Thread)
+	}
+	if q.OpenOnly {
+		sb.WriteString(` AND NOT ` + closedExpr)
 	}
 	if len(searchWords(q.Search)) > 0 {
 		sb.WriteString(` AND m.id IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?)`)
@@ -485,7 +496,7 @@ func listMessages(ctx context.Context, db queryer, userID int64, q store.ListQue
 			replyTo sql.NullInt64
 		)
 		if err := rows.Scan(&h.ID, &h.ThreadID, &h.From, &h.Subject, &kind, &h.Read, &h.Folder,
-			&h.AttachmentCount, &created, &toJSON, &replyTo); err != nil {
+			&h.AttachmentCount, &created, &toJSON, &replyTo, &h.Closed); err != nil {
 			return nil, err
 		}
 		if replyTo.Valid {

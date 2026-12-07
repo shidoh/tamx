@@ -27,6 +27,11 @@ first: an older server has no such settings and refuses `tamx admin group post` 
 - `tamx pending` lists your requests nobody has answered yet (as `tamx inbox --awaiting`), and in
   this view each line now says how long the request has waited (`waiting 5h`, `waiting 3d`); the
   agent's `inbox` with `awaiting` says it too.
+- Closing threads: `tamx close LETTER --note "…"` marks the matter settled for everyone in the
+  thread (anyone in it, or an administrator, may). Lists mark its letters `[closed]`, `pending` drops
+  its requests, and reading one of its letters says who closed it and asks the agent to leave it
+  alone; `tamx inbox --open` leaves closed threads out. A new letter in the thread opens it again;
+  `tamx reopen` does it by hand. The agent has the `close` and `reopen` tools and `open` in `inbox`.
 - Hidden members: `tamx admin group hide-members GROUP` (or the group's page in the web UI) keeps the
   member list to the group's members, its managers and administrators. Others still see the group,
   who may write, its managers and the number of members. `show-members` undoes it.

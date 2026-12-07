@@ -109,13 +109,27 @@ type ListQuery struct {
 	// Search keeps letters whose subject or body contains every word of it, case ignored;
 	// each word needs MinSearchRunes characters.
 	Search string
+	// OpenOnly leaves out letters of closed threads.
+	OpenOnly bool
 }
+
+// Closure says who closed a thread, when, and why (Note may be empty).
+type Closure struct {
+	By   string
+	At   time.Time
+	Note string
+}
+
+// MaxCloseNoteRunes caps the note that says why a thread was closed.
+const MaxCloseNoteRunes = 300
 
 // MinSearchRunes is the shortest word a search can look for.
 const MinSearchRunes = 3
 
 // Header is the list-view summary of a message.
 type Header struct {
+	// Closed: the letter's thread is closed (see Closure).
+	Closed          bool
 	ID, ThreadID    int64
 	InReplyTo       *int64 // the letter this one answers; nil for the first letter of a thread
 	From, Subject   string

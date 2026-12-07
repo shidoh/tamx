@@ -97,6 +97,8 @@ type ListOptions struct {
 	Thread   int64
 	// Search keeps letters whose subject or body contains every word, case ignored.
 	Search string
+	// Open leaves out letters of closed threads.
+	Open bool
 }
 
 func (o ListOptions) query() url.Values {
@@ -106,6 +108,9 @@ func (o ListOptions) query() url.Values {
 	}
 	if o.Search != "" {
 		v.Set("q", o.Search)
+	}
+	if o.Open {
+		v.Set("open", "true")
 	}
 	if o.Unread {
 		v.Set("unread", "true")
@@ -414,4 +419,20 @@ func (c *Client) AddRule(ctx context.Context, r api.Rule) (api.Rule, error) {
 // DeleteRule removes a filing rule.
 func (c *Client) DeleteRule(ctx context.Context, id int64) error {
 	return c.do(ctx, http.MethodDelete, "/rules/"+strconv.FormatInt(id, 10), nil, nil)
+}
+
+// CloseThread closes the thread of letter id for everyone in it, with an optional note on why.
+func (c *Client) CloseThread(ctx context.Context, id int64, note string) error {
+	if err := c.requireSince(ctx, featureClose, CloseSince); err != nil {
+		return err
+	}
+	return c.do(ctx, http.MethodPost, fmt.Sprintf("/threads/%d/close", id), api.CloseRequest{Note: note}, nil)
+}
+
+// ReopenThread opens the thread of letter id again.
+func (c *Client) ReopenThread(ctx context.Context, id int64) error {
+	if err := c.requireSince(ctx, featureClose, CloseSince); err != nil {
+		return err
+	}
+	return c.do(ctx, http.MethodPost, fmt.Sprintf("/threads/%d/reopen", id), nil, nil)
 }

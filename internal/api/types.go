@@ -149,6 +149,7 @@ type Header struct {
 	CreatedAt       time.Time `json:"created_at"`
 	To              []string  `json:"to,omitempty"`     // recipients as the sender wrote them
 	Groups          []string  `json:"groups,omitempty"` // groups among the recipients
+	Closed          bool      `json:"closed,omitempty"` // the letter's thread is closed
 }
 
 // MessageList answers GET /api/v1/messages.
@@ -180,6 +181,20 @@ type Message struct {
 	Client      string          `json:"client"`
 	Attachments []AttachmentRef `json:"attachments"`
 	CreatedAt   time.Time       `json:"created_at"`
+	// Closed says who closed the letter's thread, when and why; absent while it is open.
+	Closed *Closure `json:"closed,omitempty"`
+}
+
+// Closure is how a thread was closed.
+type Closure struct {
+	By   string    `json:"by"`
+	At   time.Time `json:"at"`
+	Note string    `json:"note,omitempty"`
+}
+
+// CloseRequest is the body of POST /api/v1/threads/{id}/close; id is any letter of the thread.
+type CloseRequest struct {
+	Note string `json:"note,omitempty"`
 }
 
 // IDRange is the letter numbers From..To, both included.

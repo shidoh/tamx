@@ -21,6 +21,8 @@ const (
 	WatchSince = "0.6.0"
 	// SearchSince added q= to listings; an older server ignores it and lists every letter.
 	SearchSince = "0.7.0"
+	// CloseSince added closing threads (POST /threads/{id}/close and /reopen).
+	CloseSince = "0.7.0"
 )
 
 // Names of those features in errors.
@@ -30,6 +32,7 @@ const (
 	featureThread = "threads"
 	featureWatch  = "watch"
 	featureSearch = "search"
+	featureClose  = "closing threads"
 )
 
 // maxVersionRunes caps a server-sourced version quoted in an error.
