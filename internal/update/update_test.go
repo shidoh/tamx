@@ -132,7 +132,11 @@ func TestStageRemovesFileOnError(t *testing.T) {
 func TestCleanOld(t *testing.T) {
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "tamx.exe")
-	for _, name := range []string{"tamx.exe", "tamx.exe.old-1", ".tamx-update-fresh", ".tamx-update-stale", "other"} {
+	// The user's own files that merely start like a moved-aside binary must stay.
+	decoys := []string{"tamx.exe.old", "tamx.exe.older", "tamx.exe.old-notes", "tamx.exe.old-", "tamx.exe.old-12x"}
+	moved := []string{"tamx.exe.old-1", "tamx.exe.old-1733000000000000000"}
+	names := append([]string{"tamx.exe", ".tamx-update-fresh", ".tamx-update-stale", "other"}, moved...)
+	for _, name := range append(names, decoys...) {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, name), nil, 0o644))
 	}
 	old := time.Now().Add(-2 * time.Hour)
@@ -144,5 +148,5 @@ func TestCleanOld(t *testing.T) {
 	for _, e := range entries {
 		left = append(left, e.Name())
 	}
-	require.ElementsMatch(t, []string{"tamx.exe", ".tamx-update-fresh", "other"}, left)
+	require.ElementsMatch(t, append([]string{"tamx.exe", ".tamx-update-fresh", "other"}, decoys...), left)
 }

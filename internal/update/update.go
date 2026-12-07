@@ -174,7 +174,7 @@ func CleanOld(exe string) {
 	for _, e := range entries {
 		name := e.Name()
 		switch {
-		case strings.HasPrefix(name, base+oldSuffix):
+		case isMovedAside(name, base):
 			_ = os.Remove(filepath.Join(dir, name))
 		case strings.HasPrefix(name, stagePrefix):
 			if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) > staleStage {
@@ -182,6 +182,21 @@ func CleanOld(exe string) {
 			}
 		}
 	}
+}
+
+// isMovedAside reports whether name is exactly what Replace calls a binary it moved
+// aside, <base>.old-<digits>, so a user's own file like tamx.old-notes is never removed.
+func isMovedAside(name, base string) bool {
+	digits, ok := strings.CutPrefix(name, base+oldSuffix+"-")
+	if !ok || digits == "" {
+		return false
+	}
+	for _, r := range digits {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // staleStage is how old a staged download must be to count as abandoned.
