@@ -67,7 +67,7 @@ func TestRulesToolDescriptionAsksForConfirmation(t *testing.T) {
 	e := newEnv(t)
 	res, err := e.session(t, "me").ListTools(context.Background(), nil)
 	require.NoError(t, err)
-	require.Len(t, res.Tools, 9)
+	require.Len(t, res.Tools, 10)
 	var desc string
 	for _, tool := range res.Tools {
 		if tool.Name == "rules" {

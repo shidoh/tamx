@@ -130,7 +130,7 @@ func TestToolsList(t *testing.T) {
 	for _, tool := range res.Tools {
 		names = append(names, tool.Name)
 	}
-	require.ElementsMatch(t, []string{"send", "reply", "inbox", "read", "move", "delete", "rules", "directory", "thread"}, names)
+	require.ElementsMatch(t, []string{"send", "reply", "inbox", "read", "move", "delete", "rules", "directory", "thread", "watch"}, names)
 }
 
 func TestSendReadFlow(t *testing.T) {

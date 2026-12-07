@@ -43,6 +43,7 @@ type tools struct {
 
 	mu        sync.Mutex
 	maxAttach map[string]int64 // by account name
+	cursors   map[string]int64 // by account and filters (cursorKey): where the next watch continues
 }
 
 // New builds the MCP server over the accounts of set. clientName is recorded as the letters' Client field.
@@ -54,7 +55,7 @@ func New(set *accounts.Set, g *fileguard.Guard, inboxDir, clientName string, opt
 	if clientName == "" {
 		clientName = "mcp"
 	}
-	t := &tools{set: set, guard: g, inboxDir: inboxDir, clientTag: clientName, noAttachments: o.noAttachments, maxAttach: map[string]int64{}}
+	t := &tools{set: set, guard: g, inboxDir: inboxDir, clientTag: clientName, noAttachments: o.noAttachments, maxAttach: map[string]int64{}, cursors: map[string]int64{}}
 	s := mcp.NewServer(&mcp.Implementation{Name: "tamx", Version: Version}, nil)
 	addTools(s, t, o)
 	if o.notice != nil {
@@ -71,6 +72,7 @@ func addTools(s *mcp.Server, t *tools, o options) {
 	mcp.AddTool(s, &mcp.Tool{Name: "inbox", Description: "List letter headers from other people (folder Inbox by default), from all your accounts unless account is given. Letters sent to another of your endpoints are hidden unless all=true. awaiting=true shows requests still waiting for an answer."}, t.inbox)
 	mcp.AddTool(s, &mcp.Tool{Name: "read", Description: readDesc}, t.read)
 	mcp.AddTool(s, &mcp.Tool{Name: "thread", Description: threadDesc}, t.thread)
+	mcp.AddTool(s, &mcp.Tool{Name: "watch", Description: watchDesc}, t.watch)
 	mcp.AddTool(s, &mcp.Tool{Name: "move", Description: "Move letters to a folder (Inbox, Archive or your own folder; Sent is virtual). A range team#4-8 moves your letters in it and skips other numbers."}, t.move)
 	mcp.AddTool(s, &mcp.Tool{Name: "delete", Description: "Delete your own copies of letters addressed to you personally (team#id, or a range team#4-8 that skips other numbers). Show the letters to the user and get their confirmation first: deleting cannot be undone. Group letters cannot be deleted: archive them with move."}, t.delete)
 	if !o.noRules {
