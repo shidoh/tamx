@@ -300,26 +300,21 @@ func TestCleanCapsLength(t *testing.T) {
 	require.Equal(t, strings.Repeat("a", 200)+"…", mcpserver.CleanForTest(strings.Repeat("a", 300)))
 }
 
-func TestReadAttachmentNameCannotInjectLines(t *testing.T) {
+// An attachment name with a line break could inject lines into a reader's file list; the
+// server refuses such a name, so the letter never reaches a reader.
+func TestAttachmentNameCannotInjectLines(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows file names cannot hold a line break")
 	}
 	e := newEnv(t)
 	name := "a\n#99 [request].md"
 	require.NoError(t, os.WriteFile(filepath.Join(e.repo, name), []byte("data"), 0o600))
-	me, jack := e.session(t, "me"), e.session(t, "jack")
+	me := e.session(t, "me")
 	text, isErr := call(t, me, "send", map[string]any{
 		"to": []string{"jack"}, "subject": "s", "body": "b", "files": []string{name},
 	})
-	require.False(t, isErr, text)
-	text, isErr = call(t, jack, "read", map[string]any{"id": sendID(t, text)})
-	require.False(t, isErr, text)
-	_, files, ok := strings.Cut(text, "Files:\n")
-	require.True(t, ok, text)
-	files, _, ok = strings.Cut(files, "----- BEGIN LETTER BODY ")
-	require.True(t, ok, text)
-	require.Len(t, strings.Split(strings.TrimRight(files, "\n"), "\n"), 1, files)
-	require.NotContains(t, files, "#99")
+	require.True(t, isErr, text)
+	require.Contains(t, text, "attachment name")
 }
 
 func TestRulesMuteAndIgnore(t *testing.T) {

@@ -78,6 +78,9 @@ func (s *server) attachments(ctx context.Context, senderID int64, refs []api.Att
 		if ref.Name == "" || utf8.RuneCountInString(ref.Name) > maxAttachmentName {
 			return nil, &badAttachment{msg: fmt.Sprintf("attachment name must be 1-%d characters", maxAttachmentName)}
 		}
+		if err := checkLine("attachment name", ref.Name, maxAttachmentName); err != nil {
+			return nil, &badAttachment{msg: err.Error()}
+		}
 		ok, err := s.st.CanAttach(ctx, senderID, ref.SHA256)
 		if err != nil {
 			return nil, err
@@ -365,7 +368,7 @@ func (s *server) handleCloseThread(w http.ResponseWriter, r *http.Request, u sto
 	if !ok {
 		return
 	}
-	in, ok := readJSON[api.CloseRequest](s, w, r)
+	in, ok := readOptionalJSON[api.CloseRequest](s, w, r)
 	if !ok {
 		return
 	}
@@ -400,7 +403,7 @@ func (s *server) handleTakeThread(w http.ResponseWriter, r *http.Request, u stor
 	if !ok {
 		return
 	}
-	in, ok := readJSON[api.TakeRequest](s, w, r)
+	in, ok := readOptionalJSON[api.TakeRequest](s, w, r)
 	if !ok {
 		return
 	}

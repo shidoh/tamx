@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -397,11 +398,21 @@ func noContent(w http.ResponseWriter) { w.WriteHeader(http.StatusNoContent) }
 // fail maps a domain or storage error to an API error response.
 func (s *server) fail(w http.ResponseWriter, err error) {
 	e, ok := classifyError(err)
-	if !ok {
+	switch {
+	case !ok:
 		s.log.Error("internal error", "err", err)
+	case e.code == codeCanceled:
+		s.log.Debug("request canceled", "err", err)
 	}
 	writeError(w, e.status, e.code, e.msg)
 }
+
+const (
+	// statusClientClosed answers a request whose client went away (nginx's 499); nobody reads
+	// it, but the access log shows the request was abandoned, not failed.
+	statusClientClosed = 499
+	codeCanceled       = "canceled"
+)
 
 // apiError is how a domain or storage error is answered: by the API as JSON, by the admin web
 // as the text of an alert.
@@ -422,6 +433,10 @@ func classifyError(err error) (e apiError, ok bool) {
 		taken   *store.TakenError
 	)
 	switch {
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		// The server sets no deadline on request work, so this is the client gone away
+		// (Ctrl-C on a watch, a client timeout): not a server fault, nothing to log.
+		return apiError{statusClientClosed, codeCanceled, "request canceled"}, true
 	case errors.As(err, &taken):
 		return apiError{http.StatusConflict, api.CodeTaken, api.CodeTaken + ": " + taken.Error()}, true
 	case errors.As(err, &unknown):
@@ -465,9 +480,22 @@ func badRequest(w http.ResponseWriter, format string, args ...any) {
 
 // readJSON decodes a size-limited JSON request body into a value of type T.
 func readJSON[T any](s *server, w http.ResponseWriter, r *http.Request) (T, bool) {
+	return decodeJSON[T](s, w, r, false)
+}
+
+// readOptionalJSON is readJSON for a request whose fields are all optional: an empty body
+// reads as the zero value.
+func readOptionalJSON[T any](s *server, w http.ResponseWriter, r *http.Request) (T, bool) {
+	return decodeJSON[T](s, w, r, true)
+}
+
+func decodeJSON[T any](s *server, w http.ResponseWriter, r *http.Request, emptyOK bool) (T, bool) {
 	var v T
 	r.Body = http.MaxBytesReader(w, r.Body, jsonEscapeFactor*s.cfg.MaxBody+jsonHeadroom)
 	if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
+		if emptyOK && errors.Is(err, io.EOF) { // io.EOF only for no JSON at all; a cut body is ErrUnexpectedEOF
+			return v, true
+		}
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
 			s.fail(w, err)
