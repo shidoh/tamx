@@ -116,6 +116,15 @@ securityContext:
   capabilities:
     drop: [ALL]
 
+# Holds off the liveness probe until /healthz first answers. The first start after an upgrade
+# may migrate the database (for example rebuild the full-text index of a large one); the pod
+# gets periodSeconds x failureThreshold for it (30 minutes by default) instead of being
+# killed mid-migration.
+startupProbe:
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 180
+
 resources:
   requests: {cpu: 50m, memory: 64Mi}
   limits: {cpu: 500m, memory: 256Mi}

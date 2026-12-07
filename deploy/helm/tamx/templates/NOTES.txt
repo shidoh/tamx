@@ -10,6 +10,12 @@ tamx {{ .Chart.AppVersion }} is deployed as StatefulSet {{ include "tamx.fullnam
 {{- range .Values.ingress.hosts }}
    {{ if $.Values.ingress.tls }}https{{ else }}http{{ end }}://{{ .host }}
 {{- end }}
+{{- if not .Values.ingress.tls }}
+
+   WARNING: the Ingress has no tls section, so tokens and letters travel over the network
+   unencrypted. Set ingress.tls (for example with cert-manager) unless TLS ends in front of
+   the ingress controller.
+{{- end }}
 {{- else }}
    no Ingress; for a quick check:
    kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "tamx.fullname" . }} {{ .Values.service.port }}
