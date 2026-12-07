@@ -30,3 +30,13 @@ func managedGroups(u store.User, gs []store.Group) []store.Group {
 func hasAdminRole(u store.User, gs []store.Group) bool {
 	return isAdmin(u) || len(managedGroups(u, gs)) > 0
 }
+
+// visibleMembers is the member list of g as u may see it: all of it, unless the list is hidden
+// and u is neither a member, a manager of g nor an administrator; then it is empty and hidden
+// is how many members there are.
+func visibleMembers(u store.User, g store.Group) (members []string, hidden int) {
+	if !g.MembersHidden || isAdmin(u) || isManager(u, g) || slices.Contains(g.Members, u.Name) {
+		return g.Members, 0
+	}
+	return []string{}, len(g.Members)
+}

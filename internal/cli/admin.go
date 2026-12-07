@@ -78,6 +78,12 @@ func newAdminGroupCmd(deps Deps) *cobra.Command {
 		simpleCmd(deps, "post NAME anyone|members|announce", "Set who may write to the group: anyone, its members, or only its managers", 2, func(ctx context.Context, c *client.Client, a []string) (string, error) {
 			return fmt.Sprintf("Group %s: %s to it.", a[0], postPhrase(a[1])), c.AdminSetGroupPost(ctx, a[0], a[1])
 		}),
+		simpleCmd(deps, "hide-members NAME", "Show the group's members only to them, its managers and administrators", 1, func(ctx context.Context, c *client.Client, a []string) (string, error) {
+			return fmt.Sprintf("Members of %s are hidden from people outside it.", a[0]), c.AdminSetGroupMembersHidden(ctx, a[0], true)
+		}),
+		simpleCmd(deps, "show-members NAME", "Show the group's members to everyone", 1, func(ctx context.Context, c *client.Client, a []string) (string, error) {
+			return fmt.Sprintf("Members of %s are visible to everyone.", a[0]), c.AdminSetGroupMembersHidden(ctx, a[0], false)
+		}),
 		manager, member,
 	)
 	return group

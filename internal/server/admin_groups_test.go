@@ -148,3 +148,41 @@ func TestGroupPostMode(t *testing.T) {
 	require.Contains(t, d.Message, "only managers write to group backend")
 	require.Equal(t, http.StatusOK, e.postJSON(t, "jack", "/api/v1/messages", api.SendRequest{To: []string{"backend"}, Subject: "s", Body: "b", Kind: "info"}).StatusCode)
 }
+
+func TestHiddenMembersSeenOnlyByTheGroupsPeople(t *testing.T) {
+	e := groupEnv(t) // backend: manager jack; ops: no managers
+	e.ok(t, "me", http.MethodPost, "/api/v1/groups/backend/members/pete")
+	requireError(t, e.postJSON(t, "jack", "/api/v1/admin/groups/backend/members-hidden", api.GroupMembersHiddenRequest{Hidden: true}), http.StatusForbidden, "forbidden")
+	requireError(t, e.postJSON(t, "me", "/api/v1/admin/groups/ghost/members-hidden", api.GroupMembersHiddenRequest{Hidden: true}), http.StatusNotFound, "not_found")
+	require.Equal(t, http.StatusNoContent, e.postJSON(t, "me", "/api/v1/admin/groups/backend/members-hidden", api.GroupMembersHiddenRequest{Hidden: true}).StatusCode)
+	e.ok(t, "me", http.MethodPost, "/api/v1/groups/ops/members/jack")
+	require.Equal(t, http.StatusNoContent, e.postJSON(t, "me", "/api/v1/admin/groups/ops/members-hidden", api.GroupMembersHiddenRequest{Hidden: true}).StatusCode)
+
+	// pete is in backend and outside ops; jack manages backend (not a member) and is in ops; me is an administrator.
+	for _, c := range []struct {
+		user         string
+		backend, ops []string
+		opsCount     int
+	}{
+		{"pete", []string{"pete"}, []string{}, 1},
+		{"jack", []string{"pete"}, []string{"jack"}, 0},
+		{"me", []string{"pete"}, []string{"jack"}, 0},
+	} {
+		dir := decode[api.Directory](t, e.do(t, c.user, http.MethodGet, "/api/v1/directory", nil))
+		require.Equal(t, c.backend, dir.Groups["backend"], c.user)
+		require.Equal(t, c.ops, dir.Groups["ops"], c.user)
+		require.Equal(t, api.GroupMeta{Open: false, Post: "anyone", Managers: []string{}, MembersHidden: true, HiddenCount: c.opsCount},
+			dir.GroupInfo["ops"], c.user)
+		require.True(t, dir.GroupInfo["backend"].MembersHidden, c.user)
+		require.Equal(t, []string{"jack"}, dir.GroupInfo["backend"].Managers, "managers stay visible")
+
+		gs := decode[[]api.Group](t, e.do(t, c.user, http.MethodGet, "/api/v1/groups", nil))
+		require.Equal(t, c.ops, gs[1].Members, c.user)
+		require.Equal(t, c.opsCount, gs[1].HiddenCount, c.user)
+	}
+
+	require.Equal(t, http.StatusNoContent, e.postJSON(t, "me", "/api/v1/admin/groups/ops/members-hidden", api.GroupMembersHiddenRequest{Hidden: false}).StatusCode)
+	dir := decode[api.Directory](t, e.do(t, "pete", http.MethodGet, "/api/v1/directory", nil))
+	require.Equal(t, []string{"jack"}, dir.Groups["ops"])
+	require.False(t, dir.GroupInfo["ops"].MembersHidden)
+}

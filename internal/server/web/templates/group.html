@@ -1,5 +1,5 @@
 {{define "page"}}{{$admin := .IsAdmin}}{{$csrf := .CSRF}}{{with .Body}}{{$g := .Path}}<div class="head">
-<h1>Group <span class="n">{{.Name}}</span> {{if .Open}}<span class="tag">open</span>{{else}}<span class="tag off">closed</span>{{end}}{{with .PostNote}} <span class="tag">{{.}}</span>{{end}}</h1>
+<h1>Group <span class="n">{{.Name}}</span> {{if .Open}}<span class="tag">open</span>{{else}}<span class="tag off">closed</span>{{end}}{{with .PostNote}} <span class="tag">{{.}}</span>{{end}}{{if .Hidden}} <span class="tag">members hidden</span>{{end}}</h1>
 <a href="/admin/groups">all groups</a>
 </div>
 <section class="panel">
@@ -67,6 +67,10 @@
 <form method="post" action="/admin/groups/{{$g}}/{{if .Open}}close{{else}}open{{end}}">
 <input type="hidden" name="csrf" value="{{$csrf}}">
 <button type="submit" class="btn plain">{{if .Open}}close group{{else}}open group{{end}}</button>
+</form>
+<form method="post" action="/admin/groups/{{$g}}/{{if .Hidden}}show-members{{else}}hide-members{{end}}">
+<input type="hidden" name="csrf" value="{{$csrf}}">
+<button type="submit" class="btn plain">{{if .Hidden}}show members to everyone{{else}}hide members from others{{end}}</button>
 </form>
 <a class="btn danger" href="/admin/groups/{{$g}}/confirm?action=delete">delete group</a>
 </div>

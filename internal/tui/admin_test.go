@@ -544,4 +544,7 @@ func TestGroupRowShowsWhoMayWrite(t *testing.T) {
 	require.Contains(t, groupRow("devs", dir), "devs  closed  managers: jack")
 	dir.GroupInfo["devs"] = api.GroupMeta{Post: "announce", Managers: []string{"jack"}}
 	require.Contains(t, groupRow("devs", dir), "devs  closed; only managers write  managers: jack")
+	dir.Groups["devs"] = []string{}
+	dir.GroupInfo["devs"] = api.GroupMeta{Managers: []string{"jack"}, MembersHidden: true, HiddenCount: 2}
+	require.Equal(t, "devs  closed; members hidden  managers: jack  members: 2 (hidden)", groupRow("devs", dir))
 }

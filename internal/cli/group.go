@@ -43,7 +43,7 @@ func newGroupCmd(deps Deps) *cobra.Command {
 	return cmd
 }
 
-// formatGroups renders "<name> [open|closed[; only … write]] managers: a, b; members: N; you: member|manager|-" per group.
+// formatGroups renders "<name> [open|closed[; only … write][; members hidden]] managers: a, b; members: N; you: member|manager|-" per group.
 func formatGroups(gs []api.Group, me string) string {
 	if len(gs) == 0 {
 		return "No groups."
@@ -57,6 +57,9 @@ func formatGroups(gs []api.Group, me string) string {
 		if note := model.PostMode(g.Post).Note(); note != "" {
 			state += "; " + note
 		}
+		if g.MembersHidden {
+			state += "; members hidden"
+		}
 		name := fmt.Sprintf("%s [%s]", field(g.Name), state)
 		you := "-"
 		switch {
@@ -66,7 +69,7 @@ func formatGroups(gs []api.Group, me string) string {
 			you = "member"
 		}
 		lines[i] = fmt.Sprintf("%s managers: %s; members: %d; you: %s",
-			name, orDash(fields(g.Managers)), len(g.Members), you)
+			name, orDash(fields(g.Managers)), len(g.Members)+g.HiddenCount, you)
 	}
 	return strings.Join(lines, "\n")
 }

@@ -57,6 +57,8 @@ type Store interface {
 	SetGroupOpen(ctx context.Context, actor int64, name string, open bool) error
 	// SetGroupPost sets who may write to the group; an unknown mode is model.ErrBadPostMode.
 	SetGroupPost(ctx context.Context, actor int64, name string, mode model.PostMode) error
+	// SetGroupMembersHidden hides the group's member list from people outside it, or shows it again.
+	SetGroupMembersHidden(ctx context.Context, actor int64, name string, hidden bool) error
 	AddMember(ctx context.Context, actor int64, group, user string) error
 	RemoveMember(ctx context.Context, actor int64, group, user string) error
 	AddManager(ctx context.Context, actor int64, group, user string) error
@@ -128,11 +130,13 @@ type EndpointSeen struct {
 
 // Group is a group with its flag, managers and enabled members, names sorted.
 type Group struct {
-	Name     string
-	Open     bool
-	Post     model.PostMode
-	Managers []string
-	Members  []string
+	Name string
+	Open bool
+	Post model.PostMode
+	// MembersHidden keeps the member list to the group's members, its managers and administrators.
+	MembersHidden bool
+	Managers      []string
+	Members       []string
 }
 
 // AuditEntry is one administrative action. Actor is "" for the system.

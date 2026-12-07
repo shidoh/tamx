@@ -96,6 +96,10 @@ type GroupMeta struct {
 	// Servers before 0.7.0 leave it empty: anyone.
 	Post     string   `json:"post,omitempty"`
 	Managers []string `json:"managers"`
+	// MembersHidden: only the group's members, its managers and administrators see who is in it.
+	// To anyone else the member list is empty and HiddenCount says how many members there are.
+	MembersHidden bool `json:"members_hidden,omitempty"`
+	HiddenCount   int  `json:"hidden_count,omitempty"`
 }
 
 // BlobRef answers POST /api/v1/blobs.
@@ -255,11 +259,19 @@ type Group struct {
 	Managers []string `json:"managers"`
 	Members  []string `json:"members"`
 	MeMember bool     `json:"me_member"`
+	// MembersHidden and HiddenCount as in GroupMeta.
+	MembersHidden bool `json:"members_hidden,omitempty"`
+	HiddenCount   int  `json:"hidden_count,omitempty"`
 }
 
 // GroupPostRequest is the body of POST /api/v1/admin/groups/{g}/post.
 type GroupPostRequest struct {
 	Mode string `json:"mode"`
+}
+
+// GroupMembersHiddenRequest is the body of POST /api/v1/admin/groups/{g}/members-hidden.
+type GroupMembersHiddenRequest struct {
+	Hidden bool `json:"hidden"`
 }
 
 // GroupOpenRequest is the body of POST /api/v1/admin/groups/{g}/open.

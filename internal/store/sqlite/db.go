@@ -120,6 +120,8 @@ var migrations = []string{
 	`ALTER TABLE users ADD COLUMN deleted_at TEXT;`,
 	// post_mode says who may write to the group: anyone, members or announce (managers only).
 	`ALTER TABLE groups ADD COLUMN post_mode TEXT NOT NULL DEFAULT 'anyone';`,
+	// members_hidden keeps the member list to the group's own people and administrators.
+	`ALTER TABLE groups ADD COLUMN members_hidden INTEGER NOT NULL DEFAULT 0;`,
 }
 
 // inTx runs fn in a transaction and commits it when fn succeeds.

@@ -72,6 +72,19 @@ func TestFormatDirectoriesUnknownTeam(t *testing.T) {
 	require.Equal(t, "Account old (team unknown):\nUsers:\n  jack\nGroups: none", got)
 }
 
+func TestFormatDirectoryHiddenMembers(t *testing.T) {
+	got := mcpserver.FormatDirectory(api.Directory{
+		Users:  []string{"jack", "lead", "pete"},
+		Groups: map[string][]string{"mgmt": {}, "ops": {"jack", "pete"}},
+		GroupInfo: map[string]api.GroupMeta{
+			"mgmt": {Post: "members", Managers: []string{"lead"}, MembersHidden: true, HiddenCount: 4},
+			"ops":  {MembersHidden: true},
+		},
+	})
+	require.Contains(t, got, "  mgmt (closed; only members write; members hidden; managers: lead): 4 members\n")
+	require.Contains(t, got, "  ops (closed; members hidden): jack, pete")
+}
+
 func TestFormatDirectoryGroupMarks(t *testing.T) {
 	got := mcpserver.FormatDirectory(api.Directory{
 		Users:  []string{"jack", "pete"},

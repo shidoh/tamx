@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -165,7 +166,13 @@ func groupRow(g string, dir api.Directory) string {
 		if note := model.PostMode(info.Post).Note(); note != "" {
 			state += "; " + note
 		}
+		if info.MembersHidden {
+			state += "; members hidden"
+		}
 		row += "  " + state + "  managers: " + orNone(safeLines(info.Managers))
+		if len(dir.Groups[g]) == 0 && info.HiddenCount > 0 {
+			return fmt.Sprintf("%s  members: %d (hidden)", row, info.HiddenCount)
+		}
 	}
 	return row + "  members: " + orNone(safeLines(dir.Groups[g]))
 }

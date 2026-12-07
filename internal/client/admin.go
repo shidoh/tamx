@@ -67,6 +67,11 @@ func (c *Client) AdminSetGroupPost(ctx context.Context, name, mode string) error
 	return c.do(ctx, http.MethodPost, groupPath(name)+"/post", api.GroupPostRequest{Mode: mode}, nil)
 }
 
+// AdminSetGroupMembersHidden hides a group's member list from people outside it, or shows it again.
+func (c *Client) AdminSetGroupMembersHidden(ctx context.Context, name string, hidden bool) error {
+	return c.do(ctx, http.MethodPost, groupPath(name)+"/members-hidden", api.GroupMembersHiddenRequest{Hidden: hidden}, nil)
+}
+
 // AdminSetGroupOpen opens or closes a group for self-service joining.
 func (c *Client) AdminSetGroupOpen(ctx context.Context, name string, open bool) error {
 	return c.do(ctx, http.MethodPost, groupPath(name)+"/open", api.GroupOpenRequest{Open: open}, nil)

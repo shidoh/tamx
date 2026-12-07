@@ -312,7 +312,8 @@ func directorySection(title string, entries []string) string {
 	return title + ":\n  " + strings.Join(entries, "\n  ")
 }
 
-// formatGroup renders "name (open|closed[; only … write][; managers: a, b]): members" or ": no members".
+// formatGroup renders "name (open|closed[; only … write][; members hidden][; managers: a, b]): members",
+// or ": N members" when the list is hidden from the reader, or ": no members".
 func formatGroup(name string, members []string, meta api.GroupMeta) string {
 	kind := "closed"
 	if meta.Open {
@@ -321,12 +322,18 @@ func formatGroup(name string, members []string, meta api.GroupMeta) string {
 	if note := model.PostMode(meta.Post).Note(); note != "" {
 		kind += "; " + note
 	}
+	if meta.MembersHidden {
+		kind += "; members hidden"
+	}
 	if len(meta.Managers) > 0 {
 		kind += "; managers: " + cleanAll(meta.Managers)
 	}
 	list := "no members"
-	if len(members) > 0 {
+	switch {
+	case len(members) > 0:
 		list = cleanAll(members)
+	case meta.HiddenCount > 0:
+		list = plural(meta.HiddenCount, "member")
 	}
 	return fmt.Sprintf("%s (%s): %s", clean(name), kind, list)
 }
