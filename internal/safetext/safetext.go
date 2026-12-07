@@ -13,7 +13,8 @@ const replacement = '�'
 // C0 controls other than \n and \t, DEL and C1 controls (U+0080-U+009F) become U+FFFD,
 // so escape sequences (cursor moves, OSC 52 clipboard writes, hidden text) are inert.
 // CRLF becomes LF; a lone CR (which lets a line overwrite itself) is replaced. Bidi
-// embeddings, overrides and isolates (U+202A-U+202E, U+2066-U+2069) are replaced too, so
+// embeddings, overrides and isolates (U+202A-U+202E, U+2066-U+2069) and the marks LRM, RLM
+// and ALM (U+200E, U+200F, U+061C) are replaced too, so
 // text cannot be shown in an order other than the one it is read in ("Trojan Source").
 func Body(s string) string {
 	s = strings.ReplaceAll(s, "\r\n", "\n")
@@ -29,7 +30,8 @@ func Body(s string) string {
 }
 
 func isBidiControl(r rune) bool {
-	return (r >= '\u202a' && r <= '\u202e') || (r >= '\u2066' && r <= '\u2069')
+	return (r >= '\u202a' && r <= '\u202e') || (r >= '\u2066' && r <= '\u2069') ||
+		r == '\u200e' || r == '\u200f' || r == '\u061c'
 }
 
 // Line makes a single-line field safe: control, format, bidi and line-separator
