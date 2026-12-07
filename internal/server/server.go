@@ -165,6 +165,8 @@ type server struct {
 	sleep func(ctx context.Context, d time.Duration)
 	// loc is the zone the admin web shows times in: time.Local; tests fix it.
 	loc *time.Location
+	// watch wakes the long-polls of GET /messages/watch on a send.
+	watch *watchHub
 }
 
 // New builds the HTTP handler of the API that logs through slog.Default(). A clients_dir
@@ -186,7 +188,8 @@ func newHandler(cfg Config, st store.Store, blobs *blob.Store, log *slog.Logger,
 
 // newServer builds the server state; tests may adjust it before calling handler.
 func newServer(cfg Config, st store.Store, blobs *blob.Store, log *slog.Logger, clients *clientSet) *server {
-	s := &server{cfg: cfg.withDefaults(), st: st, blobs: blobs, log: log, clients: clients, sleep: sleepCtx, loc: time.Local}
+	s := &server{cfg: cfg.withDefaults(), st: st, blobs: blobs, log: log, clients: clients, sleep: sleepCtx, loc: time.Local,
+		watch: newWatchHub()}
 	if s.cfg.AdminUI {
 		s.pages = mustParsePages()
 		s.sessions = newSessionStore(time.Now)
@@ -230,6 +233,7 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+p+"/blobs/{sha}", s.authed(s.handleBlobDownload))
 	mux.HandleFunc("POST "+p+"/messages", s.authed(s.handleSend))
 	mux.HandleFunc("GET "+p+"/messages", s.authed(s.handleList))
+	mux.HandleFunc("GET "+p+"/messages/watch", s.authed(s.handleWatch))
 	mux.HandleFunc("POST "+p+"/messages/move", s.authed(s.handleMove))
 	mux.HandleFunc("POST "+p+"/messages/delete", s.authed(s.handleDelete))
 	mux.HandleFunc("GET "+p+"/messages/{id}", s.authed(s.handleGet))
@@ -508,7 +512,10 @@ func Run(ctx context.Context, cfg Config) error {
 			log.Info("handing out tamx binaries", "version", clients.release.Version, "files", len(clients.release.Files))
 		}
 	}
-	srv := newHTTPServer(cfg, newHandler(cfg, db, blobs, log, clients))
+	s := newServer(cfg, db, blobs, log, clients)
+	srv := newHTTPServer(cfg, s.handler())
+	// Shutdown waits for open requests: the long-polls of watches answer at once instead.
+	srv.RegisterOnShutdown(s.watch.stop)
 
 	errc := make(chan error, 1)
 	go func() {

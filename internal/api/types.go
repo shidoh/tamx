@@ -36,6 +36,7 @@ const (
 	CodeAPIVersion        = "api_version"
 	CodeInternal          = "internal"
 	CodeGroupLetter       = "group_letter"
+	CodeTooManyWatches    = "too_many_watches"
 )
 
 // ErrorBody is the payload of every error response: {"error":{"code","message"}}.
@@ -148,6 +149,15 @@ type MessageList struct {
 	Messages []Header `json:"messages"`
 	Total    int      `json:"total"`  // letters matching the query, without limit and before
 	Unread   int      `json:"unread"` // unread among them
+}
+
+// WatchResult answers GET /api/v1/messages/watch: the new letters, oldest first, or none when the
+// wait timed out. Next is the after of the following call: the last letter listed, or where the
+// watch started when it listed none.
+type WatchResult struct {
+	Messages []Header `json:"messages"`
+	Next     int64    `json:"next"`
+	TimedOut bool     `json:"timed_out"`
 }
 
 // Message is a full letter.

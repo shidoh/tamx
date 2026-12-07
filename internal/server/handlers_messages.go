@@ -170,6 +170,7 @@ func (s *server) handleSend(w http.ResponseWriter, r *http.Request, u store.User
 		s.fail(w, err)
 		return
 	}
+	s.watch.notify()
 	writeJSON(w, http.StatusOK, api.MessageRef{ID: msg.ID, ThreadID: msg.ThreadID, To: msg.To})
 }
 
@@ -245,6 +246,11 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request, u store.User
 		s.fail(w, err)
 		return
 	}
+	writeJSON(w, http.StatusOK, api.MessageList{Messages: apiHeaders(hs), Total: total, Unread: unread})
+}
+
+// apiHeaders converts store headers to their API form.
+func apiHeaders(hs []store.Header) []api.Header {
 	out := make([]api.Header, 0, len(hs))
 	for _, h := range hs {
 		out = append(out, api.Header{
@@ -253,7 +259,7 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request, u store.User
 			Groups: h.Groups, To: h.To,
 		})
 	}
-	writeJSON(w, http.StatusOK, api.MessageList{Messages: out, Total: total, Unread: unread})
+	return out
 }
 
 func (s *server) handleGet(w http.ResponseWriter, r *http.Request, u store.User) {
