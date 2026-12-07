@@ -134,13 +134,16 @@ func deleteForEveryone(ctx context.Context, tx *sql.Tx, actor store.User, sel st
 		if err != nil {
 			return res, err
 		}
-		if len(ls) == 0 {
+		known := len(ls) > 0
+		if known {
+			if known, err = scope.mayKnow(ctx, tx, ls[0]); err != nil {
+				return res, err
+			}
+		}
+		if !known {
 			return res, fmt.Errorf("%w: message %d", store.ErrNotFound, id)
 		}
-		why, err := scope.whyNot(ctx, tx, ls[0])
-		if err != nil {
-			return res, err
-		}
+		why := scope.whyNot(ls[0])
 		if why != "" {
 			return res, fmt.Errorf("%w: message %d %s; only an administrator deletes it for everyone", store.ErrForbidden, id, why)
 		}
@@ -155,11 +158,11 @@ func deleteForEveryone(ctx context.Context, tx *sql.Tx, actor store.User, sel st
 			return res, err
 		}
 		for _, l := range ls {
-			why, err := scope.whyNot(ctx, tx, l)
+			known, err := scope.mayKnow(ctx, tx, l)
 			if err != nil {
 				return res, err
 			}
-			if why != "" {
+			if !known || scope.whyNot(l) != "" {
 				continue
 			}
 			if err := purgeLetter(ctx, tx, actor.ID, team, l); err != nil {
@@ -214,24 +217,28 @@ func managedGroups(ctx context.Context, q queryer, userID int64) (map[string]int
 	return out, rows.Err()
 }
 
-// whyNot says why the actor may not delete the letter for everyone, or "" when they may.
-// Administrators delete any letter. A manager deletes a letter that reached them (or that they
-// sent) and that was written only to groups they manage, as those groups are now, and to themselves.
-func (sc deleteScope) whyNot(ctx context.Context, q queryer, l letterRow) (string, error) {
+// mayKnow says whether the actor may learn anything about the letter: an administrator always,
+// anyone else only for a letter they sent or have a copy of. A letter they may not know is
+// answered as if it did not exist, so its recipients never show in an error.
+func (sc deleteScope) mayKnow(ctx context.Context, q queryer, l letterRow) (bool, error) {
 	if sc.actor.Admin {
-		return "", nil
-	}
-	if why := sc.foreignRecipient(l); why != "" {
-		return why, nil
+		return true, nil
 	}
 	has, err := holdsLetter(ctx, q, sc.actor, l)
 	if err != nil {
-		return "", fmt.Errorf("check copy of message %d: %w", l.id, err)
+		return false, fmt.Errorf("check copy of message %d: %w", l.id, err)
 	}
-	if !has {
-		return "did not reach you", nil
+	return has, nil
+}
+
+// whyNot says why the actor may not delete a letter they may know for everyone, or "" when they
+// may. Administrators delete any letter. A manager deletes a letter that was written only to
+// groups they manage, as those groups are now, and to themselves.
+func (sc deleteScope) whyNot(l letterRow) string {
+	if sc.actor.Admin {
+		return ""
 	}
-	return "", nil
+	return sc.foreignRecipient(l)
 }
 
 // foreignRecipient names the first recipient outside the actor's authority, or "" if none.

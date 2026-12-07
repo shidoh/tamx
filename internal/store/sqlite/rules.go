@@ -45,14 +45,20 @@ func ruleNames(c model.Condition) []string {
 	return out
 }
 
-// checkRuleNames fails with UnknownRecipientsError when a name is neither an enabled user nor a group.
-func checkRuleNames(ctx context.Context, q queryer, c model.Condition) error {
+// checkRuleNames fails with UnknownRecipientsError when a name is neither an enabled user nor a
+// group whose members userID may see. A rule on a group files letters by their sender's
+// membership, so on a group with hidden members it would tell an outsider who is in it.
+func checkRuleNames(ctx context.Context, q queryer, userID int64, c model.Condition) error {
 	var unknown []string
 	for _, n := range ruleNames(c) {
 		var ok bool
 		err := q.QueryRowContext(ctx,
-			`SELECT EXISTS (SELECT 1 FROM users WHERE name=? AND disabled=0) OR EXISTS (SELECT 1 FROM groups WHERE name=?)`,
-			n, n).Scan(&ok)
+			`SELECT EXISTS (SELECT 1 FROM users WHERE name=? AND disabled=0)
+			 OR EXISTS (SELECT 1 FROM groups g WHERE g.name=? AND (g.members_hidden=0
+			   OR EXISTS (SELECT 1 FROM users WHERE id=? AND is_admin=1)
+			   OR EXISTS (SELECT 1 FROM group_members WHERE group_id=g.id AND user_id=?)
+			   OR EXISTS (SELECT 1 FROM group_managers WHERE group_id=g.id AND user_id=?)))`,
+			n, n, userID, userID, userID).Scan(&ok)
 		if err != nil {
 			return err
 		}
@@ -128,7 +134,7 @@ func (d *DB) AddRule(ctx context.Context, userID int64, r model.Rule) (model.Rul
 		return model.Rule{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := checkRuleNames(ctx, tx, r.Cond); err != nil {
+	if err := checkRuleNames(ctx, tx, userID, r.Cond); err != nil {
 		return model.Rule{}, err
 	}
 	if r.Position == 0 {

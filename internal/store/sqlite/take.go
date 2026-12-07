@@ -23,6 +23,14 @@ func (d *DB) TakeThread(ctx context.Context, actor store.User, endpoint string, 
 		if err != nil {
 			return err
 		}
+		var closed bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM thread_states WHERE thread_id=?)`, thread).
+			Scan(&closed); err != nil {
+			return err
+		}
+		if closed {
+			return fmt.Errorf("%w: the thread is closed; reopen it before taking it", store.ErrConflict)
+		}
 		held, heldEndpoint, err := threadHolder(ctx, tx, thread)
 		if err != nil {
 			return err

@@ -12,6 +12,7 @@ import (
 // userData lists what a deleted user leaves behind that belongs to him alone, by user_id.
 var userData = []string{
 	"endpoints", "rules", "deliveries", "group_members", "group_managers", "blob_uploads", "send_keys",
+	"thread_claims",
 }
 
 // DeleteUser deletes a user: his token, endpoints, rules, copies of letters, group roles and

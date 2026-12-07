@@ -194,8 +194,7 @@ func TestDeleteForEveryoneManagerMustHaveTheLetter(t *testing.T) {
 	fromMe := send(t, f.db, f.u["me"], model.KindInfo, "ops")
 
 	_, err := f.del(t, f.user("me"), store.Selection{IDs: []int64{fromJack.ID}}, true)
-	require.ErrorIs(t, err, store.ErrForbidden)
-	require.ErrorContains(t, err, "did not reach you")
+	require.ErrorIs(t, err, store.ErrNotFound, "a letter that never reached him looks like no letter")
 
 	res, err := f.del(t, f.user("me"), store.Selection{Ranges: []store.IDRange{{From: fromJack.ID, To: fromMe.ID}}}, true)
 	require.NoError(t, err)
