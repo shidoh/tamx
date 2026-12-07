@@ -7,6 +7,26 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+### Changed
+
+- The server refuses an attachment whose name has a control or format character, such as a line
+  break; rename the file before sending it.
+- Helm chart: a startup probe gives the first start after an upgrade up to 30 minutes (it may build
+  the search index of a large database), and the install notes warn when the ingress has no TLS.
+
+### Fixed
+
+- A client that goes away in the middle of a request (Ctrl-C on `tamx watch`) is no longer logged
+  as a server error.
+- The server refuses to open a database written by a newer tamx instead of running on a schema it
+  does not know.
+- `close` and `take` over the API accept a request without a body; the note is optional.
+- `tamx self-update` removes only the old binaries it moved aside itself, not other files named
+  `tamx.old…` next to it.
+- The client config and the work list are written to disk before they replace the old file, so a
+  crash right after `tamx login` does not leave an empty config.
+- Letter bodies no longer pass left-to-right and right-to-left marks to the terminal or the agent.
+
 ## [0.7.0] - 2026-12-07
 
 Search your letters, and groups can now limit who writes to them and hide their members from
