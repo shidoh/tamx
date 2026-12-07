@@ -473,7 +473,8 @@ Groups:
 ```
 
 A group without a note after open or closed takes letters from anyone; `only members write` and
-`only managers write` limit it.
+`only managers write` limit it. `members hidden` means only its people see who is in it; to others it shows
+the number of members instead of their names.
 
 ### Join and leave groups
 

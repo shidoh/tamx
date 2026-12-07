@@ -22,7 +22,7 @@ func (s *server) handleMe(w http.ResponseWriter, _ *http.Request, u store.User) 
 	writeJSON(w, http.StatusOK, api.Me{Name: u.Name, Team: s.cfg.Team, Admin: u.Admin})
 }
 
-func (s *server) handleDirectory(w http.ResponseWriter, r *http.Request, _ store.User) {
+func (s *server) handleDirectory(w http.ResponseWriter, r *http.Request, u store.User) {
 	users, gs, err := s.st.Directory(r.Context())
 	if err != nil {
 		s.fail(w, err)
@@ -34,8 +34,10 @@ func (s *server) handleDirectory(w http.ResponseWriter, r *http.Request, _ store
 	groups := make(map[string][]string, len(gs))
 	info := make(map[string]api.GroupMeta, len(gs))
 	for _, g := range gs {
-		groups[g.Name] = g.Members
-		info[g.Name] = api.GroupMeta{Open: g.Open, Post: string(g.Post), Managers: g.Managers}
+		members, hidden := visibleMembers(u, g)
+		groups[g.Name] = members
+		info[g.Name] = api.GroupMeta{Open: g.Open, Post: string(g.Post), Managers: g.Managers,
+			MembersHidden: g.MembersHidden, HiddenCount: hidden}
 	}
 	endpoints, err := s.st.Endpoints(r.Context())
 	if err != nil {

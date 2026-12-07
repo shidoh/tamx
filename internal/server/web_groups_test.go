@@ -113,6 +113,19 @@ func TestAdminSeesAllGroups(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, resp.StatusCode)
 	require.Contains(t, readBody(t, resp), `role="alert"`)
 
+	// Hide and show the member list.
+	require.Contains(t, readBody(t, w.send(t, http.MethodGet, "/admin/groups/qa", nil, c)), `action="/admin/groups/qa/hide-members"`)
+	requireGroupDone(t, w.adminPost(t, c, "/admin/groups/qa/hide-members", nil), "qa", "hidden")
+	g, _ = w.group(t, "qa")
+	require.True(t, g.MembersHidden)
+	body = readBody(t, w.send(t, http.MethodGet, "/admin/groups/qa?done=hidden", nil, c))
+	require.Contains(t, body, `<span class="tag">members hidden</span>`)
+	require.Contains(t, body, `action="/admin/groups/qa/show-members"`)
+	require.Contains(t, readBody(t, w.send(t, http.MethodGet, "/admin/groups", nil, c)), `<span class="tag">members hidden</span>`)
+	requireGroupDone(t, w.adminPost(t, c, "/admin/groups/qa/show-members", nil), "qa", "shown")
+	g, _ = w.group(t, "qa")
+	require.False(t, g.MembersHidden)
+
 	// Managers are added and removed by name.
 	requireGroupDone(t, w.adminPost(t, c, "/admin/groups/qa/managers", url.Values{"user": {" pete "}}), "qa", "manager")
 	g, _ = w.group(t, "qa")

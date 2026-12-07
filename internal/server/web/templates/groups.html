@@ -7,7 +7,7 @@
 {{- range .Body.Groups}}
 <tr>
 <td class="n"><a href="/admin/groups/{{.Path}}">{{.Name}}</a></td>
-<td>{{if .Open}}<span class="tag">open</span>{{else}}<span class="tag off">closed</span>{{end}}{{with .PostNote}} <span class="tag">{{.}}</span>{{end}}</td>
+<td>{{if .Open}}<span class="tag">open</span>{{else}}<span class="tag off">closed</span>{{end}}{{with .PostNote}} <span class="tag">{{.}}</span>{{end}}{{if .Hidden}} <span class="tag">members hidden</span>{{end}}</td>
 <td>{{.Members}}</td>
 <td class="n">{{range $i, $m := .Managers}}{{if $i}}, {{end}}{{$m}}{{else}}<span class="muted">none</span>{{end}}</td>
 </tr>

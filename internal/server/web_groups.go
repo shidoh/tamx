@@ -26,6 +26,8 @@ var groupNotices = map[string]string{
 	"opened":    "Group opened",
 	"closed":    "Group closed",
 	"post":      "Who may write changed",
+	"hidden":    "Members hidden from people outside the group",
+	"shown":     "Members visible to everyone",
 	"member":    "Member added",
 	"unmember":  "Member removed",
 	"manager":   "Manager added",
@@ -41,6 +43,7 @@ type groupRow struct {
 	Name, Path string // Path is Name escaped for a URL path
 	Open       bool
 	PostNote   string // who may write, "" for anyone
+	Hidden     bool   // members hidden from people outside the group
 	Members    int
 	Managers   []string
 }
@@ -51,6 +54,7 @@ type groupBody struct {
 	Post              model.PostMode
 	PostNote          string
 	PostModes         []postOption
+	Hidden            bool
 	Managers, Members []nameRow
 }
 
@@ -114,6 +118,12 @@ func (s *server) webGroupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+g+"/close", adminOnly("closed", func(ctx context.Context, actor int64, group, _ string) error {
 		return s.st.SetGroupOpen(ctx, actor, group, false)
 	}))
+	mux.HandleFunc("POST "+g+"/hide-members", adminOnly("hidden", func(ctx context.Context, actor int64, group, _ string) error {
+		return s.st.SetGroupMembersHidden(ctx, actor, group, true)
+	}))
+	mux.HandleFunc("POST "+g+"/show-members", adminOnly("shown", func(ctx context.Context, actor int64, group, _ string) error {
+		return s.st.SetGroupMembersHidden(ctx, actor, group, false)
+	}))
 	mux.HandleFunc("POST "+g+"/post", admin(func(w http.ResponseWriter, r *http.Request, u store.User, sess session) {
 		mode := model.PostMode(r.PostFormValue("mode"))
 		set := func(ctx context.Context, actor int64, group, _ string) error {
@@ -137,7 +147,7 @@ func (s *server) groupsPage(w http.ResponseWriter, r *http.Request, u store.User
 	mine := managedGroups(u, gs)
 	rows := make([]groupRow, len(mine))
 	for i, g := range mine {
-		rows[i] = groupRow{Name: g.Name, Path: url.PathEscape(g.Name), Open: g.Open, PostNote: g.Post.Note(), Members: len(g.Members), Managers: g.Managers}
+		rows[i] = groupRow{Name: g.Name, Path: url.PathEscape(g.Name), Open: g.Open, PostNote: g.Post.Note(), Hidden: g.MembersHidden, Members: len(g.Members), Managers: g.Managers}
 	}
 	d := signedInPage(u, sess, "Groups", groupsTab)
 	d.Notice, d.Error, d.Body = notice, errText, groupsBody{Groups: rows}
@@ -201,7 +211,7 @@ func (s *server) groupPage(w http.ResponseWriter, r *http.Request, u store.User,
 	d := signedInPage(u, sess, g.Name, groupsTab)
 	d.Notice, d.Error = notice, errText
 	d.Body = groupBody{Name: g.Name, Path: url.PathEscape(g.Name), Open: g.Open,
-		Post: g.Post, PostNote: g.Post.Note(), PostModes: postOptions,
+		Post: g.Post, PostNote: g.Post.Note(), PostModes: postOptions, Hidden: g.MembersHidden,
 		Managers: nameRows(g.Managers), Members: nameRows(g.Members)}
 	s.render(w, r, status, "group", d)
 }

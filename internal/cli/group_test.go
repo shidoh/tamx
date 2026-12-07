@@ -72,5 +72,9 @@ func TestGroupCommands(t *testing.T) {
 	require.Equal(t, "Group ops deleted.\n", mustRun(t, adminCfg, "admin", "group", "delete", "ops"))
 	require.Contains(t, mustRun(t, jackCfg, "directory"), "  backend (closed; only members write): no members")
 	require.Equal(t, "Group backend: anyone writes to it.\n", mustRun(t, adminCfg, "admin", "group", "post", "backend", "anyone"))
+	require.Equal(t, "Members of backend are hidden from people outside it.\n", mustRun(t, adminCfg, "admin", "group", "hide-members", "backend"))
+	require.Contains(t, mustRun(t, jackCfg, "directory"), "  backend (closed; members hidden): no members")
+	require.Equal(t, "backend [closed; members hidden] managers: -; members: 0; you: -\n", mustRun(t, jackCfg, "group", "list"))
+	require.Equal(t, "Members of backend are visible to everyone.\n", mustRun(t, adminCfg, "admin", "group", "show-members", "backend"))
 	require.Equal(t, "backend [closed] managers: -; members: 0; you: -\n", mustRun(t, jackCfg, "group", "list"))
 }

@@ -113,3 +113,22 @@ func TestReplyOnlyToForbiddenGroupIsRefused(t *testing.T) {
 	require.ErrorIs(t, err, store.ErrForbidden, "nobody left: say why instead of no_recipients")
 	require.ErrorContains(t, err, "only members write to group backend")
 }
+
+func TestSetGroupMembersHiddenAndAudit(t *testing.T) {
+	ctx := context.Background()
+	db, root, _ := postFixture(t)
+	g, err := db.Group(ctx, "backend")
+	require.NoError(t, err)
+	require.False(t, g.MembersHidden, "members are visible by default")
+
+	require.NoError(t, db.SetGroupMembersHidden(ctx, root, "backend", true))
+	g, err = db.Group(ctx, "backend")
+	require.NoError(t, err)
+	require.True(t, g.MembersHidden)
+	require.Equal(t, []string{"pete"}, g.Members, "the store keeps every member; the server decides who sees them")
+	require.ErrorIs(t, db.SetGroupMembersHidden(ctx, root, "nogroup", true), store.ErrNotFound)
+
+	var detail string
+	require.NoError(t, db.sql.QueryRow(`SELECT detail FROM audit WHERE action='group.members_hidden'`).Scan(&detail))
+	require.Equal(t, "hidden=true", detail)
+}
