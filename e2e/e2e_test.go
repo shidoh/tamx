@@ -314,8 +314,8 @@ func TestTwoServersOneClient(t *testing.T) {
 	sa := a.mcpSession(t, t.TempDir())
 	sb := b.mcpSession(t, t.TempDir())
 	dir := sa.call("directory", map[string]any{})
-	require.Contains(t, dir, "Account work (acme):\nUsers: a (")
-	require.Contains(t, dir, "Account home (fam):\nUsers: a (")
+	require.Contains(t, dir, "Account work (acme):\nUsers:\n  a (")
+	require.Contains(t, dir, "Account home (fam):\nUsers:\n  a (")
 
 	sent := sa.call("send", map[string]any{"to": []string{"b@fam"}, "subject": "Across servers", "body": "hi"})
 	require.Contains(t, sent, "Sent fam#")
@@ -352,7 +352,7 @@ func TestManagersAndOpenGroups(t *testing.T) {
 		c.tamx(t, "group", "list"))
 
 	sc := c.mcpSession(t, t.TempDir())
-	require.Contains(t, sc.call("directory", map[string]any{}), "Groups: backend (managers: b; c), lunch (open; c)")
+	require.Contains(t, sc.call("directory", map[string]any{}), "Groups:\n  backend (closed; managers: b): c\n  lunch (open): c")
 
 	a.tamx(t, "send", "--to", "backend", "--subject", "Standup", "--body", "at 10")
 	require.Contains(t, c.tamx(t, "inbox"), "Standup")
