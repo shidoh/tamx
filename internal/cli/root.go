@@ -54,6 +54,7 @@ func NewRoot(deps Deps) *cobra.Command {
 		newInboxCmd(deps),
 		newReadCmd(deps),
 		newThreadCmd(deps),
+		newWatchCmd(deps),
 		newMoveCmd(deps),
 		newDeleteCmd(deps),
 		newRulesCmd(deps),

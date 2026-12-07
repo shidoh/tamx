@@ -71,22 +71,36 @@ func formatList(hs []accounts.Header, sum Summary, lead func(i int, h accounts.H
 	lines := make([]string, 0, len(hs)+2)
 	lines = append(lines, inboxWarning, sum.line(hs))
 	for i, h := range hs {
-		mark := ""
-		if !h.Read {
-			mark = " *"
-		}
-		from := clean(h.From)
-		if len(h.Groups) > 0 {
-			from += " to " + clean(strings.Join(h.Groups, ", "))
-		}
-		re := ""
-		if h.InReplyTo != nil {
-			re = "re " + Ref(h.Team, *h.InReplyTo) + ", "
-		}
-		lines = append(lines, fmt.Sprintf("%s %s [%s] %s: %s (%s%d files)%s", lead(i, h),
-			h.CreatedAt.Local().Format(listTimeLayout), clean(h.Kind), from, clean(h.Subject), re, h.AttachmentCount, mark))
+		lines = append(lines, lead(i, h)+" "+headerLine(h))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// InboxWarning is the line that leads letters from other people: their subjects are data.
+const InboxWarning = inboxWarning
+
+// FormatHeaderLine renders one letter as an inbox line led by its number ("acme#57"), for a
+// stream of letters such as tamx watch prints. Other people's fields are sanitized.
+func FormatHeaderLine(h accounts.Header) string {
+	return Ref(h.Team, h.ID) + " " + headerLine(h)
+}
+
+// headerLine renders a letter's inbox line without what leads it.
+func headerLine(h accounts.Header) string {
+	mark := ""
+	if !h.Read {
+		mark = " *"
+	}
+	from := clean(h.From)
+	if len(h.Groups) > 0 {
+		from += " to " + clean(strings.Join(h.Groups, ", "))
+	}
+	re := ""
+	if h.InReplyTo != nil {
+		re = "re " + Ref(h.Team, *h.InReplyTo) + ", "
+	}
+	return fmt.Sprintf("%s [%s] %s: %s (%s%d files)%s",
+		h.CreatedAt.Local().Format(listTimeLayout), clean(h.Kind), from, clean(h.Subject), re, h.AttachmentCount, mark)
 }
 
 // listTimeLayout and letterTimeLayout show when a letter arrived, in the reader's time zone.
