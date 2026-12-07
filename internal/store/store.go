@@ -67,6 +67,15 @@ type Store interface {
 	// ThreadClosure says how a thread was closed, nil when it is open. It does not check who
 	// asks: the caller shows it only with a letter of the thread the user may read.
 	ThreadClosure(ctx context.Context, threadID int64) (*Closure, error)
+	// TakeThread makes actor (at endpoint, "" for none) the holder of the thread of letter id,
+	// for someone in the thread or an administrator (others get ErrNotFound). A thread another
+	// holder has is a *TakenError unless force, which takes it over; the holder may take it again.
+	TakeThread(ctx context.Context, actor User, endpoint string, id int64, note string, force bool) (Claim, error)
+	// DropThread releases the thread of letter id: by its holder or an administrator, others get
+	// ErrForbidden. A free thread stays free.
+	DropThread(ctx context.Context, actor User, id int64) error
+	// ThreadClaim says who holds a thread, nil when nobody does; like ThreadClosure it does not check who asks.
+	ThreadClaim(ctx context.Context, threadID int64) (*Claim, error)
 	AddMember(ctx context.Context, actor int64, group, user string) error
 	RemoveMember(ctx context.Context, actor int64, group, user string) error
 	AddManager(ctx context.Context, actor int64, group, user string) error

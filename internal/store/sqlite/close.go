@@ -14,8 +14,8 @@ import (
 // CloseThread marks the thread of letter id closed, by actor, with note; closing a closed
 // thread replaces who, when and why.
 func (d *DB) CloseThread(ctx context.Context, actor store.User, id int64, note string) error {
-	if utf8.RuneCountInString(note) > store.MaxCloseNoteRunes {
-		return fmt.Errorf("%w: the note is longer than %d characters", store.ErrBadSelection, store.MaxCloseNoteRunes)
+	if utf8.RuneCountInString(note) > store.MaxThreadNoteRunes {
+		return fmt.Errorf("%w: the note is longer than %d characters", store.ErrBadSelection, store.MaxThreadNoteRunes)
 	}
 	return d.inTx(ctx, func(tx *sql.Tx) error {
 		thread, err := threadOf(ctx, tx, actor, id)
@@ -26,6 +26,11 @@ func (d *DB) CloseThread(ctx context.Context, actor store.User, id int64, note s
 			`INSERT INTO thread_states(thread_id, closed_by, closed_at, note) VALUES (?, ?, ?, ?)
 			 ON CONFLICT(thread_id) DO UPDATE SET closed_by=excluded.closed_by, closed_at=excluded.closed_at, note=excluded.note`,
 			thread, actor.ID, time.Now().UTC().Format(timeLayout), note)
+		if err != nil {
+			return err
+		}
+		// a closed matter needs nobody on it
+		_, err = tx.ExecContext(ctx, `DELETE FROM thread_claims WHERE thread_id=?`, thread)
 		return err
 	})
 }

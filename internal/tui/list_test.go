@@ -99,3 +99,9 @@ func TestLetterRowMarksClosedThreads(t *testing.T) {
 	h.Closed = true
 	require.Contains(t, letterRow(h, now, 120, false), "[closed] need a db")
 }
+
+func TestLetterRowMarksTakenThreads(t *testing.T) {
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.Local)
+	h := api.Header{ID: 1, From: "jack", To: []string{"sam"}, Subject: "need a db", CreatedAt: now, Read: true, TakenBy: "pete+cli.x"}
+	require.Contains(t, letterRow(h, now, 120, false), "[taken: pete+cli.x] need a db")
+}

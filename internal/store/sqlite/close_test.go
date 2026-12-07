@@ -66,7 +66,7 @@ func TestCloseThreadRulesAndReopen(t *testing.T) {
 
 	require.ErrorIs(t, db.CloseThread(ctx, userOf(t, db, u["jack"]), first.ID, ""), store.ErrNotFound, "jack is outside the thread")
 	require.ErrorIs(t, db.CloseThread(ctx, userOf(t, db, u["sam"]), 999, ""), store.ErrNotFound)
-	require.ErrorIs(t, db.CloseThread(ctx, userOf(t, db, u["sam"]), first.ID, strings.Repeat("x", store.MaxCloseNoteRunes+1)), store.ErrBadSelection)
+	require.ErrorIs(t, db.CloseThread(ctx, userOf(t, db, u["sam"]), first.ID, strings.Repeat("x", store.MaxThreadNoteRunes+1)), store.ErrBadSelection)
 	require.NoError(t, db.CloseThread(ctx, userOf(t, db, root), first.ID, ""), "an administrator may close any thread")
 	require.NoError(t, db.CloseThread(ctx, userOf(t, db, u["sam"]), first.ID, "again"), "closing a closed thread updates it")
 	c, err := db.ThreadClosure(ctx, first.ThreadID)

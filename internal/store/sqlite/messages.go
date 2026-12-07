@@ -269,11 +269,18 @@ func listSQL(userID int64, q store.ListQuery) (string, []any) {
 // closedExpr says whether the thread of letter m is closed.
 const closedExpr = `EXISTS (SELECT 1 FROM thread_states ts WHERE ts.thread_id=m.thread_id)`
 
+// takenByExpr is who holds the thread of letter m (name or name+endpoint), NULL for nobody.
+const takenByExpr = `(SELECT ` + holderExpr + ` FROM thread_claims tc JOIN users tu ON tu.id=tc.user_id
+		WHERE tc.thread_id=m.thread_id)`
+
+// holderExpr renders the holder of claim tc (with its user tu) as an address.
+const holderExpr = `tu.name || CASE WHEN tc.endpoint<>'' THEN '+' || tc.endpoint ELSE '' END`
+
 // listCols is the column list every listing selects, in the order listMessages scans it;
 // the two %s are the is_read and folder expressions.
 var listCols = `SELECT m.id, m.thread_id, ` + fromExpr("su") + `, m.subject, m.kind, %s AS is_read, %s AS folder,
 		(SELECT COUNT(*) FROM attachments a WHERE a.message_id=m.id), m.created_at, m.recipients_json,
-		m.in_reply_to, ` + closedExpr + ` AS closed
+		m.in_reply_to, ` + closedExpr + ` AS closed, ` + takenByExpr + ` AS taken_by
 		FROM messages m JOIN users su ON su.id=m.sender_id `
 
 // listFilterSQL builds the listing query without paging (BeforeID, ORDER BY, LIMIT); order is
@@ -494,14 +501,16 @@ func listMessages(ctx context.Context, db queryer, userID int64, q store.ListQue
 			created string
 			toJSON  string
 			replyTo sql.NullInt64
+			takenBy sql.NullString
 		)
 		if err := rows.Scan(&h.ID, &h.ThreadID, &h.From, &h.Subject, &kind, &h.Read, &h.Folder,
-			&h.AttachmentCount, &created, &toJSON, &replyTo, &h.Closed); err != nil {
+			&h.AttachmentCount, &created, &toJSON, &replyTo, &h.Closed, &takenBy); err != nil {
 			return nil, err
 		}
 		if replyTo.Valid {
 			h.InReplyTo = &replyTo.Int64
 		}
+		h.TakenBy = takenBy.String
 		if err := json.Unmarshal([]byte(toJSON), &h.To); err != nil {
 			return nil, fmt.Errorf("recipients of message %d: %w", h.ID, err)
 		}

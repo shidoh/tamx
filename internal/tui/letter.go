@@ -314,6 +314,19 @@ func closedHeader(c *api.Closure) string {
 	return line
 }
 
+// takenHeader says who holds the letter's thread ("you" for the reader), when, and their note.
+func takenHeader(c *api.Claim) string {
+	by := safeLine(c.By)
+	if c.Mine {
+		by = "you"
+	}
+	line := "Taken: by " + by + " " + c.At.Local().Format("2006-01-02 15:04")
+	if c.Note != "" {
+		line += ": " + safeLine(c.Note)
+	}
+	return line
+}
+
 // letterLines are the lines of the open letter w cells wide: header, attachments, thread, body.
 func (a app) letterLines(w int) []string {
 	o := a.open
@@ -327,6 +340,9 @@ func (a app) letterLines(w int) []string {
 		"Subject: " + safeLine(m.Subject)}
 	if m.Closed != nil {
 		lines = append(lines, closedHeader(m.Closed))
+	}
+	if m.Taken != nil {
+		lines = append(lines, takenHeader(m.Taken))
 	}
 	lines = append(lines, a.attachmentLines()...)
 	lines = append(lines, a.threadLines()...)

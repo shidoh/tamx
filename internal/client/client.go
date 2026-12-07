@@ -436,3 +436,22 @@ func (c *Client) ReopenThread(ctx context.Context, id int64) error {
 	}
 	return c.do(ctx, http.MethodPost, fmt.Sprintf("/threads/%d/reopen", id), nil, nil)
 }
+
+// TakeThread makes the caller, at its endpoint, the holder of the thread of letter id; force
+// takes it over from another holder. Someone else holding it is an *APIError with code taken.
+func (c *Client) TakeThread(ctx context.Context, id int64, note string, force bool) (api.Claim, error) {
+	if err := c.requireSince(ctx, featureTake, TakeSince); err != nil {
+		return api.Claim{}, err
+	}
+	var out api.Claim
+	err := c.do(ctx, http.MethodPost, fmt.Sprintf("/threads/%d/take", id), api.TakeRequest{Note: note, Force: force}, &out)
+	return out, err
+}
+
+// DropThread releases the thread of letter id.
+func (c *Client) DropThread(ctx context.Context, id int64) error {
+	if err := c.requireSince(ctx, featureTake, TakeSince); err != nil {
+		return err
+	}
+	return c.do(ctx, http.MethodPost, fmt.Sprintf("/threads/%d/drop", id), nil, nil)
+}

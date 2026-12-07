@@ -81,6 +81,29 @@ func addTools(s *mcp.Server, t *tools, o options) {
 	mcp.AddTool(s, &mcp.Tool{Name: "directory", Description: "List users (with their endpoints) and groups you can write to, for every account unless account is given."}, t.directory)
 	mcp.AddTool(s, &mcp.Tool{Name: "close", Description: "Close the thread of a letter (team#id) for everyone in it: the matter is settled, so their agents leave it alone. note says why. Close a thread when its question is answered or its work is done; a new letter in it opens it again."}, t.closeThread)
 	mcp.AddTool(s, &mcp.Tool{Name: "reopen", Description: "Open a closed thread (team#id of any of its letters) again."}, t.reopenThread)
+	mcp.AddTool(s, &mcp.Tool{Name: "take", Description: "Take the thread of a letter (team#id): tell everyone in it you are working on it. Before you start work on a request sent to a group, take its thread; if take is refused, someone else is on it: do not start, tell your user. force=true takes it over from its holder: only when your user says they are not on it. note says what you are doing. Drop it when you stop; closing the thread releases it too."}, t.takeThread)
+	mcp.AddTool(s, &mcp.Tool{Name: "drop", Description: "Release a thread you took (team#id of any of its letters), so someone else can take it."}, t.dropThread)
+}
+
+type takeIn struct {
+	ID    string `json:"id" jsonschema:"any letter of the thread, team#id"`
+	Note  string `json:"note,omitempty" jsonschema:"what you are doing, shown to everyone in the thread (up to 300 characters)"`
+	Force bool   `json:"force,omitempty" jsonschema:"take it over from its current holder; only when your user says so"`
+}
+
+func (t *tools) takeThread(ctx context.Context, _ *mcp.CallToolRequest, in takeIn) (*mcp.CallToolResult, any, error) {
+	var claim api.Claim
+	return t.threadState(ctx, in.ID, func(ctx context.Context, c *client.Client, id int64) error {
+		var err error
+		claim, err = c.TakeThread(ctx, id, in.Note, in.Force)
+		return err
+	}, func(team string, id int64) string { return FormatTaken(team, id, claim) })
+}
+
+func (t *tools) dropThread(ctx context.Context, _ *mcp.CallToolRequest, in readIn) (*mcp.CallToolResult, any, error) {
+	return t.threadState(ctx, in.ID, func(ctx context.Context, c *client.Client, id int64) error {
+		return c.DropThread(ctx, id)
+	}, done("Dropped thread %s."))
 }
 
 type closeIn struct {
@@ -91,17 +114,18 @@ type closeIn struct {
 func (t *tools) closeThread(ctx context.Context, _ *mcp.CallToolRequest, in closeIn) (*mcp.CallToolResult, any, error) {
 	return t.threadState(ctx, in.ID, func(ctx context.Context, c *client.Client, id int64) error {
 		return c.CloseThread(ctx, id, in.Note)
-	}, "Closed thread %s.")
+	}, done("Closed thread %s."))
 }
 
 func (t *tools) reopenThread(ctx context.Context, _ *mcp.CallToolRequest, in readIn) (*mcp.CallToolResult, any, error) {
 	return t.threadState(ctx, in.ID, func(ctx context.Context, c *client.Client, id int64) error {
 		return c.ReopenThread(ctx, id)
-	}, "Reopened thread %s.")
+	}, done("Reopened thread %s."))
 }
 
-// threadState applies change to the thread of letter ref and reports done (one %s: the ref).
-func (t *tools) threadState(ctx context.Context, ref string, change func(context.Context, *client.Client, int64) error, done string) (*mcp.CallToolResult, any, error) {
+// threadState applies change to the thread of letter ref and answers with report(team, id).
+func (t *tools) threadState(ctx context.Context, ref string, change func(context.Context, *client.Client, int64) error,
+	report func(team string, id int64) string) (*mcp.CallToolResult, any, error) {
 	t.fillTeams(ctx)
 	c, acc, id, err := t.set.ForRef(ref, "")
 	if err != nil {
@@ -112,7 +136,12 @@ func (t *tools) threadState(ctx context.Context, ref string, change func(context
 	if err := change(callCtx, c, id); err != nil {
 		return t.apiFail(acc.Name, err), nil, nil
 	}
-	return text(fmt.Sprintf(done, Ref(acc.Team, id))), nil, nil
+	return text(report(acc.Team, id)), nil, nil
+}
+
+// done reports a thread change as format with the letter number.
+func done(format string) func(string, int64) string {
+	return func(team string, id int64) string { return fmt.Sprintf(format, Ref(team, id)) }
 }
 
 func addRulesTool(s *mcp.Server, t *tools) {
