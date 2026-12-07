@@ -70,3 +70,22 @@ func TestFormatLetterDate(t *testing.T) {
 	text := mcpserver.FormatLetter("acme", m, nil)
 	require.Contains(t, text, "\nTo: backend\nDate: 2026-12-02 07:37:48 +05:30\n")
 }
+
+// In the awaiting view each request says how long it has waited for an answer.
+func TestFormatAwaitingSaysHowLongEachWaits(t *testing.T) {
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	hs := []accounts.Header{
+		header(9, now.Add(-30*time.Second), true),
+		header(8, now.Add(-40*time.Minute), true),
+		header(7, now.Add(-5*time.Hour), true),
+		header(6, now.Add(-47*time.Hour), true),
+		header(5, now.Add(-73*time.Hour), true),
+	}
+	lines := strings.Split(mcpserver.FormatHeaders(hs, mcpserver.Summary{Folder: "Awaiting", Total: 5, Now: now}), "\n")
+	require.Len(t, lines, 7)
+	for i, want := range []string{"waiting 1m", "waiting 40m", "waiting 5h", "waiting 47h", "waiting 3d"} {
+		require.True(t, strings.HasSuffix(lines[i+2], "(0 files), "+want), lines[i+2])
+	}
+	plain := mcpserver.FormatHeaders(hs[:1], mcpserver.Summary{Folder: "Inbox", Total: 1})
+	require.NotContains(t, plain, "waiting", "other listings say nothing about waiting")
+}

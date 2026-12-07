@@ -376,8 +376,19 @@ option of `inbox`. It needs a 0.7.0 server; an older one is refused before askin
 > "Show my requests that have not been answered yet."
 
 ```bash
-tamx inbox --awaiting
+tamx pending                      # the same as tamx inbox --awaiting
 ```
+
+These are your letters sent with `--kind request` that nobody else in their thread has answered yet;
+one answer from anyone takes a request off the list. Each line ends with how long it has waited:
+
+```
+Awaiting: 2 letters, 0 unread (newest first)
+1  2026-12-07 10:12 [request] sam+cli.laptop to backend: Rollout window (0 files), waiting 5h
+2  2026-12-04 09:30 [request] sam+cli.laptop: Review the schema (0 files), waiting 3d
+```
+
+For the agent this is the `awaiting` option of `inbox`.
 
 ### Move and archive
 

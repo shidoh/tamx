@@ -27,3 +27,19 @@ func TestSearchCommand(t *testing.T) {
 	_, err = run(t, jackCfg, "search")
 	require.Error(t, err)
 }
+
+func TestPendingListsUnansweredRequestsWithTheirWait(t *testing.T) {
+	e := newEnv(t)
+	meCfg, _ := e.login(t, "me")
+	jackCfg, _ := e.login(t, "jack")
+	mustRun(t, meCfg, "send", "--to", "jack", "--subject", "need a db", "--body", "b", "--kind", "request")
+	mustRun(t, meCfg, "send", "--to", "jack", "--subject", "fyi", "--body", "b")
+
+	out := mustRun(t, meCfg, "pending")
+	require.Contains(t, out, "Awaiting: 1 letter")
+	require.Regexp(t, `need a db \(0 files\), waiting 1m\n`, out)
+	require.NotContains(t, out, "fyi", "info letters await nothing")
+
+	mustRun(t, jackCfg, "reply", "#1", "--body", "done")
+	require.Equal(t, "No messages.\n", mustRun(t, meCfg, "pending"))
+}

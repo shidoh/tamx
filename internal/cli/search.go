@@ -24,7 +24,7 @@ func newSearchCmd(deps Deps) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			search := strings.Join(args, " ")
 			opts := client.ListOptions{Folder: folder, From: from, Limit: limit, All: all, Search: search}
-			return listLetters(cmd, deps, opts, mcpserver.SearchLabel(search, folder))
+			return listLetters(cmd, deps, opts, mcpserver.Summary{Folder: mcpserver.SearchLabel(search, folder)})
 		},
 	}
 	cmd.Flags().StringVar(&folder, "folder", model.FolderAll, "search only this folder (Sent: letters you sent)")
