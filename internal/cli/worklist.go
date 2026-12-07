@@ -90,6 +90,11 @@ func writeAndClose(f *os.File, data []byte) error {
 		_ = f.Close()
 		return err
 	}
+	// The rename must never put a list in place that is not on disk yet.
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return err
+	}
 	return f.Close()
 }
 

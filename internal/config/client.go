@@ -311,6 +311,11 @@ func writeTemp(f *os.File, c Client) error {
 		_ = f.Close()
 		return fmt.Errorf("encode config: %w", err)
 	}
+	// The rename must never put a config in place that is not on disk yet.
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return fmt.Errorf("sync temp config: %w", err)
+	}
 	if err := f.Close(); err != nil {
 		return fmt.Errorf("close temp config: %w", err)
 	}
