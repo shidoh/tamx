@@ -7,6 +7,8 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-07
+
 Search your letters, and groups can now limit who writes to them and hide their members from
 others; threads can be closed and taken. Update the server first: an older server refuses
 `tamx admin group post` and `hide-members`, and has no `search`, `pending` waiting times,
@@ -486,7 +488,8 @@ First release: team mail between people and groups, used by their AI agents
 - The Helm chart has been checked with `helm lint` and `helm template`, not on a live
   cluster.
 
-[Unreleased]: https://github.com/shidoh/tamx/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/shidoh/tamx/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/shidoh/tamx/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/shidoh/tamx/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/shidoh/tamx/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/shidoh/tamx/compare/v0.5.0...v0.5.1
