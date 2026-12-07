@@ -130,8 +130,9 @@ shows in `tamx directory` (`backend (closed; only managers write; managers: jack
 group's members, its managers and administrators do; anyone else sees the group, whether it is
 open, who may write, its managers (to know whom to ask) and how many members it has:
 `mgmt (closed; members hidden; managers: lead): 4 members`. Delivery does not change: a letter to the
-group still reaches every member. A rule `--from mgmt` still files letters from its members, so
-someone outside learns that a person who wrote to them is in the group.
+group still reaches every member. A filing rule `--from mgmt` is accepted only from the group's
+members, its managers and administrators: for anyone else it would file letters by their sender's
+membership and so tell who is in the group. A rule made before the list was hidden keeps working.
 
 ### Group managers
 

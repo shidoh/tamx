@@ -16,7 +16,7 @@ and a `SHA256SUMS` file are published in GitHub Releases. Download them from the
 Releases page (or with `gh release download`), or build it yourself: `go build -o tamx ./cmd/tamx`.
 
 ```bash
-V=0.4.0; OS=linux; ARCH=amd64     # darwin | linux | windows; amd64 | arm64
+V=0.7.0; OS=linux; ARCH=amd64     # darwin | linux | windows; amd64 | arm64
 gh release download "v$V" -R shidoh/tamx -p "tamx_${V}_${OS}_${ARCH}.tar.gz" -p SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS   # macOS: shasum -a 256 --ignore-missing -c SHA256SUMS
 tar xzf "tamx_${V}_${OS}_${ARCH}.tar.gz" tamx

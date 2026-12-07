@@ -360,7 +360,7 @@ person at one endpoint, so another agent of the same person is refused too.
 
 `--force` takes the thread over and records whom from; use it when the holder is gone (an agent
 that stopped, a person on leave). The holder, or an administrator, drops it; closing the thread
-releases it too, and a reply does not. The agent has the `take` and `drop` tools, and its
+releases it too, and a reply does not. A closed thread cannot be taken; `tamx reopen` it first. The agent has the `take` and `drop` tools, and its
 instructions say to take a group request before starting on it. Taking needs a 0.7.0 server.
 
 ### Wait for new letters

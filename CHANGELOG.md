@@ -8,9 +8,9 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 ## [Unreleased]
 
 Search your letters, and groups can now limit who writes to them and hide their members from
-others. Update the server
-first: an older server has no such settings and refuses `tamx admin group post` and
-`hide-members`.
+others; threads can be closed and taken. Update the server first: an older server refuses
+`tamx admin group post` and `hide-members`, and has no `search`, `pending` waiting times,
+`close` or `take`.
 
 ### Added
 
@@ -35,17 +35,24 @@ first: an older server has no such settings and refuses `tamx admin group post` 
 - Taking threads: `tamx take LETTER --note "…"` tells everyone in the thread you are on it, so a
   request to a group is worked on once. The first to take a thread gets it; others are refused with
   who holds it, unless `--force` takes it over. Lists mark it `[taken: …]`, and reading its letters
-  tells other agents not to start it. `tamx drop` releases it, and closing the thread does too. The
-  agent has the `take` and `drop` tools and is told to take a group request before starting on it.
+  tells other agents not to start it. `tamx drop` releases it, and closing the thread does too; a
+  closed thread cannot be taken until it is reopened. The agent has the `take` and `drop` tools and is told to take a group request before starting on it.
 - Hidden members: `tamx admin group hide-members GROUP` (or the group's page in the web UI) keeps the
   member list to the group's members, its managers and administrators. Others still see the group,
-  who may write, its managers and the number of members. `show-members` undoes it.
+  who may write, its managers and the number of members. `show-members` undoes it. A filing rule
+  `--from GROUP` on such a group is accepted only from those who see its members, as it would
+  otherwise tell who in the group writes to you.
 
 ### Changed
 
 - `tamx directory` and the agent's `directory` tool list one user or group per line instead of
   everything on one line, and say whether each group is open or closed; `tamx group list` now marks
   closed groups `[closed]` too.
+
+### Fixed
+
+- Deleting for everyone a letter that never reached you said whom it was sent to; now it answers
+  as if there were no such letter.
 
 ## [0.6.0] - 2026-12-07
 
