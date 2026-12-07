@@ -24,6 +24,9 @@ first: an older server has no such settings and refuses `tamx admin group post` 
   and your sent letters (`--folder`, `--from` narrow it); for the agent it is the `search` option
   of `inbox`. A word matches any part of a word, case ignored, and needs at least 3 characters.
   The server builds the index of existing letters once, when it starts after the upgrade.
+- `tamx pending` lists your requests nobody has answered yet (as `tamx inbox --awaiting`), and in
+  this view each line now says how long the request has waited (`waiting 5h`, `waiting 3d`); the
+  agent's `inbox` with `awaiting` says it too.
 - Hidden members: `tamx admin group hide-members GROUP` (or the group's page in the web UI) keeps the
   member list to the group's members, its managers and administrators. Others still see the group,
   who may write, its managers and the number of members. `show-members` undoes it.

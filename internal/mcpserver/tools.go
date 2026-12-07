@@ -295,9 +295,12 @@ func (t *tools) inbox(ctx context.Context, _ *mcp.CallToolRequest, in inboxIn) (
 	default:
 		folder = model.FolderInbox
 	}
-	label := ListLabel(folder, in.Awaiting)
+	sum := Summary{Folder: ListLabel(folder, in.Awaiting)}
 	if in.Search != "" {
-		label = SearchLabel(in.Search, folder)
+		sum.Folder = SearchLabel(in.Search, folder)
+	}
+	if in.Awaiting {
+		sum.Now = time.Now()
 	}
 	limit := in.Limit
 	if limit <= 0 {
@@ -309,7 +312,8 @@ func (t *tools) inbox(ctx context.Context, _ *mcp.CallToolRequest, in inboxIn) (
 		if err != nil {
 			return fail("%v", err), nil, nil
 		}
-		return text(FormatInbox(hs, Summary{Folder: label, Total: totals.Total, Unread: totals.Unread}, failed, FormatHeaders)), nil, nil
+		sum.Total, sum.Unread = totals.Total, totals.Unread
+		return text(FormatInbox(hs, sum, failed, FormatHeaders)), nil, nil
 	}
 	c, acc, err := t.set.ForName(in.Account)
 	if err != nil {
@@ -319,8 +323,8 @@ func (t *tools) inbox(ctx context.Context, _ *mcp.CallToolRequest, in inboxIn) (
 	if err != nil {
 		return t.apiFail(acc.Name, err), nil, nil
 	}
-	return text(FormatHeaders(accounts.Tag(acc, list.Messages),
-		Summary{Folder: label, Total: list.Total, Unread: list.Unread})), nil, nil
+	sum.Total, sum.Unread = list.Total, list.Unread
+	return text(FormatHeaders(accounts.Tag(acc, list.Messages), sum)), nil, nil
 }
 
 type readIn struct {

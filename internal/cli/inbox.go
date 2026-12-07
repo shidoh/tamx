@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -25,7 +26,7 @@ func newInboxCmd(deps Deps) *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			opts := client.ListOptions{Folder: folder, Unread: unread, Awaiting: awaiting, From: from, Limit: limit, All: all}
-			return listLetters(cmd, deps, opts, mcpserver.ListLabel(folder, awaiting))
+			return listLetters(cmd, deps, opts, listSummary(folder, awaiting))
 		},
 	}
 	cmd.Flags().StringVar(&folder, "folder", "Inbox", "folder to list (Sent shows letters you sent)")
@@ -37,9 +38,19 @@ func newInboxCmd(deps Deps) *cobra.Command {
 	return cmd
 }
 
-// listLetters lists the letters opts selects, from every account unless --account, under the
-// summary label, and remembers the listing for positions.
-func listLetters(cmd *cobra.Command, deps Deps, opts client.ListOptions, label string) error {
+// listSummary is the summary line of a listing before its counts: the folder or view, and for
+// the awaiting view the time the waiting is measured to.
+func listSummary(folder string, awaiting bool) mcpserver.Summary {
+	sum := mcpserver.Summary{Folder: mcpserver.ListLabel(folder, awaiting)}
+	if awaiting {
+		sum.Now = time.Now()
+	}
+	return sum
+}
+
+// listLetters lists the letters opts selects, from every account unless --account, under sum
+// (its counts filled in), and remembers the listing for positions.
+func listLetters(cmd *cobra.Command, deps Deps, opts client.ListOptions, sum mcpserver.Summary) error {
 	if opts.Limit < 1 || opts.Limit > maxInboxLimit {
 		return fmt.Errorf("--limit must be 1..%d", maxInboxLimit)
 	}
@@ -55,7 +66,7 @@ func listLetters(cmd *cobra.Command, deps Deps, opts client.ListOptions, label s
 		if err != nil {
 			return err
 		}
-		sum := mcpserver.Summary{Folder: label, Total: totals.Total, Unread: totals.Unread}
+		sum.Total, sum.Unread = totals.Total, totals.Unread
 		return showList(cmd, s, opts.Folder, mcpserver.FormatInbox(hs, sum, failed, mcpserver.FormatNumbered), hs)
 	}
 	c, acc, err := s.set.ForName(account(cmd))
@@ -66,9 +77,24 @@ func listLetters(cmd *cobra.Command, deps Deps, opts client.ListOptions, label s
 	if err != nil {
 		return err
 	}
-	sum := mcpserver.Summary{Folder: label, Total: list.Total, Unread: list.Unread}
+	sum.Total, sum.Unread = list.Total, list.Unread
 	hs := accounts.Tag(acc, list.Messages)
 	return showList(cmd, s, opts.Folder, mcpserver.FormatNumbered(hs, sum), hs)
+}
+
+func newPendingCmd(deps Deps) *cobra.Command {
+	var limit int
+	cmd := &cobra.Command{
+		Use:   "pending",
+		Short: "List your requests nobody has answered yet, and how long each has waited (inbox --awaiting)",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			opts := client.ListOptions{Awaiting: true, Limit: limit}
+			return listLetters(cmd, deps, opts, listSummary("", true))
+		},
+	}
+	cmd.Flags().IntVar(&limit, "limit", defaultInboxLimit, "maximum letters to show")
+	return cmd
 }
 
 // showList prints a listing and remembers it, so that commands can take its positions. An empty

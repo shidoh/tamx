@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -71,7 +72,11 @@ func formatList(hs []accounts.Header, sum Summary, lead func(i int, h accounts.H
 	lines := make([]string, 0, len(hs)+2)
 	lines = append(lines, inboxWarning, sum.line(hs))
 	for i, h := range hs {
-		lines = append(lines, lead(i, h)+" "+headerLine(h))
+		line := lead(i, h) + " " + headerLine(h)
+		if !sum.Now.IsZero() {
+			line += ", " + waited(h.CreatedAt, sum.Now)
+		}
+		lines = append(lines, line)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -135,6 +140,21 @@ func SearchLabel(search, folder string) string {
 type Summary struct {
 	Folder        string
 	Total, Unread int
+	// Now, when set, makes each line say how long its letter has waited by then: the awaiting view.
+	Now time.Time
+}
+
+// waited renders how long a letter written at from has waited by now: "waiting 40m" under an
+// hour, "waiting 5h" under two days, then "waiting 3d"; at least a minute.
+func waited(from, now time.Time) string {
+	d := max(now.Sub(from), time.Minute)
+	switch {
+	case d < time.Hour:
+		return fmt.Sprintf("waiting %dm", int(d/time.Minute))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("waiting %dh", int(d/time.Hour))
+	}
+	return fmt.Sprintf("waiting %dd", int(d/(24*time.Hour)))
 }
 
 // line renders the summary for the shown headers. A server older than totals sends none:
