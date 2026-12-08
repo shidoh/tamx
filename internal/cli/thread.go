@@ -7,12 +7,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/shidoh/tamx/internal/accounts"
 	"github.com/shidoh/tamx/internal/api"
-	"github.com/shidoh/tamx/internal/config"
 	"github.com/shidoh/tamx/internal/human"
 	"github.com/shidoh/tamx/internal/mcpserver"
-	"github.com/shidoh/tamx/internal/model"
 )
 
 func newThreadCmd(deps Deps) *cobra.Command {
@@ -20,8 +17,7 @@ func newThreadCmd(deps Deps) *cobra.Command {
 		Use:   "thread POSITION|TEAM#ID",
 		Short: "Show the whole conversation of a letter: who wrote to whom and what each letter answers",
 		Long: "Show every letter of the thread of a letter, received and sent, oldest first, with who wrote " +
-			"to whom and which letter each answers; " + refHelp + ", or after tamx threads by the thread's " +
-			"number there. On a terminal the letters are numbered, and tamx read N reads letter N of the thread.",
+			"to whom and which letter each answers; " + refHelp + ". tamx threads shows each thread by such a number.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := deps.open(clientTag)
@@ -29,7 +25,7 @@ func newThreadCmd(deps Deps) *cobra.Command {
 				return err
 			}
 			s.fillTeams(cmd)
-			c, acc, id, err := s.letter(args[0], account(cmd))
+			c, acc, id, err := s.letter(cmd, args[0], account(cmd))
 			if err != nil {
 				return err
 			}
@@ -47,45 +43,27 @@ func newThreadCmd(deps Deps) *cobra.Command {
 			if !mode.Human {
 				return line(cmd, mcpserver.FormatThread(acc.Team, m.ThreadID, hs))
 			}
-			return showHumanThread(cmd, deps, s, mode, acc, hs, s.selfNames(ctx, []string{acc.Name}))
+			text := formatHumanThread(hs, s.selfNames(ctx, []string{acc.Name}), !s.set.Single(), acc.Team, mode, time.Now(), deps.stdoutWidth(mode))
+			return mode.print(cmd, text)
 		},
 	}
 }
 
-// showHumanThread prints a thread for a person and remembers its letters, so that tamx read N
-// reads letter N.
-func showHumanThread(cmd *cobra.Command, deps Deps, s session, mode outputMode, acc config.Account, hs []api.Header, self []string) error {
-	if s.listErr != nil {
-		return s.listErr
-	}
-	text, tree := formatHumanThread(hs, self, mode, time.Now(), deps.stdoutWidth(mode))
-	if err := mode.print(cmd, text); err != nil {
-		return err
-	}
-	if len(tree) == 0 {
-		return nil
-	}
-	listed := make([]accounts.Header, len(tree))
-	for i, n := range tree {
-		listed[i] = accounts.Header{Account: acc.Name, Team: acc.Team, Header: n.H}
-	}
-	return saveList(s.listPath, newWorkList(model.FolderAll, listed))
-}
-
-// formatHumanThread renders a thread: its subject and state, then its letters in tree order,
-// numbered, with who wrote to whom and which letter each answers. It returns the letters in the
-// order shown.
-func formatHumanThread(hs []api.Header, self []string, mode outputMode, now time.Time, w int) (string, []human.TreeNode) {
+// formatHumanThread renders a thread: its subject and state, then its letters in tree order, each
+// by its number (with team when withTeam: several accounts), who wrote to whom and which letter
+// it answers.
+func formatHumanThread(hs []api.Header, self []string, withTeam bool, team string, mode outputMode, now time.Time, w int) string {
 	if len(hs) == 0 {
-		return "No messages.", nil
+		return "No messages."
 	}
 	tree := human.ThreadTree(hs)
-	pos := make(map[int64]int, len(tree))
+	refs := make([]string, len(tree))
 	var addrs []string
 	for i, n := range tree {
-		pos[n.H.ID] = i + 1
+		refs[i] = human.Ref(team, n.H.ID, withTeam)
 		addrs = append(addrs, human.LetterAddresses(n.H)...)
 	}
+	refs = human.PadRefs(refs)
 	t := human.GroupThreads(hs)[0]
 	kind, state := "info", "open"
 	if t.Request {
@@ -103,13 +81,13 @@ func formatHumanThread(hs []api.Header, self []string, mode outputMode, now time
 		mode.Styles.Label.Render(fmt.Sprintf("%s · %s · %d %s", kind, state, len(tree), pluralWord(len(tree), "letter"))),
 	}
 	for i, n := range tree {
-		answers := 0
+		answers := ""
 		if n.H.InReplyTo != nil {
-			answers = pos[*n.H.InReplyTo]
+			answers = human.Ref(team, *n.H.InReplyTo, withTeam)
 		}
-		lines = append(lines, human.LetterRow(n.H, i+1, answers, n.Depth, sh, now, w, mode.Styles))
+		lines = append(lines, human.LetterRow(n.H, refs[i], answers, n.Depth, sh, now, w, mode.Styles))
 	}
-	return strings.Join(lines, "\n"), tree
+	return strings.Join(lines, "\n")
 }
 
 // pluralWord is word for n things.

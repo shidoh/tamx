@@ -28,10 +28,10 @@ func newThreadsCmd(deps Deps) *cobra.Command {
 	var limit int
 	cmd := &cobra.Command{
 		Use:   "threads",
-		Short: "List conversations, the most recently active first; tamx thread N shows one",
+		Short: "List conversations, the most recently active first, each by a number tamx thread takes",
 		Long: "List conversations, received and sent, the most recently active first: the subject, the letters " +
 			"and unread ones, request or info, open, closed or taken, and who wrote last to whom. " +
-			"tamx thread N shows the letters of thread N. Built from your newest 200 letters.",
+			"Each thread shows the number tamx thread takes. Built from your newest 200 letters.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if limit < 1 || limit > maxInboxLimit {
@@ -44,8 +44,8 @@ func newThreadsCmd(deps Deps) *cobra.Command {
 	return cmd
 }
 
-// listThreads prints the threads of every account (or of --account) and remembers the newest
-// letter of each, so that tamx thread N opens thread N.
+// listThreads prints the threads of every account (or of --account), each by the number of the
+// letter tamx thread opens it by.
 func listThreads(cmd *cobra.Command, deps Deps, limit int) error {
 	s, err := deps.open(clientTag)
 	if err != nil {
@@ -81,17 +81,7 @@ func listThreads(cmd *cobra.Command, deps Deps, limit int) error {
 	if mode.Human {
 		self = s.selfNames(ctx, listedAccounts(hs))
 	}
-	if err := mode.print(cmd, formatThreads(ts, failed, mode, self, time.Now(), deps.stdoutWidth(mode))); err != nil {
-		return err
-	}
-	if s.listErr != nil || len(ts) == 0 {
-		return s.listErr
-	}
-	last := make([]accounts.Header, len(ts))
-	for i, t := range ts {
-		last[i] = accounts.Header{Account: t.Account, Team: t.Team, Header: t.Last}
-	}
-	return saveList(s.listPath, newWorkList(model.FolderAll, last))
+	return mode.print(cmd, formatThreads(ts, failed, mode, self, !s.set.Single(), time.Now(), deps.stdoutWidth(mode)))
 }
 
 // groupAccountThreads groups the letters of each account into threads and merges them, the most
@@ -126,7 +116,7 @@ func groupAccountThreads(hs []accounts.Header) []human.Thread {
 
 // formatThreads renders the thread list: for an agent after the warning that subjects are
 // other people's text, then the accounts that did not answer.
-func formatThreads(ts []human.Thread, failed []accounts.Failure, mode outputMode, self []string, now time.Time, w int) string {
+func formatThreads(ts []human.Thread, failed []accounts.Failure, mode outputMode, self []string, withTeam bool, now time.Time, w int) string {
 	var lines []string
 	if !mode.Human {
 		lines = append(lines, mcpserver.InboxWarning)
@@ -135,8 +125,13 @@ func formatThreads(ts []human.Thread, failed []accounts.Failure, mode outputMode
 		lines = append(lines, "No threads.")
 	}
 	sh := human.NewShortener(human.ThreadAddresses(ts)).WithSelf(self...)
+	refs := make([]string, len(ts))
 	for i, t := range ts {
-		rows := human.ThreadRow(t, i+1, sh, now, w, mode.Styles)
+		refs[i] = human.Ref(t.Team, t.Anchor, withTeam)
+	}
+	refs = human.PadRefs(refs)
+	for i, t := range ts {
+		rows := human.ThreadRow(t, refs[i], sh, now, w, mode.Styles)
 		lines = append(lines, rows[0], rows[1])
 	}
 	if len(failed) > 0 {

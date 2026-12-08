@@ -7,6 +7,18 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+### Breaking
+
+- Letters are given by their number everywhere, as agents already do through MCP: `tamx read 14`
+  reads letter 14 (`corp#14` with several accounts), whatever was listed before. Positions in the last
+  listing are gone, with the listing files (`config.toml.last-list*.json`) and `TAMX_LIST_ID`. Lists
+  show each letter's number at the start of the row, for agents too (`corp#14 2026-12-02 …`, as the
+  MCP `inbox` tool shows it), so an agent that types what it sees keeps working; an instruction that
+  hardcodes a position (`tamx read 1`) now reads letter 1. With several accounts a bare number is the
+  letter of the one account that has it; when several do, the command names the choices.
+- `tamx delete --everyone` no longer asks first: that was for positions, which could point at a letter
+  you did not mean. `--yes` is accepted and does nothing.
+
 ### Added
 
 - `tamx tui` opens on `Threads`: one entry per conversation, the most recently active first, with
@@ -15,13 +27,12 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
   letters to you). `enter` opens the thread, `esc` comes back. Addresses
   in the rows drop the machine (`jack+claude-code.mbp` reads `jack/claude-code`) unless two
   would then read the same; the open letter shows them in full.
-- `tamx threads` lists conversations like the TUI's Threads view; on a terminal, `tamx thread N`
-  opens thread N of that list, numbers its letters in tree order with who wrote to whom, and
-  `tamx read N` reads letter N of it. An agent's `tamx thread` is unchanged and keeps the numbers
-  of its last `tamx inbox`.
+- `tamx threads` lists conversations like the TUI's Threads view, each by the number of its first
+  letter, which `tamx thread` takes; on a terminal `tamx thread` lists the letters of a thread in tree
+  order with their numbers and who wrote to whom.
 - `tamx inbox` on a terminal prints aligned rows with short addresses and who each letter went to
-  (with `--all`, which of your endpoints), without the agent warning and `(0 files)`; the numbers
-  are the same, so `tamx read N` works as before. `tamx pending` keeps the agent format.
+  (with `--all`, which of your endpoints), without the agent warning and `(0 files)`; `tamx pending`
+  keeps the agent format.
 - A known agent harness always gets the agent format of listings; `--plain` and `TAMX_PLAIN=1` keep
   it on a terminal for any other harness that runs commands in a pseudo-terminal; `NO_COLOR` turns
   colour off.
@@ -29,7 +40,7 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ### Changed
 
-- `tamx tui` thread view: each letter has its number in the thread, the date and time, short
+- `tamx tui` thread view: each letter has its number, the date and time, short
   addresses, `you/…` for your own, its files and which letter it answers; the row under
   the cursor is highlighted and stays marked while you read. The open letter's header is set off
   from the text by a line, with the labels dimmed and the subject bold.

@@ -31,15 +31,13 @@ func TestHumanInboxColumns(t *testing.T) {
 	require.NotContains(t, out, "0 files")
 	require.True(t, strings.HasPrefix(out, "Inbox: 2 letters, 2 unread"), out)
 	second := lineContaining(t, out, "second")
-	require.Contains(t, second, "●  1  ")
+	require.Contains(t, second, "● 2  ", "each row starts with its letter number")
 	require.Contains(t, second, "me/cli → you")
 	require.Equal(t, strings.Index(second, "second"), strings.Index(lineContaining(t, out, "first"), "first"))
 
-	_, err = run(t, jackCfg, "read", "1")
+	out, err = run(t, jackCfg, "read", "1")
 	require.NoError(t, err)
-	out, err = run(t, jackCfg, "read", "2")
-	require.NoError(t, err)
-	require.Contains(t, out, "first", "the human listing numbers letters like the agent one")
+	require.Contains(t, out, "first", "the number shown is the number read takes")
 }
 
 func TestHumanInboxAllShowsEndpoint(t *testing.T) {

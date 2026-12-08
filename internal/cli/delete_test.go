@@ -25,18 +25,18 @@ func TestDeleteCommandOutput(t *testing.T) {
 
 	out, err := run(t, jackCfg, "inbox")
 	require.NoError(t, err)
-	require.Regexp(t, `\n1  .* to backend: group .*\n2  .*: personal `, out, "newest first")
+	require.Regexp(t, `\nacme#2\s.* to backend: group .*\nacme#1\s.*: personal `, out, "newest first")
 
 	out, err = run(t, jackCfg, "delete", "1-2")
 	require.NoError(t, err)
 	require.Equal(t, "Deleted 1 letter(s): acme#1.\n"+
 		"Not deleted, group letters (archive them with: tamx move --to-folder Archive acme#2): acme#2.\n", out)
 
-	_, err = run(t, jackCfg, "delete", "1")
+	_, err = run(t, jackCfg, "delete", "2")
 	require.ErrorContains(t, err, "group_letter")
 	require.ErrorContains(t, err, "tamx move --to-folder Archive")
 
-	_, err = run(t, jackCfg, "delete", "--everyone", "--yes", "1")
+	_, err = run(t, jackCfg, "delete", "--everyone", "--yes", "2")
 	require.ErrorContains(t, err, "forbidden")
 
 	out, err = run(t, jackCfg, "move", "--to-folder", "Archive", "1-2")

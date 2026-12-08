@@ -50,7 +50,7 @@ func listSummary(folder string, awaiting bool) mcpserver.Summary {
 }
 
 // listLetters lists the letters opts selects, from every account unless --account, under sum
-// (its counts filled in), and remembers the listing for positions. A person at a terminal gets
+// (its counts filled in), each letter by its number. A person at a terminal gets
 // aligned rows; the awaiting view keeps the agent format, which says how long each has waited.
 func listLetters(cmd *cobra.Command, deps Deps, opts client.ListOptions, sum mcpserver.Summary) error {
 	if opts.Limit < 1 || opts.Limit > maxInboxLimit {
@@ -70,9 +70,9 @@ func listLetters(cmd *cobra.Command, deps Deps, opts client.ListOptions, sum mcp
 		}
 		sum.Total, sum.Unread = totals.Total, totals.Unread
 		if mode := deps.outputMode(cmd); mode.Human && !opts.Awaiting {
-			return showHumanList(cmd, s, mode, opts.Folder, formatHumanInbox(hs, sum, failed, s.selfNames(ctx, listedAccounts(hs)), time.Now(), deps.stdoutWidth(mode), mode.Styles), hs)
+			return mode.print(cmd, formatHumanInbox(hs, sum, failed, s.selfNames(ctx, listedAccounts(hs)), !s.set.Single(), time.Now(), deps.stdoutWidth(mode), mode.Styles))
 		}
-		return showList(cmd, s, opts.Folder, mcpserver.FormatInbox(hs, sum, failed, mcpserver.FormatNumbered), hs)
+		return line(cmd, mcpserver.FormatInbox(hs, sum, failed, mcpserver.FormatHeaders))
 	}
 	c, acc, err := s.set.ForName(account(cmd))
 	if err != nil {
@@ -85,9 +85,9 @@ func listLetters(cmd *cobra.Command, deps Deps, opts client.ListOptions, sum mcp
 	sum.Total, sum.Unread = list.Total, list.Unread
 	hs := accounts.Tag(acc, list.Messages)
 	if mode := deps.outputMode(cmd); mode.Human && !opts.Awaiting {
-		return showHumanList(cmd, s, mode, opts.Folder, formatHumanInbox(hs, sum, nil, s.selfNames(ctx, []string{acc.Name}), time.Now(), deps.stdoutWidth(mode), mode.Styles), hs)
+		return mode.print(cmd, formatHumanInbox(hs, sum, nil, s.selfNames(ctx, []string{acc.Name}), !s.set.Single(), time.Now(), deps.stdoutWidth(mode), mode.Styles))
 	}
-	return showList(cmd, s, opts.Folder, mcpserver.FormatNumbered(hs, sum), hs)
+	return line(cmd, mcpserver.FormatHeaders(hs, sum))
 }
 
 func newPendingCmd(deps Deps) *cobra.Command {
@@ -103,19 +103,4 @@ func newPendingCmd(deps Deps) *cobra.Command {
 	}
 	cmd.Flags().IntVar(&limit, "limit", defaultInboxLimit, "maximum letters to show")
 	return cmd
-}
-
-// showList prints a listing and remembers it, so that commands can take its positions. An empty
-// listing numbers nothing, so the list shown before keeps its numbers.
-func showList(cmd *cobra.Command, s session, folder, text string, hs []accounts.Header) error {
-	if s.listErr != nil {
-		return s.listErr
-	}
-	if err := line(cmd, text); err != nil {
-		return err
-	}
-	if len(hs) == 0 {
-		return nil
-	}
-	return saveList(s.listPath, newWorkList(folder, hs))
 }

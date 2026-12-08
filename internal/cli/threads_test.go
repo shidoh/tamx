@@ -69,7 +69,7 @@ func TestThreadsNotOnATerminalWarnsAgents(t *testing.T) {
 	require.Contains(t, out, "plan")
 }
 
-func TestThreadsPositionsOpenThread(t *testing.T) {
+func TestThreadShowsLetterNumbers(t *testing.T) {
 	jackCfg := planThread(t)
 	_, err := runTerminal(t, jackCfg, "threads")
 	require.NoError(t, err)
@@ -80,40 +80,10 @@ func TestThreadsPositionsOpenThread(t *testing.T) {
 	require.Contains(t, out, "plan")
 	require.Contains(t, out, "request · open")
 	require.Contains(t, lineContaining(t, out, " 1  "), "me/cli → you")
-	second := lineContaining(t, out, " 2  ")
+	second := lineContaining(t, out, " 2  Dec")
 	require.Contains(t, second, "you/cli → me/cli")
 	require.Contains(t, second, "answers 1")
 	require.Contains(t, out, " 3  ")
-}
-
-func TestThreadPositionsFeedRead(t *testing.T) {
-	jackCfg := planThread(t)
-	_, err := runTerminal(t, jackCfg, "threads")
-	require.NoError(t, err)
-	_, err = runTerminal(t, jackCfg, "thread", "2")
-	require.NoError(t, err)
-
-	out, err := run(t, jackCfg, "read", "1")
-
-	require.NoError(t, err)
-	require.Contains(t, out, "first body", "position 1 of the thread shown last")
-}
-
-// An agent's thread (not a terminal) keeps today's format and does not renumber: read 1 is
-// still the first letter of its last inbox.
-func TestPlainThreadKeepsInboxPositions(t *testing.T) {
-	jackCfg := planThread(t)
-	_, err := run(t, jackCfg, "inbox")
-	require.NoError(t, err)
-
-	out, err := run(t, jackCfg, "thread", "2")
-	require.NoError(t, err)
-	require.True(t, strings.HasPrefix(out, "[tamx] Subjects below"), out)
-	require.Contains(t, out, "Thread acme#1: plan")
-
-	out, err = run(t, jackCfg, "read", "1")
-	require.NoError(t, err)
-	require.Contains(t, out, "other body", "inbox position 1 is the newest letter")
 }
 
 // lineContaining returns the one line of out that contains s.

@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -55,13 +54,6 @@ func Ref(team string, id int64) string {
 // ("acme#57") its tools take. Other people's fields are sanitized.
 func FormatHeaders(hs []accounts.Header, sum Summary) string {
 	return formatList(hs, sum, func(_ int, h accounts.Header) string { return Ref(h.Team, h.ID) })
-}
-
-// FormatNumbered renders an inbox listing for a person: each line starts with its position, which
-// the CLI commands take (they remember the last listing), and the letter numbers are left out.
-func FormatNumbered(hs []accounts.Header, sum Summary) string {
-	width := len(strconv.Itoa(len(hs)))
-	return formatList(hs, sum, func(i int, _ accounts.Header) string { return fmt.Sprintf("%*d ", width, i+1) })
 }
 
 // formatList renders the warning, the summary and one line per header, led by lead.
@@ -425,7 +417,7 @@ func FormatUnavailable(failed []accounts.Failure) string {
 }
 
 // FormatInbox renders letters merged from several accounts, then the accounts that did not answer;
-// format is FormatHeaders or FormatNumbered. Error texts come from other servers too, so with any
+// format is FormatHeaders. Error texts come from other servers too, so with any
 // failure the warning line comes first.
 func FormatInbox(hs []accounts.Header, sum Summary, failed []accounts.Failure, format func([]accounts.Header, Summary) string) string {
 	out := format(hs, sum)

@@ -57,7 +57,7 @@ func newRulesAddCmd(deps Deps) *cobra.Command {
 			defer cancel()
 			var c *client.Client
 			if thread != "" {
-				if c, r.ThreadID, err = s.threadOf(ctx, thread, account(cmd)); err != nil {
+				if c, r.ThreadID, err = s.threadOf(ctx, cmd, thread, account(cmd)); err != nil {
 					return err
 				}
 			} else if c, _, err = s.set.ForName(account(cmd)); err != nil {

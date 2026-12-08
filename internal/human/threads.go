@@ -14,7 +14,10 @@ const requestKind = "request"
 type Thread struct {
 	ID            int64
 	Account, Team string
-	Subject       string
+	// Anchor is the letter a person opens the thread by: its first letter, or its oldest loaded
+	// one when the first is not loaded (it may not be theirs to see).
+	Anchor  int64
+	Subject string
 	// Letters and Unread count the loaded letters of the thread.
 	Letters, Unread int
 	// Last is the newest loaded letter.
@@ -59,6 +62,7 @@ func GroupThreads(hs []api.Header) []Thread {
 	out := make([]Thread, 0, len(order))
 	for _, id := range order {
 		t := *byID[id]
+		t.Anchor = oldest[id].ID
 		if t.Subject == "" {
 			t.Subject = oldest[id].Subject
 		}

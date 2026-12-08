@@ -27,7 +27,7 @@ func TestThreadRowFitsAndSanitizes(t *testing.T) {
 	th := human.GroupThreads([]api.Header{h})[0]
 	th.Subject = "a\x1b[2Jb\nc"
 	for _, st := range []human.Styles{human.NewStyles(), human.PlainStyles()} {
-		rows := human.ThreadRow(th, 1, human.NewShortener(nil), base, 40, st)
+		rows := human.ThreadRow(th, "1", human.NewShortener(nil), base, 40, st)
 		for _, r := range rows {
 			require.NotContains(t, r, "\x1b[2J")
 			require.NotContains(t, r, "\n")
@@ -43,7 +43,7 @@ func TestThreadRowShowsCountsAndLastDirection(t *testing.T) {
 	b := api.Header{ID: 2, ThreadID: 1, Subject: "Re: plan", From: "sam+cli.laptop", To: []string{"jack"},
 		CreatedAt: base.Add(time.Minute), Read: true, Kind: "info", Folder: model.FolderSent, TakenBy: "pete+cli.x"}
 	th := human.GroupThreads([]api.Header{b, a})[0]
-	rows := human.ThreadRow(th, 3, human.NewShortener(nil), base, 120, human.PlainStyles())
+	rows := human.ThreadRow(th, "3", human.NewShortener(nil), base, 120, human.PlainStyles())
 	require.Contains(t, rows[0], "3")
 	require.Contains(t, rows[0], "plan")
 	require.Contains(t, rows[0], "you → jack")
@@ -54,14 +54,14 @@ func TestThreadRowShowsCountsAndLastDirection(t *testing.T) {
 
 func TestLetterRowPositionsAnswersAndFiles(t *testing.T) {
 	h := api.Header{ID: 7, From: "jack+mcp.box", To: []string{"sam"}, CreatedAt: base, AttachmentCount: 2}
-	row := human.LetterRow(h, 4, 2, 1, human.NewShortener(nil), base, 120, human.PlainStyles())
+	row := human.LetterRow(h, "47", "45", 1, human.NewShortener(nil), base, 120, human.PlainStyles())
 	require.True(t, strings.HasPrefix(ansi.Strip(row), "●"), row)
-	require.Contains(t, row, " 4 ")
+	require.Contains(t, row, " 47 ")
 	require.Contains(t, row, "jack/mcp → sam")
 	require.Contains(t, row, "2 files")
-	require.Contains(t, row, "answers 2")
+	require.Contains(t, row, "answers 45")
 	h.AttachmentCount, h.Read = 0, true
-	row = human.LetterRow(h, 1, 0, 0, human.NewShortener(nil), base, 120, human.PlainStyles())
+	row = human.LetterRow(h, "1", "", 0, human.NewShortener(nil), base, 120, human.PlainStyles())
 	require.NotContains(t, row, "files")
 	require.NotContains(t, row, "answers")
 }
@@ -78,13 +78,13 @@ func TestInboxRowAlignsSubjects(t *testing.T) {
 	a := api.Header{From: "jack+mcp.box", To: []string{"sam"}, Subject: "first", CreatedAt: base, Read: true}
 	b := api.Header{From: "pete+claude-code.x", To: []string{"sam", "team"}, Subject: "second", CreatedAt: base}
 	width := human.DirectionWidth([]api.Header{a, b}, sh, 120)
-	ra := human.InboxRow(a, 1, width, sh, base, 120, human.PlainStyles())
-	rb := human.InboxRow(b, 12, width, sh, base, 120, human.PlainStyles())
+	ra := human.InboxRow(a, " 1", width, sh, base, 120, human.PlainStyles())
+	rb := human.InboxRow(b, "12", width, sh, base, 120, human.PlainStyles())
 	col := func(row, s string) int { return ansi.StringWidth(row[:strings.Index(row, s)]) }
 	require.Equal(t, col(ra, "first"), col(rb, "second"), "\n%s\n%s", ra, rb)
 	require.Contains(t, rb, "pete/claude-code → sam, team")
 	require.NotContains(t, ra, "files")
-	require.LessOrEqual(t, ansi.StringWidth(human.InboxRow(b, 1, width, sh, base, 30, human.PlainStyles())), 30)
+	require.LessOrEqual(t, ansi.StringWidth(human.InboxRow(b, "1", width, sh, base, 30, human.PlainStyles())), 30)
 }
 
 // A letter you sent to a group you are in comes back as a delivery, not as the Sent copy: it is
@@ -104,8 +104,8 @@ func TestThreadRowColumnsAlignAcrossThreads(t *testing.T) {
 	short := api.Header{ID: 2, ThreadID: 2, Subject: "short", From: "pete", To: []string{"sam"}, CreatedAt: base}
 	ts := human.GroupThreads([]api.Header{long, short})
 	sh := human.NewShortener(human.ThreadAddresses(ts))
-	a := human.ThreadRow(ts[0], 1, sh, base, 100, human.PlainStyles())[0]
-	b := human.ThreadRow(ts[1], 2, sh, base, 100, human.PlainStyles())[0]
+	a := human.ThreadRow(ts[0], "1", sh, base, 100, human.PlainStyles())[0]
+	b := human.ThreadRow(ts[1], "2", sh, base, 100, human.PlainStyles())[0]
 	col := func(row, s string) int { return ansi.StringWidth(row[:strings.LastIndex(row, s)]) }
 	at := human.RowTime(base, base)
 	require.Equal(t, col(a, at), col(b, at), "\n%s\n%s", a, b)
@@ -119,14 +119,14 @@ func longThread() human.Thread {
 
 // At the width of the TUI list on an 80-column terminal the subject keeps a readable part.
 func TestThreadRowKeepsSubjectOnCommonWidths(t *testing.T) {
-	rows := human.ThreadRow(longThread(), 1, human.NewShortener(nil), base, 56, human.PlainStyles())
+	rows := human.ThreadRow(longThread(), "1", human.NewShortener(nil), base, 56, human.PlainStyles())
 	require.Contains(t, rows[0], "Deploy checklist for")
 	require.Contains(t, rows[0]+rows[1], "jack/claude-code")
 }
 
 // On a narrow list the direction moves to the second line instead of disappearing.
 func TestThreadRowNarrowMovesDirectionToSecondLine(t *testing.T) {
-	rows := human.ThreadRow(longThread(), 1, human.NewShortener(nil), base, 36, human.PlainStyles())
+	rows := human.ThreadRow(longThread(), "1", human.NewShortener(nil), base, 36, human.PlainStyles())
 	require.Contains(t, rows[0], "Deploy check")
 	require.Contains(t, rows[1], "jack/claude-code →")
 	for _, r := range rows {
@@ -137,6 +137,12 @@ func TestThreadRowNarrowMovesDirectionToSecondLine(t *testing.T) {
 func TestThreadRowCountNotCut(t *testing.T) {
 	th := longThread()
 	th.Letters, th.Unread = 200, 13
-	rows := human.ThreadRow(th, 1, human.NewShortener(nil), base, 120, human.PlainStyles())
+	rows := human.ThreadRow(th, "1", human.NewShortener(nil), base, 120, human.PlainStyles())
 	require.Contains(t, rows[0], "200 (13)")
+}
+
+func TestRefShortWithOneAccount(t *testing.T) {
+	require.Equal(t, "47", human.Ref("acme", 47, false))
+	require.Equal(t, "acme#47", human.Ref("acme", 47, true))
+	require.Equal(t, []string{"  7", "123"}, human.PadRefs([]string{"7", "123"}))
 }

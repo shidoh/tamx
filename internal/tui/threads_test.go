@@ -61,6 +61,7 @@ func TestThreadsRowsOneEntryPerThread(t *testing.T) {
 	require.Contains(t, lineWith(t, content, "lunch"), "you → pete")
 	require.Less(t, strings.Index(content, "db schema"), strings.Index(content, "lunch"), "most recent activity first")
 	require.Contains(t, content, "request · open")
+	require.Contains(t, lineWith(t, content, "db schema"), "● 3  ", "a thread shows the number of its first letter")
 }
 
 func TestThreadsEnterOpensThreadAndEscReturns(t *testing.T) {

@@ -126,29 +126,30 @@ func treeOrder(letters []api.Header) []api.Header {
 }
 
 // threadPane renders rows lines of the shown thread, each w cells wide: a title, then every
-// letter in tree order with its position, who wrote to whom indented under the letter it
-// answers, its files and the position of that letter; the subject only when it is not the
+// letter in tree order with its number, who wrote to whom indented under the letter it answers,
+// its files and the number of that letter; the subject only when it is not the
 // thread's. The open letter is marked •, the cursor row keeps › when the letter has focus.
 func (a app) threadPane(rows, w int) []string {
 	letters := a.list.Messages
 	out := []string{fit(a.threadTitle(), w)}
 	depths := a.threadDepths()
-	pos := make(map[int64]int, len(letters))
+	refs := make([]string, len(letters))
 	var addrs []string
 	for i, h := range letters {
-		pos[h.ID] = i + 1
+		refs[i] = human.Ref("", h.ID, false)
 		addrs = append(addrs, human.LetterAddresses(h)...)
 	}
+	refs = human.PadRefs(refs)
 	sh, st, now := human.NewShortener(addrs).WithSelf(a.myName()), human.NewStyles(), a.opts.Now()
 	top := scrollTop(a.cursor, rows-len(out), len(letters))
 	for i := top; i < len(letters) && len(out) < rows; i++ {
 		h := letters[i]
-		answers := 0
+		answers := ""
 		if h.InReplyTo != nil {
-			answers = pos[*h.InReplyTo]
+			answers = human.Ref("", *h.InReplyTo, false)
 		}
 		mark := cursorMark(i == a.cursor)
-		row := human.LetterRow(h, i+1, answers, depths[h.ID], sh, now, w-ansi.StringWidth(mark), st)
+		row := human.LetterRow(h, refs[i], answers, depths[h.ID], sh, now, w-ansi.StringWidth(mark), st)
 		if a.open != nil && a.open.msg.ID == h.ID {
 			row = strings.Replace(row, letterMark(h), strings.TrimSpace(currentMark), 1)
 		}

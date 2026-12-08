@@ -82,7 +82,7 @@ func TestRulesAddThreadByLetterNumber(t *testing.T) {
 	require.Contains(t, out, "thread=")
 
 	_, err = run(t, meCfg, "rules", "add", "--thread", "x", "--folder", "Later")
-	require.ErrorContains(t, err, "bad position")
+	require.ErrorContains(t, err, "bad letter number")
 }
 
 func TestInvalidNumber(t *testing.T) {

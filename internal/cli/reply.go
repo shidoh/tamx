@@ -41,7 +41,7 @@ func newReplyCmd(deps Deps) *cobra.Command {
 				return err
 			}
 			s.fillTeams(cmd)
-			c, acc, id, err := s.letter(args[0], account(cmd))
+			c, acc, id, err := s.letter(cmd, args[0], account(cmd))
 			if err != nil {
 				return err
 			}

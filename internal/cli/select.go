@@ -6,123 +6,89 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
+
+	"github.com/spf13/cobra"
 
 	"github.com/shidoh/tamx/internal/accounts"
-	"github.com/shidoh/tamx/internal/api"
 	"github.com/shidoh/tamx/internal/client"
 	"github.com/shidoh/tamx/internal/config"
+	"github.com/shidoh/tamx/internal/model"
 )
 
-// refHelp describes the letter arguments of read, reply, move and delete.
-const refHelp = "a letter is given by its position in the last listing of tamx inbox or tamx threads (the newest letter of each thread), or of tamx thread on a terminal (3, or 4-8 where several are taken), " +
-	"or by its letter number <team>#<id> (corp#57; #57 with one account or --account)"
+// refHelp describes the letter arguments of read, reply, move, delete and the thread commands.
+const refHelp = "a letter is given by its number as listings show it: 57, or corp#57 when you have several " +
+	"accounts (a bare number is then the letter of the account that has it); 4-8 (corp#4-8) where several " +
+	"are taken covers the numbers from 4 to 8"
 
 // maxRangesPerCall is the most ranges one move or delete request may carry (the server's cap).
 const maxRangesPerCall = 100
 
-// isLetterNumber reports whether a letter argument is a letter number ("corp#57", "#57",
-// "corp#4-8") rather than a position in the last listing ("3", "4-8").
-func isLetterNumber(arg string) bool { return strings.Contains(arg, "#") }
-
-// parsePositions parses a position "3" or a range of positions "4-8".
-func parsePositions(s string) (from, to int, isRange bool, err error) {
-	fromText, toText, isRange := strings.Cut(s, "-")
-	from, err = parsePosition(fromText)
-	if err != nil {
-		return 0, 0, false, badPosition(s, isRange)
+// letter resolves the argument of a command that takes one letter. A bare number with several
+// accounts is looked up on all of them: the one account that has the letter is taken.
+func (s session) letter(cmd *cobra.Command, arg, explicit string) (*client.Client, config.Account, int64, error) {
+	c, acc, id, err := s.set.ForRef(arg, explicit)
+	if !errors.Is(err, model.ErrAmbiguousRef) {
+		return c, acc, id, err
 	}
-	if !isRange {
-		return from, from, false, nil
-	}
-	to, err = parsePosition(toText)
-	if err != nil || to < from {
-		return 0, 0, false, badPosition(s, true)
-	}
-	return from, to, true, nil
+	return s.locate(cmd, arg)
 }
 
-func parsePosition(s string) (int, error) {
-	n, err := strconv.Atoi(s)
-	if err != nil || n <= 0 {
-		return 0, fmt.Errorf("bad position %q", s)
+// locate finds the account that has letter arg (a bare number) by asking every server at once;
+// exactly one must have it.
+func (s session) locate(cmd *cobra.Command, arg string) (*client.Client, config.Account, int64, error) {
+	arg = strings.TrimPrefix(arg, "#")
+	id, err := strconv.ParseInt(arg, 10, 64)
+	if err != nil || id <= 0 {
+		return nil, config.Account{}, 0, fmt.Errorf("bad letter number %q: want a number such as 57 or corp#57", arg)
 	}
-	return n, nil
-}
-
-func badPosition(s string, isRange bool) error {
-	if isRange {
-		return fmt.Errorf("bad position range %q: want <from>-<to> with 1 <= from <= to, e.g. 4-8", s)
+	ctx, cancel := call(cmd)
+	defer cancel()
+	all := s.set.All()
+	has := make([]bool, len(all))
+	var wg sync.WaitGroup
+	for i, e := range all {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := e.Client.Get(ctx, id)
+			has[i] = err == nil
+		}()
 	}
-	return fmt.Errorf("bad position %q: want a line number of tamx inbox, e.g. 3, or a letter number, e.g. corp#57", s)
-}
-
-// lastList reads the last listing once per command.
-type lastList struct {
-	path   string
-	err    error // why the caller has no listing path
-	loaded *workList
-}
-
-func (s session) lastList() lastList { return lastList{path: s.listPath, err: s.listErr} }
-
-func (l *lastList) letters(from, to int) ([]listedLetter, error) {
-	if l.err != nil {
-		return nil, l.err
-	}
-	if l.loaded == nil {
-		wl, err := loadList(l.path)
-		if err != nil {
-			return nil, err
+	wg.Wait()
+	var found []accounts.Entry
+	for i, e := range all {
+		if has[i] {
+			found = append(found, e)
 		}
-		l.loaded = &wl
 	}
-	return l.loaded.at(from, to)
+	switch len(found) {
+	case 1:
+		return found[0].Client, found[0].Account, id, nil
+	case 0:
+		return nil, config.Account{}, 0, fmt.Errorf("no letter %d in any of your accounts", id)
+	}
+	refs := make([]string, len(found))
+	for i, e := range found {
+		refs[i] = teamOf(e.Account) + "#" + arg
+	}
+	return nil, config.Account{}, 0, fmt.Errorf("letter %d is in several of your accounts: write %s", id, strings.Join(refs, " or "))
 }
 
-// listedAccount returns the account of a listed letter, checking it against --account.
-func (s session) listedAccount(l listedLetter, explicit string) (*client.Client, config.Account, error) {
-	if explicit != "" && explicit != l.Account {
-		return nil, config.Account{}, fmt.Errorf("the listed letter %s is of account %s, not of --account %s",
-			refOf(l), l.Account, explicit)
+// teamOf is the team of an account as letter numbers name it; the account name stands in while
+// the team is unknown.
+func teamOf(acc config.Account) string {
+	if acc.Team != "" {
+		return acc.Team
 	}
-	return s.set.ForName(l.Account)
-}
-
-func refOf(l listedLetter) string {
-	if l.Team == "" {
-		return "#" + strconv.FormatInt(l.ID, 10)
-	}
-	return l.Team + "#" + strconv.FormatInt(l.ID, 10)
-}
-
-// letter resolves the argument of a command that takes one letter (read, reply).
-func (s session) letter(arg, explicit string) (*client.Client, config.Account, int64, error) {
-	if isLetterNumber(arg) {
-		return s.set.ForRef(arg, explicit)
-	}
-	from, to, isRange, err := parsePositions(arg)
-	if err != nil {
-		return nil, config.Account{}, 0, err
-	}
-	if isRange {
-		return nil, config.Account{}, 0, fmt.Errorf("%q names several letters; this command takes one letter", arg)
-	}
-	list := s.lastList()
-	ls, err := list.letters(from, to)
-	if err != nil {
-		return nil, config.Account{}, 0, err
-	}
-	c, acc, err := s.listedAccount(ls[0], explicit)
-	if err != nil {
-		return nil, config.Account{}, 0, err
-	}
-	return c, acc, ls[0].ID, nil
+	return acc.Name
 }
 
 // selections resolves the arguments of move and delete, grouped by account in order of first
-// appearance. A single position or letter number is strict (it must be acted on, or nothing is);
-// a range of positions is lenient letter by letter, as a range of letter numbers is.
-func (s session) selections(args []string, explicit string) ([]accounts.Selection, error) {
+// appearance. A single letter is strict (it must be acted on, or nothing is); a range is lenient
+// letter by letter. A bare number with several accounts is the letter of the account that has
+// it; a bare range there must name its team.
+func (s session) selections(cmd *cobra.Command, args []string, explicit string) ([]accounts.Selection, error) {
 	var out []accounts.Selection
 	index := map[string]int{}
 	add := func(c *client.Client, acc config.Account) *accounts.Selection {
@@ -134,43 +100,38 @@ func (s session) selections(args []string, explicit string) ([]accounts.Selectio
 		}
 		return &out[i]
 	}
-	list := s.lastList()
 	for _, arg := range args {
-		if isLetterNumber(arg) {
-			sels, err := s.set.GroupSelectors([]string{arg}, explicit)
-			if err != nil {
-				return nil, err
-			}
-			for _, sel := range sels {
-				dst := add(sel.Client, sel.Account)
-				dst.IDs = append(dst.IDs, sel.IDs...)
-				dst.Ranges = append(dst.Ranges, sel.Ranges...)
-			}
-			continue
-		}
-		from, to, isRange, err := parsePositions(arg)
-		if err != nil {
-			return nil, err
-		}
-		ls, err := list.letters(from, to)
-		if err != nil {
-			return nil, err
-		}
-		for _, l := range ls {
-			c, acc, err := s.listedAccount(l, explicit)
+		sels, err := s.set.GroupSelectors([]string{arg}, explicit)
+		switch {
+		case errors.Is(err, model.ErrAmbiguousRef) && strings.Contains(arg, "-"):
+			return nil, s.ambiguousRange(arg)
+		case errors.Is(err, model.ErrAmbiguousRef):
+			c, acc, id, err := s.locate(cmd, arg)
 			if err != nil {
 				return nil, err
 			}
 			dst := add(c, acc)
-			if isRange {
-				// one letter wide: a range of positions never reaches letters that were not listed
-				dst.Ranges = append(dst.Ranges, api.IDRange{From: l.ID, To: l.ID})
-			} else {
-				dst.IDs = append(dst.IDs, l.ID)
-			}
+			dst.IDs = append(dst.IDs, id)
+			continue
+		case err != nil:
+			return nil, err
+		}
+		for _, sel := range sels {
+			dst := add(sel.Client, sel.Account)
+			dst.IDs = append(dst.IDs, sel.IDs...)
+			dst.Ranges = append(dst.Ranges, sel.Ranges...)
 		}
 	}
 	return out, nil
+}
+
+// ambiguousRange refuses a bare range with several accounts, naming the ranges to write.
+func (s session) ambiguousRange(arg string) error {
+	var refs []string
+	for _, e := range s.set.All() {
+		refs = append(refs, teamOf(e.Account)+"#"+arg)
+	}
+	return fmt.Errorf("range %s: you have several accounts, write %s", arg, strings.Join(refs, " or "))
 }
 
 // requests splits a selection into requests the server accepts: at most maxRangesPerCall ranges
@@ -191,10 +152,9 @@ func requests(sel accounts.Selection) []accounts.Selection {
 	return out
 }
 
-// threadOf resolves a letter argument (position or letter number) to its account's client and
-// the letter's thread.
-func (s session) threadOf(ctx context.Context, arg, explicit string) (*client.Client, int64, error) {
-	c, _, id, err := s.letter(arg, explicit)
+// threadOf resolves a letter argument to its account's client and the letter's thread.
+func (s session) threadOf(ctx context.Context, cmd *cobra.Command, arg, explicit string) (*client.Client, int64, error) {
+	c, _, id, err := s.letter(cmd, arg, explicit)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -203,33 +163,4 @@ func (s session) threadOf(ctx context.Context, arg, explicit string) (*client.Cl
 		return nil, 0, err
 	}
 	return c, m.ThreadID, nil
-}
-
-// sentFolder is the folder of letters the user wrote: its letters are the recipients' copies.
-const sentFolder = "Sent"
-
-// errSentCopies refuses to move or delete (for oneself) letters taken from a Sent listing.
-var errSentCopies = errors.New("the last list is your Sent folder: those letters are the recipients' copies, " +
-	"so you can neither move nor delete them (a letter you also received is in your Inbox; " +
-	"an administrator or the manager of its groups can delete it for everyone with --everyone)")
-
-// checkNotSent fails when any argument is a position and the last listing was the Sent folder.
-func (s session) checkNotSent(args []string) error {
-	for _, arg := range args {
-		if isLetterNumber(arg) {
-			continue
-		}
-		if s.listErr != nil {
-			return nil // resolving the position reports it
-		}
-		l, err := loadList(s.listPath)
-		if err != nil {
-			return nil // resolving the position reports it
-		}
-		if l.Folder == sentFolder {
-			return errSentCopies
-		}
-		return nil
-	}
-	return nil
 }

@@ -48,7 +48,7 @@ func newSilenceCmd(deps Deps, ignore bool, short, long string) *cobra.Command {
 			rule := api.Rule{From: from, To: group}
 			var c *client.Client
 			if thread != "" {
-				if c, rule.ThreadID, err = s.threadOf(ctx, thread, account(cmd)); err != nil {
+				if c, rule.ThreadID, err = s.threadOf(ctx, cmd, thread, account(cmd)); err != nil {
 					return err
 				}
 			} else if c, _, err = s.set.ForName(account(cmd)); err != nil {

@@ -24,9 +24,9 @@ func TestThreadRowShowsPositionsAndDirection(t *testing.T) {
 	content := ansi.Strip(m.View().Content)
 	first := lineWith(t, content, "pete/cli → sam")
 	second := lineWith(t, content, "you → pete")
-	require.Contains(t, first, " 1  ")
-	require.Contains(t, second, " 2  ")
-	require.Contains(t, second, "answers 1")
+	require.Contains(t, first, " 7  ", "letters show their numbers, as tamx read takes them")
+	require.Contains(t, second, " 8  ")
+	require.Contains(t, second, "answers 7")
 	require.NotContains(t, first, "answers")
 }
 

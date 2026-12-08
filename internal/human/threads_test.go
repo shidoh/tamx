@@ -75,3 +75,12 @@ func TestThreadTreeRepliesFollowTheirParent(t *testing.T) {
 	require.Equal(t, []int64{1, 2, 3, 4}, got)
 	require.Equal(t, []int{0, 1, 2, 1}, depths)
 }
+
+// A thread is opened by its first letter; when that one is not loaded, by its oldest loaded one,
+// which the reader can open.
+func TestThreadAnchor(t *testing.T) {
+	ts := human.GroupThreads([]api.Header{letter(2, 1, time.Hour, "Re: x"), letter(1, 1, 0, "x")})
+	require.Equal(t, int64(1), ts[0].Anchor)
+	ts = human.GroupThreads([]api.Header{letter(9, 1, time.Hour, "Re: x"), letter(7, 1, 0, "Re: x")})
+	require.Equal(t, int64(7), ts[0].Anchor)
+}

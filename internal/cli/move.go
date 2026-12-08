@@ -21,11 +21,8 @@ func newMoveCmd(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := s.checkNotSent(args); err != nil {
-				return err
-			}
 			s.fillTeams(cmd)
-			sels, err := s.selections(args, account(cmd))
+			sels, err := s.selections(cmd, args, account(cmd))
 			if err != nil {
 				return err
 			}

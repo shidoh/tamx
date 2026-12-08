@@ -93,7 +93,7 @@ func changeThread(cmd *cobra.Command, deps Deps, ref string, change func(context
 		return err
 	}
 	s.fillTeams(cmd)
-	c, acc, id, err := s.letter(ref, account(cmd))
+	c, acc, id, err := s.letter(cmd, ref, account(cmd))
 	if err != nil {
 		return err
 	}

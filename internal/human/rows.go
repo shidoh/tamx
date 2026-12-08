@@ -67,16 +67,16 @@ func recipients(h api.Header) []string {
 	return out
 }
 
-// ThreadRow renders thread t at position pos in two lines w cells wide: what it is and who wrote
+// ThreadRow renders thread t, numbered ref (its anchor letter, padded by the caller), in two lines w cells wide: what it is and who wrote
 // last, then its kind and state. The subject keeps at least minSubjectWidth cells: the
 // direction, the last column, shrinks first, and moves to the second line when it would get
 // fewer than minDirectionWidth.
-func ThreadRow(t Thread, pos int, sh Shortener, now time.Time, w int, st Styles) [2]string {
+func ThreadRow(t Thread, ref string, sh Shortener, now time.Time, w int, st Styles) [2]string {
 	mark := " "
 	if t.Unread > 0 {
 		mark = unreadMark
 	}
-	lead := fmt.Sprintf("%s %2d%s", mark, pos, gap)
+	lead := mark + " " + ref + gap
 	count := fmt.Sprint(t.Letters)
 	if t.Unread > 0 {
 		count += fmt.Sprintf(" (%d)", t.Unread)
@@ -139,10 +139,10 @@ func ThreadRow(t Thread, pos int, sh Shortener, now time.Time, w int, st Styles)
 	return [2]string{ansi.Truncate(first, w, "…"), ansi.Truncate(second, w, "…")}
 }
 
-// LetterRow renders letter h at position pos in one line w cells wide: unread mark, position,
-// time, who wrote to whom indented depth levels, files, and the position of the letter it
-// answers (0: none shown).
-func LetterRow(h api.Header, pos, answers, depth int, sh Shortener, now time.Time, w int, st Styles) string {
+// LetterRow renders letter h, numbered ref (padded by the caller), in one line w cells wide:
+// unread mark, number, time, who wrote to whom indented depth levels, files, and the number of
+// the letter it answers ("": none shown).
+func LetterRow(h api.Header, ref, answers string, depth int, sh Shortener, now time.Time, w int, st Styles) string {
 	mark := " "
 	if !h.Read {
 		mark = unreadMark
@@ -151,12 +151,12 @@ func LetterRow(h api.Header, pos, answers, depth int, sh Shortener, now time.Tim
 	if outgoing(h, sh) {
 		dir = st.Outgoing.Render(dir)
 	}
-	row := fmt.Sprintf("%s %2d%s", mark, pos, gap) + fit(LetterTime(h.CreatedAt, now), letterTimeWidth) + gap + dir
+	row := mark + " " + ref + gap + fit(LetterTime(h.CreatedAt, now), letterTimeWidth) + gap + dir
 	if h.AttachmentCount > 0 {
 		row += gap + st.Label.Render(fmt.Sprintf("%d %s", h.AttachmentCount, plural(h.AttachmentCount, "file")))
 	}
-	if answers > 0 {
-		row += gap + st.Label.Render(fmt.Sprintf("answers %d", answers))
+	if answers != "" {
+		row += gap + st.Label.Render("answers "+answers)
 	}
 	if !h.Read {
 		row = st.Unread.Render(row)
@@ -224,10 +224,10 @@ func DirectionWidth(hs []api.Header, sh Shortener, w int) int {
 	return min(width, max(w/3, 1))
 }
 
-// InboxRow renders letter h at position pos of an inbox in one line w cells wide: unread mark,
-// position, date and time, who wrote to whom in a column dirWidth wide, the subject, and its
+// InboxRow renders letter h, numbered ref (padded by the caller), in one line w cells wide: unread
+// mark, number, date and time, who wrote to whom in a column dirWidth wide, the subject, and its
 // files when it has any.
-func InboxRow(h api.Header, pos, dirWidth int, sh Shortener, now time.Time, w int, st Styles) string {
+func InboxRow(h api.Header, ref string, dirWidth int, sh Shortener, now time.Time, w int, st Styles) string {
 	mark := " "
 	if !h.Read {
 		mark = unreadMark
@@ -236,7 +236,7 @@ func InboxRow(h api.Header, pos, dirWidth int, sh Shortener, now time.Time, w in
 	if outgoing(h, sh) {
 		dir = st.Outgoing.Render(dir)
 	}
-	row := fmt.Sprintf("%s %2d%s", mark, pos, gap) + fit(LetterTime(h.CreatedAt, now), letterTimeWidth) + gap + dir + gap + line(h.Subject)
+	row := mark + " " + ref + gap + fit(LetterTime(h.CreatedAt, now), letterTimeWidth) + gap + dir + gap + line(h.Subject)
 	if h.AttachmentCount > 0 {
 		row += gap + st.Label.Render(fmt.Sprintf("%d %s", h.AttachmentCount, plural(h.AttachmentCount, "file")))
 	}
@@ -244,4 +244,26 @@ func InboxRow(h api.Header, pos, dirWidth int, sh Shortener, now time.Time, w in
 		row = st.Unread.Render(row)
 	}
 	return ansi.Truncate(row, w, "…")
+}
+
+// Ref is the number of letter id of team as a person types it: "47" when they have one account,
+// "acme#47" when they have several.
+func Ref(team string, id int64, withTeam bool) string {
+	if withTeam && team != "" {
+		return team + "#" + fmt.Sprint(id)
+	}
+	return fmt.Sprint(id)
+}
+
+// PadRefs right-aligns refs to the widest, so the columns after them line up.
+func PadRefs(refs []string) []string {
+	width := 0
+	for _, r := range refs {
+		width = max(width, ansi.StringWidth(r))
+	}
+	out := make([]string, len(refs))
+	for i, r := range refs {
+		out[i] = fitRight(r, width)
+	}
+	return out
 }

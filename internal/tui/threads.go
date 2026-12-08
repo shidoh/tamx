@@ -41,12 +41,17 @@ func (a app) threadsPane(rows, w int) []string {
 	st := human.NewStyles()
 	now := a.opts.Now()
 	top := scrollTop(a.cursor, max(rows/threadRowLines, 1), len(ts))
+	refs := make([]string, len(ts))
+	for i, t := range ts {
+		refs[i] = human.Ref("", t.Anchor, false)
+	}
+	refs = human.PadRefs(refs)
 	var out []string
 	for i := top; i < len(ts) && len(out)+threadRowLines <= max(rows, threadRowLines); i++ {
 		on := i == a.cursor
 		mark := cursorMark(on)
 		inner := w - len([]rune(mark))
-		lines := human.ThreadRow(ts[i], i+1, sh, now, inner, st)
+		lines := human.ThreadRow(ts[i], refs[i], sh, now, inner, st)
 		first := fit(mark+lines[0], w)
 		if on && a.focus == focusList {
 			// the row's own colours would end the reverse video at their first reset
