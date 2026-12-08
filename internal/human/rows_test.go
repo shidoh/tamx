@@ -72,3 +72,17 @@ func TestRowTime(t *testing.T) {
 	require.Equal(t, "Dec 02", human.RowTime(time.Date(2026, 12, 2, 9, 0, 0, 0, time.Local), now))
 	require.Equal(t, "2025-12-02", human.RowTime(time.Date(2025, 12, 2, 9, 0, 0, 0, time.Local), now))
 }
+
+func TestInboxRowAlignsSubjects(t *testing.T) {
+	sh := human.NewShortener(nil)
+	a := api.Header{From: "jack+mcp.box", To: []string{"sam"}, Subject: "first", CreatedAt: base, Read: true}
+	b := api.Header{From: "pete+claude-code.x", To: []string{"sam", "team"}, Subject: "second", CreatedAt: base}
+	width := human.DirectionWidth([]api.Header{a, b}, sh, 120)
+	ra := human.InboxRow(a, 1, width, sh, base, 120, human.PlainStyles())
+	rb := human.InboxRow(b, 12, width, sh, base, 120, human.PlainStyles())
+	col := func(row, s string) int { return ansi.StringWidth(row[:strings.Index(row, s)]) }
+	require.Equal(t, col(ra, "first"), col(rb, "second"), "\n%s\n%s", ra, rb)
+	require.Contains(t, rb, "pete/claude-code → sam, team")
+	require.NotContains(t, ra, "files")
+	require.LessOrEqual(t, ansi.StringWidth(human.InboxRow(b, 1, width, sh, base, 30, human.PlainStyles())), 30)
+}

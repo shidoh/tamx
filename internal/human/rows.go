@@ -176,3 +176,35 @@ func fitRight(s string, w int) string {
 	s = ansi.Truncate(s, w, "…")
 	return strings.Repeat(" ", max(w-ansi.StringWidth(s), 0)) + s
 }
+
+// DirectionWidth is the width of the "who → whom" column of an inbox of hs: its longest entry,
+// at most a third of w.
+func DirectionWidth(hs []api.Header, sh Shortener, w int) int {
+	width := 0
+	for _, h := range hs {
+		width = max(width, ansi.StringWidth(Direction(h, sh)))
+	}
+	return min(width, max(w/3, 1))
+}
+
+// InboxRow renders letter h at position pos of an inbox in one line w cells wide: unread mark,
+// position, date and time, who wrote to whom in a column dirWidth wide, the subject, and its
+// files when it has any.
+func InboxRow(h api.Header, pos, dirWidth int, sh Shortener, now time.Time, w int, st Styles) string {
+	mark := " "
+	if !h.Read {
+		mark = unreadMark
+	}
+	dir := fit(Direction(h, sh), dirWidth)
+	if outgoing(h) {
+		dir = st.Outgoing.Render(dir)
+	}
+	row := fmt.Sprintf("%s %2d%s", mark, pos, gap) + fit(LetterTime(h.CreatedAt, now), letterTimeWidth) + gap + dir + gap + line(h.Subject)
+	if h.AttachmentCount > 0 {
+		row += gap + st.Label.Render(fmt.Sprintf("%d %s", h.AttachmentCount, plural(h.AttachmentCount, "file")))
+	}
+	if !h.Read {
+		row = st.Unread.Render(row)
+	}
+	return ansi.Truncate(row, w, "…")
+}

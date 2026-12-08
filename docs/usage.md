@@ -198,6 +198,18 @@ tamx inbox --all --limit 50         # include letters addressed to your other en
 
 `--limit` is 1 to 200. `--from` with a name that is not a user is an `unknown_recipients` error.
 
+On a terminal the list is printed for a person: one aligned row per letter with who wrote to whom
+(the recipient shows which of your endpoints a letter came to with `--all`), the subject, and the
+files when there are any:
+
+```
+Inbox: 12 letters, 1 unread
+●  1  Dec 08 16:55      sam/claude-code → platform     Re: Database for agent runs
+   2  Dec 08 12:30      pete/cli → sam/claude-code     Re: Database for agent runs  1 file
+```
+
+The numbers are the same as in the agent format below, so `tamx read 2` reads the second row.
+
 The list is numbered newest first, under a line with the count; each line shows when the letter
 arrived, in your time zone, and the group it was written to, if any:
 
@@ -625,10 +637,11 @@ tamx login --server https://tamx.home.example --token <token> --account home --d
 
 ### Output for people and agents
 
-`tamx inbox`, `tamx pending`, `tamx threads` and `tamx thread` print for a person when their output
-goes to a terminal: aligned columns, short addresses (`jack+claude-code.mbp` reads `jack/claude-code`)
+`tamx inbox`, `tamx threads` and `tamx thread` print for a person when their output goes to a
+terminal: aligned columns, short addresses (`jack+claude-code.mbp` reads `jack/claude-code`)
 and colour. When the output goes to a pipe or a file, which is how an agent runs them, they print the
-agent format, unchanged from earlier versions.
+agent format, unchanged from earlier versions. `tamx pending` (`inbox --awaiting`) keeps the agent
+format everywhere: it is the one that says how long each request has waited.
 
 An agent harness that runs commands in a pseudo-terminal gets the people's format too. Give it the
 agent format with `--plain` on the command, or once with `TAMX_PLAIN=1` in the harness's environment.

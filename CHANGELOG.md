@@ -18,6 +18,9 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
   opens thread N of that list, numbers its letters in tree order with who wrote to whom, and
   `tamx read N` reads letter N of it. An agent's `tamx thread` is unchanged and keeps the numbers
   of its last `tamx inbox`.
+- `tamx inbox` on a terminal prints aligned rows with short addresses and who each letter went to
+  (with `--all`, which of your endpoints), without the agent warning and `(0 files)`; the numbers
+  are the same, so `tamx read N` works as before. `tamx pending` keeps the agent format.
 - `--plain` and `TAMX_PLAIN=1` keep the agent format of listings on a terminal, for an agent harness
   that runs commands in a pseudo-terminal; `NO_COLOR` turns colour off.
 - `tamx tui`: `?` lists every key; the last line keeps only the most used ones and fits 80 columns.
