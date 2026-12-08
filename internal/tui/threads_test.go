@@ -101,3 +101,20 @@ func TestThreadsNarrowTerminal(t *testing.T) {
 	}
 	require.Contains(t, ansi.Strip(m.View().Content), "●", "the unread thread is marked without colour too")
 }
+
+// A letter sam's agent sent to a group sam is in comes back as a delivery; once /me names sam,
+// it still reads as sam's own.
+func TestThreadsGroupLetterOfYourAgentReadsYou(t *testing.T) {
+	mail := twoThreads()
+	mail.me = api.Me{Name: "sam", Team: "acme"}
+	group := api.Header{ID: 9, ThreadID: 9, From: "sam+claude-code.mac", To: []string{"platform"}, Subject: "status",
+		CreatedAt: testDay.Add(time.Minute), Read: true, Folder: "Inbox"}
+	feed := mail.lists[model.FolderAll]
+	feed.Messages = append([]api.Header{group}, feed.Messages...)
+	mail.lists[model.FolderAll] = feed
+	m := start(t, New(threadsOptions(mail)))
+	m, _ = send(t, m, tea.WindowSizeMsg{Width: 140, Height: 30})
+	content := ansi.Strip(m.View().Content)
+	require.Contains(t, lineWith(t, content, "status"), "you/claude-code → platform")
+	require.Contains(t, lineWith(t, content, "db schema"), "jack/mcp → you")
+}

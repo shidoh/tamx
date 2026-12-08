@@ -26,3 +26,12 @@ func TestShortOfAnAddressNotListedStillShortens(t *testing.T) {
 	sh := human.NewShortener(nil)
 	require.Equal(t, "alex/mcp", sh.Short("alex+mcp.box"))
 }
+
+func TestShortSelfReadsYou(t *testing.T) {
+	sh := human.NewShortener([]string{"sam+claude-code.mac", "jack+mcp.box"}).WithSelf("sam")
+	require.Equal(t, "you/claude-code", sh.Short("sam+claude-code.mac"))
+	require.Equal(t, "you", sh.Short("sam"))
+	require.Equal(t, "jack/mcp", sh.Short("jack+mcp.box"))
+	require.True(t, sh.IsSelf("sam+claude-code.mac"))
+	require.False(t, sh.IsSelf("samuel+cli.x"))
+}

@@ -36,7 +36,7 @@ func threadsList(feed api.MessageList) (api.MessageList, []human.Thread) {
 // the one under the cursor highlighted.
 func (a app) threadsPane(rows, w int) []string {
 	ts := a.threads
-	sh := human.NewShortener(human.ThreadAddresses(ts))
+	sh := human.NewShortener(human.ThreadAddresses(ts)).WithSelf(a.myName())
 	st := human.NewStyles()
 	now := a.opts.Now()
 	top := scrollTop(a.cursor, max(rows/threadRowLines, 1), len(ts))
@@ -53,6 +53,14 @@ func (a app) threadsPane(rows, w int) []string {
 		out = append(out, first, fit(cursorMark(false)+lines[1], w))
 	}
 	return padRows(out, rows, w)[:max(rows, 0)]
+}
+
+// myName is the signed-in user's name once /me answered, else empty.
+func (a app) myName() string {
+	if a.me == nil {
+		return ""
+	}
+	return a.me.Name
 }
 
 // openThreadAt shows thread i of the Threads view in place of the list; esc comes back.

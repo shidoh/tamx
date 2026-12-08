@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"os"
 
@@ -51,6 +52,18 @@ func (d Deps) colorProfile(getenv func(string) string) colorprofile.Profile {
 		return colorprofile.Detect(f, os.Environ())
 	}
 	return colorprofile.ANSI
+}
+
+// selfNames are the user names of the accounts, asked from each server; an account that does
+// not answer is left out, and its own letters then read "you" only as their Sent copies.
+func (s session) selfNames(ctx context.Context) []string {
+	var names []string
+	for _, e := range s.set.All() {
+		if me, err := e.Client.Me(ctx); err == nil {
+			names = append(names, me.Name)
+		}
+	}
+	return names
 }
 
 // stdoutIsTerminal reports whether a person reads stdout.

@@ -29,7 +29,7 @@ func TestHumanInboxColumns(t *testing.T) {
 	require.True(t, strings.HasPrefix(out, "Inbox: 2 letters, 2 unread"), out)
 	second := lineContaining(t, out, "second")
 	require.Contains(t, second, "●  1  ")
-	require.Contains(t, second, "me/cli → jack")
+	require.Contains(t, second, "me/cli → you")
 	require.Equal(t, strings.Index(second, "second"), strings.Index(lineContaining(t, out, "first"), "first"))
 
 	_, err = run(t, jackCfg, "read", "1")
@@ -52,7 +52,7 @@ func TestHumanInboxAllShowsEndpoint(t *testing.T) {
 	out, err := runTerminal(t, cfgPath, "inbox", "--all")
 
 	require.NoError(t, err)
-	require.Contains(t, lineContaining(t, out, "for hermes"), "→ me/hermes")
+	require.Contains(t, lineContaining(t, out, "for hermes"), "you/cli → you/hermes")
 }
 
 // pending measures how long each request has waited: it keeps the agent format, which says so.

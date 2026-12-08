@@ -86,3 +86,27 @@ func TestInboxRowAlignsSubjects(t *testing.T) {
 	require.NotContains(t, ra, "files")
 	require.LessOrEqual(t, ansi.StringWidth(human.InboxRow(b, 1, width, sh, base, 30, human.PlainStyles())), 30)
 }
+
+// A letter you sent to a group you are in comes back as a delivery, not as the Sent copy: it is
+// still yours.
+func TestDirectionSelfByNameNotFolder(t *testing.T) {
+	sh := human.NewShortener(nil).WithSelf("sam")
+	h := api.Header{From: "sam+claude-code.mac", To: []string{"platform"}, Folder: "Inbox"}
+	require.Equal(t, "you/claude-code → platform", human.Direction(h, sh))
+	h = api.Header{From: "jack+mcp.box", To: []string{"sam"}, Folder: "Inbox"}
+	require.Equal(t, "jack/mcp → you", human.Direction(h, sh))
+	h = api.Header{From: "sam+cli.laptop", To: []string{"jack"}, Folder: model.FolderSent}
+	require.Equal(t, "you/cli → jack", human.Direction(h, sh))
+}
+
+func TestThreadRowColumnsAlignAcrossThreads(t *testing.T) {
+	long := api.Header{ID: 1, ThreadID: 1, Subject: "a very long subject that will be cut somewhere", From: "jack+claude-code.box", To: []string{"platform-agents"}, CreatedAt: base}
+	short := api.Header{ID: 2, ThreadID: 2, Subject: "short", From: "pete", To: []string{"sam"}, CreatedAt: base}
+	ts := human.GroupThreads([]api.Header{long, short})
+	sh := human.NewShortener(human.ThreadAddresses(ts))
+	a := human.ThreadRow(ts[0], 1, sh, base, 100, human.PlainStyles())[0]
+	b := human.ThreadRow(ts[1], 2, sh, base, 100, human.PlainStyles())[0]
+	col := func(row, s string) int { return ansi.StringWidth(row[:strings.LastIndex(row, s)]) }
+	at := human.RowTime(base, base)
+	require.Equal(t, col(a, at), col(b, at), "\n%s\n%s", a, b)
+}

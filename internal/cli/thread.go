@@ -47,14 +47,18 @@ func newThreadCmd(deps Deps) *cobra.Command {
 			if !mode.Human {
 				return line(cmd, mcpserver.FormatThread(acc.Team, m.ThreadID, hs))
 			}
-			return showHumanThread(cmd, deps, s, mode, acc, hs)
+			var self []string
+			if me, err := c.Me(ctx); err == nil {
+				self = []string{me.Name}
+			}
+			return showHumanThread(cmd, deps, s, mode, acc, hs, self)
 		},
 	}
 }
 
 // showHumanThread prints a thread for a person: its subject and state, then its letters in tree
 // order, numbered, and remembers them so that tamx read N reads letter N.
-func showHumanThread(cmd *cobra.Command, deps Deps, s session, mode outputMode, acc config.Account, hs []api.Header) error {
+func showHumanThread(cmd *cobra.Command, deps Deps, s session, mode outputMode, acc config.Account, hs []api.Header, self []string) error {
 	tree := human.ThreadTree(hs)
 	pos := make(map[int64]int, len(tree))
 	var addrs []string
@@ -67,7 +71,7 @@ func showHumanThread(cmd *cobra.Command, deps Deps, s session, mode outputMode, 
 	if t.Request {
 		kind = "request"
 	}
-	sh := human.NewShortener(append(addrs, t.TakenBy))
+	sh := human.NewShortener(append(addrs, t.TakenBy)).WithSelf(self...)
 	switch {
 	case t.Closed:
 		state = "closed"

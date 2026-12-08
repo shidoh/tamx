@@ -54,7 +54,7 @@ func TestThreadsListsOneEntryPerThread(t *testing.T) {
 	require.Less(t, strings.Index(out, "other"), strings.Index(out, "plan"), "most recent activity first")
 	plan := lineContaining(t, out, "plan")
 	require.Contains(t, plan, " 3 ", "the request and both answers")
-	require.Contains(t, plan, "you → me/cli")
+	require.Contains(t, plan, "you/cli → me/cli")
 	require.NotContains(t, out, "[tamx] Subjects below")
 }
 
@@ -79,9 +79,9 @@ func TestThreadsPositionsOpenThread(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, out, "plan")
 	require.Contains(t, out, "request · open")
-	require.Contains(t, lineContaining(t, out, " 1  "), "me/cli → jack")
+	require.Contains(t, lineContaining(t, out, " 1  "), "me/cli → you")
 	second := lineContaining(t, out, " 2  ")
-	require.Contains(t, second, "you → me/cli")
+	require.Contains(t, second, "you/cli → me/cli")
 	require.Contains(t, second, "answers 1")
 	require.Contains(t, out, " 3  ")
 }

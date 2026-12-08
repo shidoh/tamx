@@ -70,7 +70,7 @@ func listLetters(cmd *cobra.Command, deps Deps, opts client.ListOptions, sum mcp
 		}
 		sum.Total, sum.Unread = totals.Total, totals.Unread
 		if mode := deps.outputMode(cmd); mode.Human && !opts.Awaiting {
-			return showHumanList(cmd, s, mode, opts.Folder, formatHumanInbox(hs, sum, failed, time.Now(), deps.stdoutWidth(mode), mode.Styles), hs)
+			return showHumanList(cmd, s, mode, opts.Folder, formatHumanInbox(hs, sum, failed, s.selfNames(ctx), time.Now(), deps.stdoutWidth(mode), mode.Styles), hs)
 		}
 		return showList(cmd, s, opts.Folder, mcpserver.FormatInbox(hs, sum, failed, mcpserver.FormatNumbered), hs)
 	}
@@ -85,7 +85,7 @@ func listLetters(cmd *cobra.Command, deps Deps, opts client.ListOptions, sum mcp
 	sum.Total, sum.Unread = list.Total, list.Unread
 	hs := accounts.Tag(acc, list.Messages)
 	if mode := deps.outputMode(cmd); mode.Human && !opts.Awaiting {
-		return showHumanList(cmd, s, mode, opts.Folder, formatHumanInbox(hs, sum, nil, time.Now(), deps.stdoutWidth(mode), mode.Styles), hs)
+		return showHumanList(cmd, s, mode, opts.Folder, formatHumanInbox(hs, sum, nil, s.selfNames(ctx), time.Now(), deps.stdoutWidth(mode), mode.Styles), hs)
 	}
 	return showList(cmd, s, opts.Folder, mcpserver.FormatNumbered(hs, sum), hs)
 }

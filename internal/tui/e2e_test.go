@@ -113,6 +113,6 @@ func TestThreadsAgainstRealServer(t *testing.T) {
 	a := m.(app)
 	require.Len(t, a.threads, 2)
 	content := ansi.Strip(m.View().Content)
-	require.Contains(t, lineWith(t, content, "other"), "you → jack")
+	require.Regexp(t, `you(/\S+)? → jack`, lineWith(t, content, "other"))
 	require.Contains(t, lineWith(t, content, "status report"), "2 (1)", "two letters, jack's answer unread")
 }

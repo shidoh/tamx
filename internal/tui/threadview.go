@@ -139,7 +139,7 @@ func (a app) threadPane(rows, w int) []string {
 		pos[h.ID] = i + 1
 		addrs = append(addrs, human.LetterAddresses(h)...)
 	}
-	sh, st, now := human.NewShortener(addrs), human.NewStyles(), a.opts.Now()
+	sh, st, now := human.NewShortener(addrs).WithSelf(a.myName()), human.NewStyles(), a.opts.Now()
 	top := scrollTop(a.cursor, rows-len(out), len(letters))
 	for i := top; i < len(letters) && len(out) < rows; i++ {
 		h := letters[i]

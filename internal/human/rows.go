@@ -30,11 +30,12 @@ const (
 	gap = "  "
 )
 
-// Direction is who wrote to whom: "you → jack/mcp" for a letter you sent.
+// Direction is who wrote to whom: "you/cli → jack/mcp" for a letter you sent once the
+// shortener knows you, "you → jack/mcp" for a Sent copy otherwise.
 func Direction(h api.Header, sh Shortener) string {
-	from := "you"
-	if h.Folder != model.FolderSent {
-		from = sh.Short(line(h.From))
+	from := sh.Short(line(h.From))
+	if !sh.knowsSelf() && h.Folder == model.FolderSent {
+		from = "you"
 	}
 	to := recipients(h)
 	for i, r := range to {
@@ -43,8 +44,11 @@ func Direction(h api.Header, sh Shortener) string {
 	return from + " → " + strings.Join(to, ", ")
 }
 
-// outgoing reports whether h is a letter you sent.
-func outgoing(h api.Header) bool { return h.Folder == model.FolderSent }
+// outgoing reports whether h is a letter you sent: its Sent copy, or one that came back to you
+// through a group, which the server lists as a delivery.
+func outgoing(h api.Header, sh Shortener) bool {
+	return h.Folder == model.FolderSent || sh.IsSelf(h.From)
+}
 
 // recipients are the addressees as the sender wrote them; an old server sends only the groups.
 func recipients(h api.Header) []string {
@@ -72,14 +76,16 @@ func ThreadRow(t Thread, pos int, sh Shortener, now time.Time, w int, st Styles)
 		count += fmt.Sprintf(" (%d)", t.Unread)
 	}
 	dir := Direction(t.Last, sh)
-	dirWidth := min(ansi.StringWidth(dir), max(w/3, 1))
+	// The direction is the last column: every row budgets the same third of w for it, so the
+	// columns before it line up.
+	dirWidth := max(w/3, 1)
 	subjectWidth := max(w-ansi.StringWidth(lead)-countWidth-timeWidth-dirWidth-3*len(gap), 1)
 	subject := fit(line(t.Subject), subjectWidth)
 	if t.Unread > 0 {
 		subject = st.Unread.Render(subject)
 	}
-	dirText := fit(dir, dirWidth)
-	if outgoing(t.Last) {
+	dirText := ansi.Truncate(dir, dirWidth, "…")
+	if outgoing(t.Last, sh) {
 		dirText = st.Outgoing.Render(dirText)
 	}
 	first := lead + subject + gap + fitRight(count, countWidth) + gap + fit(RowTime(t.Last.CreatedAt, now), timeWidth) + gap + dirText
@@ -111,7 +117,7 @@ func LetterRow(h api.Header, pos, answers, depth int, sh Shortener, now time.Tim
 		mark = unreadMark
 	}
 	dir := strings.Repeat(treeIndent, min(max(depth, 0), maxTreeDepth)) + Direction(h, sh)
-	if outgoing(h) {
+	if outgoing(h, sh) {
 		dir = st.Outgoing.Render(dir)
 	}
 	row := fmt.Sprintf("%s %2d%s", mark, pos, gap) + fit(LetterTime(h.CreatedAt, now), letterTimeWidth) + gap + dir
@@ -196,7 +202,7 @@ func InboxRow(h api.Header, pos, dirWidth int, sh Shortener, now time.Time, w in
 		mark = unreadMark
 	}
 	dir := fit(Direction(h, sh), dirWidth)
-	if outgoing(h) {
+	if outgoing(h, sh) {
 		dir = st.Outgoing.Render(dir)
 	}
 	row := fmt.Sprintf("%s %2d%s", mark, pos, gap) + fit(LetterTime(h.CreatedAt, now), letterTimeWidth) + gap + dir + gap + line(h.Subject)

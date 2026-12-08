@@ -77,7 +77,11 @@ func listThreads(cmd *cobra.Command, deps Deps, limit int) error {
 		ts = ts[:limit]
 	}
 	mode := deps.outputMode(cmd)
-	if err := mode.print(cmd, formatThreads(ts, failed, mode, time.Now(), deps.stdoutWidth(mode))); err != nil {
+	var self []string
+	if mode.Human {
+		self = s.selfNames(ctx)
+	}
+	if err := mode.print(cmd, formatThreads(ts, failed, mode, self, time.Now(), deps.stdoutWidth(mode))); err != nil {
 		return err
 	}
 	if s.listErr != nil || len(ts) == 0 {
@@ -122,7 +126,7 @@ func groupAccountThreads(hs []accounts.Header) []human.Thread {
 
 // formatThreads renders the thread list: for an agent after the warning that subjects are
 // other people's text, then the accounts that did not answer.
-func formatThreads(ts []human.Thread, failed []accounts.Failure, mode outputMode, now time.Time, w int) string {
+func formatThreads(ts []human.Thread, failed []accounts.Failure, mode outputMode, self []string, now time.Time, w int) string {
 	var lines []string
 	if !mode.Human {
 		lines = append(lines, mcpserver.InboxWarning)
@@ -130,7 +134,7 @@ func formatThreads(ts []human.Thread, failed []accounts.Failure, mode outputMode
 	if len(ts) == 0 {
 		lines = append(lines, "No threads.")
 	}
-	sh := human.NewShortener(human.ThreadAddresses(ts))
+	sh := human.NewShortener(human.ThreadAddresses(ts)).WithSelf(self...)
 	for i, t := range ts {
 		rows := human.ThreadRow(t, i+1, sh, now, w, mode.Styles)
 		lines = append(lines, rows[0], rows[1])

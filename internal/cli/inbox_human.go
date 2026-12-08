@@ -15,7 +15,7 @@ import (
 
 // formatHumanInbox renders an inbox for a person: the folder and its counts, then one aligned row
 // per letter numbered as the agent format numbers it, then the accounts that did not answer.
-func formatHumanInbox(hs []accounts.Header, sum mcpserver.Summary, failed []accounts.Failure, now time.Time, w int, st human.Styles) string {
+func formatHumanInbox(hs []accounts.Header, sum mcpserver.Summary, failed []accounts.Failure, self []string, now time.Time, w int, st human.Styles) string {
 	if len(hs) == 0 && len(failed) == 0 {
 		return "No letters."
 	}
@@ -25,7 +25,7 @@ func formatHumanInbox(hs []accounts.Header, sum mcpserver.Summary, failed []acco
 		plain[i] = h.Header
 		addrs = append(addrs, human.LetterAddresses(h.Header)...)
 	}
-	sh := human.NewShortener(addrs)
+	sh := human.NewShortener(addrs).WithSelf(self...)
 	dirWidth := human.DirectionWidth(plain, sh, w)
 	lines := []string{fmt.Sprintf("%s: %d %s, %d unread", field(sum.Folder), sum.Total, pluralWord(sum.Total, "letter"), sum.Unread)}
 	for i, h := range plain {
