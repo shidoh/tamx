@@ -13,7 +13,7 @@ var harnessMarkers = []harnessMarker{
 	{"CLAUDECODE", "claude"}, // Claude Code sets CLAUDECODE=1 for its shell commands
 	// Codex CLI: CODEX_SANDBOX is set only for commands run inside its sandbox ("seatbelt" on
 	// macOS); CODEX_THREAD_ID is found in the Codex binary, not checked in its docs. Codex run
-	// with the sandbox off may set neither: set TAMX_LIST_ID there.
+	// with the sandbox off may set neither: set TAMX_PLAIN=1 there.
 	{"CODEX_SANDBOX", "codex"},
 	{"CODEX_THREAD_ID", "codex"},
 	{"OPENCODE", "opencode"},        // opencode sets OPENCODE=1 (and AGENT=1) for its shell tool

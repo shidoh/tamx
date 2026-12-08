@@ -14,7 +14,7 @@ import (
 
 func newThreadCmd(deps Deps) *cobra.Command {
 	return &cobra.Command{
-		Use:   "thread POSITION|TEAM#ID",
+		Use:   "thread NUMBER|TEAM#NUMBER",
 		Short: "Show the whole conversation of a letter: who wrote to whom and what each letter answers",
 		Long: "Show every letter of the thread of a letter, received and sent, oldest first, with who wrote " +
 			"to whom and which letter each answers; " + refHelp + ". tamx threads shows each thread by such a number.",

@@ -2,6 +2,8 @@ package cli_test
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -112,18 +114,6 @@ func TestListingsShowFullNumbersWithSeveralAccounts(t *testing.T) {
 	require.Contains(t, lineContaining(t, out, "hello"), "acme#1")
 }
 
-// Deleting for everyone by number does not ask: the number says which letter it is.
-func TestDeleteEveryoneByNumberDoesNotAsk(t *testing.T) {
-	e := newEnv(t)
-	meCfg, _ := e.login(t, "me")
-	jackCfg, _ := e.login(t, "jack")
-	mustRun(t, jackCfg, "send", "--to", "me", "--subject", "x", "--body", "b")
-
-	out := mustRun(t, meCfg, "delete", "--everyone", "1")
-
-	require.True(t, strings.HasPrefix(out, "Deleted"), out)
-}
-
 func TestDeleteLongRange(t *testing.T) {
 	e := newEnv(t)
 	meCfg, _ := e.login(t, "me")
@@ -135,4 +125,45 @@ func TestDeleteLongRange(t *testing.T) {
 	out := mustRun(t, jackCfg, "delete", fmt.Sprintf("1-%d", n))
 	require.True(t, strings.HasPrefix(out, fmt.Sprintf("Deleted %d letter(s): ", n)), out)
 	require.Equal(t, "No messages.\n", mustRun(t, jackCfg, "inbox"))
+}
+
+// An account whose server does not answer is not taken as "has no such letter": a bare number
+// could otherwise act on the other account's letter of that number.
+func TestBareNumberRefusesWhenAnAccountDoesNotAnswer(t *testing.T) {
+	work := newEnv(t)
+	down := httptest.NewServer(http.NotFoundHandler())
+	downURL := down.URL
+	down.Close() // a closed port: connection refused
+	cfgPath := filepath.Join(t.TempDir(), "config.toml")
+	require.NoError(t, config.Save(cfgPath, config.Client{
+		Machine: "laptop", InboxDir: t.TempDir(), DefaultAccount: "work",
+		Accounts: []config.Account{
+			{Name: "work", ServerURL: work.url, Token: work.tokens["me"], Team: "acme"},
+			{Name: "home", ServerURL: downURL, Token: "x", Team: "fam"},
+		},
+	}))
+	jackWork, _ := work.login(t, "jack")
+	mustRun(t, jackWork, "send", "--to", "me", "--subject", "x", "--body", "work body")
+
+	_, err := run(t, cfgPath, "delete", "1")
+
+	require.ErrorContains(t, err, "home")
+	require.ErrorContains(t, err, "acme#1")
+	require.ErrorContains(t, err, "fam#1")
+	require.Contains(t, mustRun(t, cfgPath, "read", "acme#1"), "work body", "nothing was deleted")
+}
+
+// --account picks the account of a bare number; the thread commands and rules take numbers too.
+func TestBareNumberWithAccountAndThreadCommands(t *testing.T) {
+	cfgPath, work, home := twoAccounts(t)
+	jackWork, _ := work.login(t, "jack")
+	jackHome, _ := home.login(t, "jack")
+	mustRun(t, jackWork, "send", "--to", "me", "--subject", "work", "--body", "work body", "--kind", "request")
+	mustRun(t, jackHome, "send", "--to", "me", "--subject", "home", "--body", "home body")
+
+	require.Contains(t, mustRun(t, cfgPath, "--account", "home", "read", "1"), "home body")
+	require.Contains(t, mustRun(t, cfgPath, "--account", "work", "take", "1"), "acme#1")
+	mustRun(t, cfgPath, "--account", "work", "rules", "add", "--thread", "1", "--folder", "Later")
+	_, err := run(t, cfgPath, "close", "1")
+	require.ErrorContains(t, err, "acme#1 or fam#1")
 }

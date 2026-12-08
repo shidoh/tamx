@@ -30,7 +30,7 @@ func newSilenceCmd(deps Deps, ignore bool, short, long string) *cobra.Command {
 		use = "ignore"
 	}
 	cmd := &cobra.Command{
-		Use:   use + " --from PERSON_OR_GROUP | --group GROUP | --thread POSITION|TEAM#ID",
+		Use:   use + " --from PERSON_OR_GROUP | --group GROUP | --thread NUMBER|TEAM#NUMBER",
 		Short: short,
 		Long:  long,
 		Args:  cobra.NoArgs,
@@ -64,7 +64,7 @@ func newSilenceCmd(deps Deps, ignore bool, short, long string) *cobra.Command {
 	f := cmd.Flags()
 	f.StringVar(&from, "from", "", "a person, or a group whose members' letters to match")
 	f.StringVar(&group, "group", "", "letters addressed to this group")
-	f.StringVar(&thread, "thread", "", "the thread of this letter (position or TEAM#ID)")
+	f.StringVar(&thread, "thread", "", "the thread of this letter (NUMBER or TEAM#NUMBER)")
 	return cmd
 }
 

@@ -11,7 +11,7 @@ import (
 func newMoveCmd(deps Deps) *cobra.Command {
 	var folder string
 	cmd := &cobra.Command{
-		Use:   "move --to-folder FOLDER POSITION|FROM-TO|TEAM#ID|TEAM#FROM-TO...",
+		Use:   "move --to-folder FOLDER NUMBER|FROM-TO|TEAM#NUMBER|TEAM#FROM-TO...",
 		Short: "Move letters to a folder",
 		Long: "Move letters to a folder. A range moves your letters in it and skips the rest; " +
 			"single letters must all be yours or nothing is moved; " + refHelp + ".",

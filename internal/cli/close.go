@@ -14,7 +14,7 @@ import (
 func newCloseCmd(deps Deps) *cobra.Command {
 	var note string
 	cmd := &cobra.Command{
-		Use:   "close POSITION|TEAM#ID",
+		Use:   "close NUMBER|TEAM#NUMBER",
 		Short: "Close the thread of a letter for everyone in it: the matter is settled",
 		Long: "Close the thread of a letter for everyone in it, so they and their agents leave it alone; " +
 			"lists mark its letters [closed], pending drops its requests, and reading one says who closed it. " +
@@ -32,7 +32,7 @@ func newCloseCmd(deps Deps) *cobra.Command {
 
 func newReopenCmd(deps Deps) *cobra.Command {
 	return &cobra.Command{
-		Use:   "reopen POSITION|TEAM#ID",
+		Use:   "reopen NUMBER|TEAM#NUMBER",
 		Short: "Open a closed thread again",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -47,7 +47,7 @@ func newTakeCmd(deps Deps) *cobra.Command {
 	var note string
 	var force bool
 	cmd := &cobra.Command{
-		Use:   "take POSITION|TEAM#ID",
+		Use:   "take NUMBER|TEAM#NUMBER",
 		Short: "Take the thread of a letter: tell everyone in it you are working on it",
 		Long: "Take the thread of a letter, so everyone in it and their agents see you are on it " +
 			"(lists mark it [taken: you]). A thread someone else took is refused unless --force, which " +
@@ -69,7 +69,7 @@ func newTakeCmd(deps Deps) *cobra.Command {
 
 func newDropCmd(deps Deps) *cobra.Command {
 	return &cobra.Command{
-		Use:   "drop POSITION|TEAM#ID",
+		Use:   "drop NUMBER|TEAM#NUMBER",
 		Short: "Release a thread you took",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

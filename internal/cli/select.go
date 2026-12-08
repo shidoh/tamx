@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,8 +35,9 @@ func (s session) letter(cmd *cobra.Command, arg, explicit string) (*client.Clien
 	return s.locate(cmd, arg)
 }
 
-// locate finds the account that has letter arg (a bare number) by asking every server at once;
-// exactly one must have it.
+// locate finds the account that has letter arg (a bare number) by asking every usable account's
+// server at once; exactly one must have it. Only a "not found" answer counts as not having it: an
+// account that does not answer could hold the letter meant, so then nothing is guessed.
 func (s session) locate(cmd *cobra.Command, arg string) (*client.Client, config.Account, int64, error) {
 	arg = strings.TrimPrefix(arg, "#")
 	id, err := strconv.ParseInt(arg, 10, 64)
@@ -44,35 +46,49 @@ func (s session) locate(cmd *cobra.Command, arg string) (*client.Client, config.
 	}
 	ctx, cancel := call(cmd)
 	defer cancel()
-	all := s.set.All()
-	has := make([]bool, len(all))
+	all := s.set.Usable()
+	errs := make([]error, len(all))
 	var wg sync.WaitGroup
 	for i, e := range all {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := e.Client.Get(ctx, id)
-			has[i] = err == nil
+			_, errs[i] = e.Client.Get(ctx, id)
 		}()
 	}
 	wg.Wait()
-	var found []accounts.Entry
+	var found, unsure []accounts.Entry
+	var why []string
 	for i, e := range all {
-		if has[i] {
+		switch {
+		case errs[i] == nil:
 			found = append(found, e)
+		case !isNotFound(errs[i]):
+			unsure = append(unsure, e)
+			why = append(why, fmt.Sprintf("%s did not answer (%s)", e.Account.Name, field(errs[i].Error())))
 		}
 	}
-	switch len(found) {
-	case 1:
+	switch {
+	case len(found) == 1 && len(unsure) == 0:
 		return found[0].Client, found[0].Account, id, nil
-	case 0:
+	case len(found) == 0 && len(unsure) == 0:
 		return nil, config.Account{}, 0, fmt.Errorf("no letter %d in any of your accounts", id)
 	}
-	refs := make([]string, len(found))
-	for i, e := range found {
-		refs[i] = teamOf(e.Account) + "#" + arg
+	refs := make([]string, 0, len(found)+len(unsure))
+	for _, e := range append(found, unsure...) {
+		refs = append(refs, teamOf(e.Account)+"#"+arg)
+	}
+	if len(unsure) > 0 {
+		return nil, config.Account{}, 0, fmt.Errorf("letter %d: %s, so it may be there: write %s",
+			id, strings.Join(why, "; "), strings.Join(refs, " or "))
 	}
 	return nil, config.Account{}, 0, fmt.Errorf("letter %d is in several of your accounts: write %s", id, strings.Join(refs, " or "))
+}
+
+// isNotFound reports whether err is the server's answer that the letter is not there for you.
+func isNotFound(err error) bool {
+	var apiErr *client.APIError
+	return errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound
 }
 
 // teamOf is the team of an account as letter numbers name it; the account name stands in while
@@ -128,7 +144,7 @@ func (s session) selections(cmd *cobra.Command, args []string, explicit string) 
 // ambiguousRange refuses a bare range with several accounts, naming the ranges to write.
 func (s session) ambiguousRange(arg string) error {
 	var refs []string
-	for _, e := range s.set.All() {
+	for _, e := range s.set.Usable() {
 		refs = append(refs, teamOf(e.Account)+"#"+arg)
 	}
 	return fmt.Errorf("range %s: you have several accounts, write %s", arg, strings.Join(refs, " or "))

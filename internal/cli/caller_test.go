@@ -18,10 +18,6 @@ type caller struct {
 	terminal bool
 }
 
-var (
-	person = caller{terminal: true}
-)
-
 func (c caller) run(t *testing.T, cfgPath string, args ...string) (stdout, stderr string, err error) {
 	t.Helper()
 	var out, errb bytes.Buffer

@@ -24,7 +24,7 @@ func newReplyCmd(deps Deps) *cobra.Command {
 	var onlySender bool
 	var files []string
 	cmd := &cobra.Command{
-		Use:   "reply POSITION|TEAM#ID",
+		Use:   "reply NUMBER|TEAM#NUMBER",
 		Short: "Reply to a letter in the same thread (to everyone unless --only-sender)",
 		Long:  "Reply to a letter in the same thread (to everyone unless --only-sender); " + refHelp + ".",
 		Args:  cobra.ExactArgs(1),

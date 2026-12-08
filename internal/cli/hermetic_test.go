@@ -8,8 +8,8 @@ import (
 	"github.com/shidoh/tamx/internal/cli"
 )
 
-// noEnv is the environment CLI tests run in unless a test sets its own: no agent harness markers
-// and no TAMX_LIST_ID, so a run from inside an agent harness takes the same path as CI.
+// noEnv is the environment CLI tests run in unless a test sets its own: no agent harness markers,
+// so a run from inside an agent harness takes the same path as CI.
 func noEnv(string) string { return "" }
 
 // hermetic fills the Deps fields that would otherwise read the real environment or terminal.

@@ -97,6 +97,17 @@ func (s *Set) ForName(name string) (*client.Client, config.Account, error) {
 	return e.Client, e.Account, nil
 }
 
+// Usable are the accounts not refused for this run, in config order.
+func (s *Set) Usable() []Entry {
+	var out []Entry
+	for _, e := range s.All() {
+		if s.refusal(e.Account.Name) == nil {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 // refusal is the reason the account is refused for this run, nil if it is usable.
 func (s *Set) refusal(name string) error {
 	s.mu.Lock()

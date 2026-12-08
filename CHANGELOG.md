@@ -13,9 +13,12 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
   reads letter 14 (`corp#14` with several accounts), whatever was listed before. Positions in the last
   listing are gone, with the listing files (`config.toml.last-list*.json`) and `TAMX_LIST_ID`. Lists
   show each letter's number at the start of the row, for agents too (`corp#14 2026-12-02 …`, as the
-  MCP `inbox` tool shows it), so an agent that types what it sees keeps working; an instruction that
-  hardcodes a position (`tamx read 1`) now reads letter 1. With several accounts a bare number is the
-  letter of the one account that has it; when several do, the command names the choices.
+  MCP `inbox` tool shows it), so an agent that types what it sees keeps working. An instruction or script that hardcodes a
+  position now acts on the letter with that number, without an error: `tamx read 1` reads letter 1,
+  and `tamx delete 2` or `tamx move --to-folder Archive 4-8` delete or move letters 2 and 4 to 8, often
+  old ones you still have. Check such scripts before you update. With several accounts a bare number is the
+  letter of the one account that has it; when several do, or an account does not answer, the command
+  names the numbers to write instead of guessing.
 - `tamx delete --everyone` no longer asks first: that was for positions, which could point at a letter
   you did not mean. `--yes` is accepted and does nothing.
 

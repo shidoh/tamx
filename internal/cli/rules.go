@@ -75,7 +75,7 @@ func newRulesAddCmd(deps Deps) *cobra.Command {
 	f.StringVar(&r.To, "to", "", "match recipient; me means you")
 	f.StringVar(&r.SubjectContains, "subject-contains", "", "match text in subject")
 	f.StringVar(&r.Kind, "kind", "", "match kind: request or info")
-	f.StringVar(&thread, "thread", "", "match the thread of this letter (position or TEAM#ID)")
+	f.StringVar(&thread, "thread", "", "match the thread of this letter (NUMBER or TEAM#NUMBER)")
 	f.StringVar(&r.Folder, "folder", "", "folder to file matching letters into")
 	f.BoolVar(&r.MarkRead, "mark-read", false, "mark matching letters read")
 	_ = cmd.MarkFlagRequired("folder")
