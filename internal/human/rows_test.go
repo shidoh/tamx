@@ -1,0 +1,74 @@
+package human_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/charmbracelet/x/ansi"
+	"github.com/stretchr/testify/require"
+
+	"github.com/shidoh/tamx/internal/api"
+	"github.com/shidoh/tamx/internal/human"
+	"github.com/shidoh/tamx/internal/model"
+)
+
+func TestDirectionOutgoing(t *testing.T) {
+	sh := human.NewShortener(nil)
+	h := api.Header{From: "sam+cli.laptop", To: []string{"jack+mcp.box"}, Folder: model.FolderSent}
+	require.Equal(t, "you → jack/mcp", human.Direction(h, sh))
+	h = api.Header{From: "jack+mcp.box", Groups: []string{"team"}, Folder: "Inbox"}
+	require.Equal(t, "jack/mcp → team", human.Direction(h, sh))
+}
+
+func TestThreadRowFitsAndSanitizes(t *testing.T) {
+	h := api.Header{ID: 2, ThreadID: 1, Subject: "a\x1b[2Jb", From: "jack+mcp.box", To: []string{"sam"},
+		CreatedAt: base, Kind: "request"}
+	th := human.GroupThreads([]api.Header{h})[0]
+	th.Subject = "a\x1b[2Jb\nc"
+	for _, st := range []human.Styles{human.NewStyles(), human.PlainStyles()} {
+		rows := human.ThreadRow(th, 1, human.NewShortener(nil), base, 40, st)
+		for _, r := range rows {
+			require.NotContains(t, r, "\x1b[2J")
+			require.NotContains(t, r, "\n")
+			require.LessOrEqual(t, ansi.StringWidth(r), 40)
+		}
+		require.Contains(t, ansi.Strip(rows[0]), "●", "unread shows without colour")
+		require.Contains(t, ansi.Strip(rows[1]), "request · open")
+	}
+}
+
+func TestThreadRowShowsCountsAndLastDirection(t *testing.T) {
+	a := api.Header{ID: 1, ThreadID: 1, Subject: "plan", From: "jack+mcp.box", To: []string{"sam"}, CreatedAt: base, Read: true, Kind: "info"}
+	b := api.Header{ID: 2, ThreadID: 1, Subject: "Re: plan", From: "sam+cli.laptop", To: []string{"jack"},
+		CreatedAt: base.Add(time.Minute), Read: true, Kind: "info", Folder: model.FolderSent, TakenBy: "pete+cli.x"}
+	th := human.GroupThreads([]api.Header{b, a})[0]
+	rows := human.ThreadRow(th, 3, human.NewShortener(nil), base, 120, human.PlainStyles())
+	require.Contains(t, rows[0], "3")
+	require.Contains(t, rows[0], "plan")
+	require.Contains(t, rows[0], "you → jack")
+	require.Contains(t, rows[0], "2")
+	require.NotContains(t, rows[0], "●")
+	require.Contains(t, rows[1], "info · taken by pete/cli")
+}
+
+func TestLetterRowPositionsAnswersAndFiles(t *testing.T) {
+	h := api.Header{ID: 7, From: "jack+mcp.box", To: []string{"sam"}, CreatedAt: base, AttachmentCount: 2}
+	row := human.LetterRow(h, 4, 2, 1, human.NewShortener(nil), base, 120, human.PlainStyles())
+	require.True(t, strings.HasPrefix(ansi.Strip(row), "●"), row)
+	require.Contains(t, row, " 4 ")
+	require.Contains(t, row, "jack/mcp → sam")
+	require.Contains(t, row, "2 files")
+	require.Contains(t, row, "answers 2")
+	h.AttachmentCount, h.Read = 0, true
+	row = human.LetterRow(h, 1, 0, 0, human.NewShortener(nil), base, 120, human.PlainStyles())
+	require.NotContains(t, row, "files")
+	require.NotContains(t, row, "answers")
+}
+
+func TestRowTime(t *testing.T) {
+	now := time.Date(2026, 12, 8, 18, 0, 0, 0, time.Local)
+	require.Equal(t, "15:04", human.RowTime(time.Date(2026, 12, 8, 15, 4, 0, 0, time.Local), now))
+	require.Equal(t, "Dec 02", human.RowTime(time.Date(2026, 12, 2, 9, 0, 0, 0, time.Local), now))
+	require.Equal(t, "2025-12-02", human.RowTime(time.Date(2025, 12, 2, 9, 0, 0, 0, time.Local), now))
+}
