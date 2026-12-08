@@ -34,7 +34,7 @@ func TestThreadRowFitsAndSanitizes(t *testing.T) {
 			require.LessOrEqual(t, ansi.StringWidth(r), 40)
 		}
 		require.Contains(t, ansi.Strip(rows[0]), "●", "unread shows without colour")
-		require.Contains(t, ansi.Strip(rows[1]), "request · open")
+		require.Contains(t, ansi.Strip(rows[1]), "request", "the kind shows even when the state is cut")
 	}
 }
 
@@ -70,7 +70,7 @@ func TestRowTime(t *testing.T) {
 	now := time.Date(2026, 12, 8, 18, 0, 0, 0, time.Local)
 	require.Equal(t, "15:04", human.RowTime(time.Date(2026, 12, 8, 15, 4, 0, 0, time.Local), now))
 	require.Equal(t, "Dec 02", human.RowTime(time.Date(2026, 12, 2, 9, 0, 0, 0, time.Local), now))
-	require.Equal(t, "2025-12-02", human.RowTime(time.Date(2025, 12, 2, 9, 0, 0, 0, time.Local), now))
+	require.Equal(t, "Dec 2025", human.RowTime(time.Date(2025, 12, 2, 9, 0, 0, 0, time.Local), now))
 }
 
 func TestInboxRowAlignsSubjects(t *testing.T) {
@@ -109,4 +109,34 @@ func TestThreadRowColumnsAlignAcrossThreads(t *testing.T) {
 	col := func(row, s string) int { return ansi.StringWidth(row[:strings.LastIndex(row, s)]) }
 	at := human.RowTime(base, base)
 	require.Equal(t, col(a, at), col(b, at), "\n%s\n%s", a, b)
+}
+
+func longThread() human.Thread {
+	h := api.Header{ID: 1, ThreadID: 1, Subject: "Deploy checklist for the staging cluster", From: "jack+claude-code.box",
+		To: []string{"platform-agents"}, CreatedAt: base}
+	return human.GroupThreads([]api.Header{h})[0]
+}
+
+// At the width of the TUI list on an 80-column terminal the subject keeps a readable part.
+func TestThreadRowKeepsSubjectOnCommonWidths(t *testing.T) {
+	rows := human.ThreadRow(longThread(), 1, human.NewShortener(nil), base, 56, human.PlainStyles())
+	require.Contains(t, rows[0], "Deploy checklist for")
+	require.Contains(t, rows[0]+rows[1], "jack/claude-code")
+}
+
+// On a narrow list the direction moves to the second line instead of disappearing.
+func TestThreadRowNarrowMovesDirectionToSecondLine(t *testing.T) {
+	rows := human.ThreadRow(longThread(), 1, human.NewShortener(nil), base, 36, human.PlainStyles())
+	require.Contains(t, rows[0], "Deploy check")
+	require.Contains(t, rows[1], "jack/claude-code →")
+	for _, r := range rows {
+		require.LessOrEqual(t, ansi.StringWidth(r), 36)
+	}
+}
+
+func TestThreadRowCountNotCut(t *testing.T) {
+	th := longThread()
+	th.Letters, th.Unread = 200, 13
+	rows := human.ThreadRow(th, 1, human.NewShortener(nil), base, 120, human.PlainStyles())
+	require.Contains(t, rows[0], "200 (13)")
 }

@@ -2,6 +2,7 @@ package tui
 
 import (
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/shidoh/tamx/internal/api"
 	"github.com/shidoh/tamx/internal/human"
@@ -48,11 +49,23 @@ func (a app) threadsPane(rows, w int) []string {
 		lines := human.ThreadRow(ts[i], i+1, sh, now, inner, st)
 		first := fit(mark+lines[0], w)
 		if on && a.focus == focusList {
-			first = st.Selected.Render(first)
+			// the row's own colours would end the reverse video at their first reset
+			first = st.Selected.Render(ansi.Strip(first))
 		}
 		out = append(out, first, fit(cursorMark(false)+lines[1], w))
 	}
 	return padRows(out, rows, w)[:max(rows, 0)]
+}
+
+// threadIndex is where thread id sits in ts, so the cursor stays on its thread when new letters
+// re-sort the view; at, when the thread is gone or id is 0.
+func threadIndex(ts []human.Thread, id int64, at int) int {
+	for i, t := range ts {
+		if id != 0 && t.ID == id {
+			return i
+		}
+	}
+	return at
 }
 
 // myName is the signed-in user's name once /me answered, else empty.

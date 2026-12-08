@@ -2,9 +2,12 @@ package cli_test
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -66,4 +69,22 @@ func TestPendingKeepsAgentFormatOnATerminal(t *testing.T) {
 	human, err := runTerminal(t, meCfg, "pending")
 	require.NoError(t, err)
 	require.Equal(t, plain, human)
+}
+
+// A person's `inbox --account work` does not wait for another account's server.
+func TestHumanInboxAccountDoesNotAskOtherServers(t *testing.T) {
+	e := newEnv(t)
+	hung := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
+	defer hung.Close()
+	cfgPath := filepath.Join(e.dir, "two.toml")
+	require.NoError(t, config.Save(cfgPath, config.Client{Accounts: []config.Account{
+		{Name: "work", ServerURL: e.url, Token: e.tokens["me"], Team: "acme"},
+		{Name: "home", ServerURL: hung.URL, Token: "x", Team: "home"},
+	}, DefaultAccount: "work", InboxDir: t.TempDir(), Machine: "laptop"}))
+
+	started := time.Now()
+	_, err := runTerminal(t, cfgPath, "inbox", "--account", "work")
+
+	require.NoError(t, err)
+	require.Less(t, time.Since(started), 5*time.Second)
 }

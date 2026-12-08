@@ -79,7 +79,7 @@ func listThreads(cmd *cobra.Command, deps Deps, limit int) error {
 	mode := deps.outputMode(cmd)
 	var self []string
 	if mode.Human {
-		self = s.selfNames(ctx)
+		self = s.selfNames(ctx, listedAccounts(hs))
 	}
 	if err := mode.print(cmd, formatThreads(ts, failed, mode, self, time.Now(), deps.stdoutWidth(mode))); err != nil {
 		return err

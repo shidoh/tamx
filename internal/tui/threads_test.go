@@ -118,3 +118,32 @@ func TestThreadsGroupLetterOfYourAgentReadsYou(t *testing.T) {
 	require.Contains(t, lineWith(t, content, "status"), "you/claude-code → platform")
 	require.Contains(t, lineWith(t, content, "db schema"), "jack/mcp → you")
 }
+
+// The highlight of the cursor row covers the whole row, not only up to its first coloured part.
+func TestThreadsSelectedRowHighlightIsWhole(t *testing.T) {
+	m := start(t, New(threadsOptions(twoThreads())))
+	m, _ = send(t, m, tea.WindowSizeMsg{Width: 140, Height: 30})
+	row := m.(app).threadsPane(10, 100)[0]
+	require.True(t, strings.HasPrefix(row, "\x1b[7m"), "%q", row)
+	require.Equal(t, 2, strings.Count(row, "\x1b["), "one reverse, one reset: %q", row)
+}
+
+// New letters re-sort the Threads view; the cursor stays on the thread it was on.
+func TestThreadsCursorFollowsItsThreadAfterReload(t *testing.T) {
+	mail := twoThreads()
+	m := start(t, New(threadsOptions(mail)))
+	m, _ = send(t, m, downKey)
+	require.Equal(t, int64(7), m.(app).threads[m.(app).cursor].ID)
+
+	r8 := int64(8)
+	newer := api.Header{ID: 10, ThreadID: 7, InReplyTo: &r8, From: "pete+cli.x", To: []string{"sam"}, Subject: "Re: lunch",
+		CreatedAt: testDay.Add(time.Hour), Folder: "Inbox"}
+	feed := mail.lists[model.FolderAll]
+	feed.Messages = append([]api.Header{newer}, feed.Messages...)
+	mail.lists[model.FolderAll] = feed
+	m, _ = send(t, m, tickMsg{})
+
+	a := m.(app)
+	require.Equal(t, int64(7), a.threads[0].ID, "thread 7 is now the most recent")
+	require.Equal(t, int64(7), a.threads[a.cursor].ID, "the cursor moved with it")
+}

@@ -14,7 +14,7 @@ import (
 )
 
 // refHelp describes the letter arguments of read, reply, move and delete.
-const refHelp = "a letter is given by its position in the last listing, of tamx inbox or, on a terminal, of tamx threads or tamx thread (3, or 4-8 where several are taken), " +
+const refHelp = "a letter is given by its position in the last listing of tamx inbox or tamx threads (the newest letter of each thread), or of tamx thread on a terminal (3, or 4-8 where several are taken), " +
 	"or by its letter number <team>#<id> (corp#57; #57 with one account or --account)"
 
 // maxRangesPerCall is the most ranges one move or delete request may carry (the server's cap).

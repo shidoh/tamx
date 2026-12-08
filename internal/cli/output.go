@@ -4,10 +4,13 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"sync"
+	"time"
 
 	"github.com/charmbracelet/colorprofile"
 	"github.com/spf13/cobra"
 
+	"github.com/shidoh/tamx/internal/accounts"
 	"github.com/shidoh/tamx/internal/human"
 )
 
@@ -36,6 +39,10 @@ func (d Deps) outputMode(cmd *cobra.Command) outputMode {
 	if v := getenv(plainEnv); v != "" && v != "0" {
 		plain = true
 	}
+	// A known agent harness reads the agent format, even from a pseudo-terminal.
+	if harness(getenv) != "" {
+		plain = true
+	}
 	if plain || !d.stdoutIsTerminal() {
 		return outputMode{Styles: human.PlainStyles(), profile: colorprofile.NoTTY}
 	}
@@ -54,16 +61,53 @@ func (d Deps) colorProfile(getenv func(string) string) colorprofile.Profile {
 	return colorprofile.ANSI
 }
 
-// selfNames are the user names of the accounts, asked from each server; an account that does
-// not answer is left out, and its own letters then read "you" only as their Sent copies.
-func (s session) selfNames(ctx context.Context) []string {
-	var names []string
+// selfTimeout bounds asking an account's server who the user is: a listing waits for no more.
+const selfTimeout = 3 * time.Second
+
+// selfNames are the user names of the accounts named, asked from their servers at once; an
+// account that does not answer within selfTimeout is left out, and its own letters then read
+// "you" only as their Sent copies.
+func (s session) selfNames(ctx context.Context, accountNames []string) []string {
+	want := map[string]bool{}
+	for _, n := range accountNames {
+		want[n] = true
+	}
+	var (
+		mu    sync.Mutex
+		wg    sync.WaitGroup
+		names []string
+	)
 	for _, e := range s.set.All() {
-		if me, err := e.Client.Me(ctx); err == nil {
-			names = append(names, me.Name)
+		if !want[e.Account.Name] {
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ctx, cancel := context.WithTimeout(ctx, selfTimeout)
+			defer cancel()
+			if me, err := e.Client.Me(ctx); err == nil {
+				mu.Lock()
+				names = append(names, me.Name)
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	return names
+}
+
+// listedAccounts are the accounts hs comes from.
+func listedAccounts(hs []accounts.Header) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, h := range hs {
+		if !seen[h.Account] {
+			seen[h.Account] = true
+			out = append(out, h.Account)
 		}
 	}
-	return names
+	return out
 }
 
 // stdoutIsTerminal reports whether a person reads stdout.

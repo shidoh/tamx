@@ -17,10 +17,14 @@ const (
 	maxFieldRunes = 200
 	// unreadMark starts the row of an unread letter or of a thread with unread letters.
 	unreadMark = "●"
-	// countWidth is the column of "6 (2)": letters and unread ones.
-	countWidth = 7
-	// timeWidth fits the longest RowTime, "2006-01-02".
-	timeWidth = 10
+	// countWidth is the column of "200 (13)": letters and unread ones.
+	countWidth = 8
+	// timeWidth fits the longest RowTime, "Jan 2006".
+	timeWidth = 8
+	// minSubjectWidth is what a thread's subject keeps before the direction shrinks;
+	// minDirectionWidth is the least the direction gets on the first line.
+	minSubjectWidth   = 20
+	minDirectionWidth = 14
 	// letterTimeWidth fits the longest LetterTime, "2006-01-02 15:04".
 	letterTimeWidth = 16
 	// treeIndent indents a reply under the letter it answers, up to maxTreeDepth levels.
@@ -64,7 +68,9 @@ func recipients(h api.Header) []string {
 }
 
 // ThreadRow renders thread t at position pos in two lines w cells wide: what it is and who wrote
-// last, then its kind and state.
+// last, then its kind and state. The subject keeps at least minSubjectWidth cells: the
+// direction, the last column, shrinks first, and moves to the second line when it would get
+// fewer than minDirectionWidth.
 func ThreadRow(t Thread, pos int, sh Shortener, now time.Time, w int, st Styles) [2]string {
 	mark := " "
 	if t.Unread > 0 {
@@ -76,19 +82,34 @@ func ThreadRow(t Thread, pos int, sh Shortener, now time.Time, w int, st Styles)
 		count += fmt.Sprintf(" (%d)", t.Unread)
 	}
 	dir := Direction(t.Last, sh)
-	// The direction is the last column: every row budgets the same third of w for it, so the
-	// columns before it line up.
-	dirWidth := max(w/3, 1)
-	subjectWidth := max(w-ansi.StringWidth(lead)-countWidth-timeWidth-dirWidth-3*len(gap), 1)
+	if outgoing(t.Last, sh) {
+		dir = st.Outgoing.Render(dir)
+	}
+	// rest is what the subject and the direction share; on a narrow line the time goes to the
+	// second line too.
+	when := fit(RowTime(t.Last.CreatedAt, now), timeWidth)
+	rest := w - ansi.StringWidth(lead) - countWidth - timeWidth - 3*len(gap)
+	timeOnFirst := rest >= minSubjectWidth
+	if !timeOnFirst {
+		rest += timeWidth + len(gap)
+	}
+	dirWidth := min(max(w/3, 1), rest-minSubjectWidth-len(gap))
+	dirOnFirst := dirWidth >= minDirectionWidth
+	subjectWidth := max(rest, 1)
+	if dirOnFirst {
+		subjectWidth = rest - len(gap) - dirWidth
+	}
 	subject := fit(line(t.Subject), subjectWidth)
 	if t.Unread > 0 {
 		subject = st.Unread.Render(subject)
 	}
-	dirText := ansi.Truncate(dir, dirWidth, "…")
-	if outgoing(t.Last, sh) {
-		dirText = st.Outgoing.Render(dirText)
+	first := lead + subject + gap + fitRight(count, countWidth)
+	if timeOnFirst {
+		first += gap + when
 	}
-	first := lead + subject + gap + fitRight(count, countWidth) + gap + fit(RowTime(t.Last.CreatedAt, now), timeWidth) + gap + dirText
+	if dirOnFirst {
+		first += gap + ansi.Truncate(dir, dirWidth, "…")
+	}
 
 	kind := "info"
 	if t.Request {
@@ -101,10 +122,20 @@ func ThreadRow(t Thread, pos int, sh Shortener, now time.Time, w int, st Styles)
 	case t.TakenBy != "":
 		state = "taken by " + sh.Short(line(t.TakenBy))
 	}
-	second := strings.Repeat(" ", ansi.StringWidth(lead)) + kind + " · " + state
+	second := kind + " · " + state
 	if t.Closed {
 		second = st.Closed.Render(second)
 	}
+	// On a narrow line what moved down comes first, the direction before the time: who wrote
+	// matters more than the kind and state.
+	var moved []string
+	if !dirOnFirst {
+		moved = append(moved, dir)
+	}
+	if !timeOnFirst {
+		moved = append(moved, strings.TrimSpace(when))
+	}
+	second = strings.Repeat(" ", ansi.StringWidth(lead)) + strings.Join(append(moved, second), gap)
 	return [2]string{ansi.Truncate(first, w, "…"), ansi.Truncate(second, w, "…")}
 }
 
@@ -133,8 +164,8 @@ func LetterRow(h api.Header, pos, answers, depth int, sh Shortener, now time.Tim
 	return ansi.Truncate(row, w, "…")
 }
 
-// RowTime is the local time of a letter of today, the date of an older one, with the year when
-// it is not this year's.
+// RowTime is the local time of a letter of today, the date of an older one this year, the month
+// and year of an earlier one.
 func RowTime(t, now time.Time) string {
 	t, now = t.Local(), now.Local()
 	switch {
@@ -143,7 +174,7 @@ func RowTime(t, now time.Time) string {
 	case t.Year() == now.Year():
 		return t.Format("Jan 02")
 	}
-	return t.Format("2006-01-02")
+	return t.Format("Jan 2006")
 }
 
 // LetterTime is the date and time of a letter, with the year when it is not this year's.

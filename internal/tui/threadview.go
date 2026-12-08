@@ -157,7 +157,7 @@ func (a app) threadPane(rows, w int) []string {
 		}
 		row = fit(mark+row, w)
 		if i == a.cursor && a.focus == focusList {
-			row = st.Selected.Render(row)
+			row = st.Selected.Render(ansi.Strip(row)) // whole row: its own colours would end the reverse
 		}
 		out = append(out, row)
 	}

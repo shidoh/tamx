@@ -645,8 +645,10 @@ and colour. When the output goes to a pipe or a file, which is how an agent runs
 agent format, unchanged from earlier versions. `tamx pending` (`inbox --awaiting`) keeps the agent
 format everywhere: it is the one that says how long each request has waited.
 
-An agent harness that runs commands in a pseudo-terminal gets the people's format too. Give it the
-agent format with `--plain` on the command, or once with `TAMX_PLAIN=1` in the harness's environment.
+A known agent harness (Claude Code, Codex, opencode, Gemini CLI, Cursor agent, Hermes: the ones
+recognized for [positions](#check-the-inbox)) always gets the agent format, even when it runs commands
+in a pseudo-terminal. Any other harness that does so gets the agent format with `--plain` on the
+command, or once with `TAMX_PLAIN=1` in its environment.
 `NO_COLOR=1` turns colour off and keeps the layout.
 
 ## Terminal UI

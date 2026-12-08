@@ -64,3 +64,9 @@ func TestStdoutIsTerminalNeedsAFile(t *testing.T) {
 	defer f.Close()
 	require.False(t, Deps{Stdout: f}.stdoutIsTerminal(), "a regular file is not a terminal")
 }
+
+// A known agent harness gets the agent format even when it runs commands in a pseudo-terminal.
+func TestOutputModeAgentHarnessIsPlain(t *testing.T) {
+	require.False(t, modeOf(t, true, false, map[string]string{"CLAUDECODE": "1"}).Human)
+	require.False(t, modeOf(t, true, false, map[string]string{"HERMES_SESSION_ID": "x"}).Human)
+}

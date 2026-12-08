@@ -47,18 +47,38 @@ func newThreadCmd(deps Deps) *cobra.Command {
 			if !mode.Human {
 				return line(cmd, mcpserver.FormatThread(acc.Team, m.ThreadID, hs))
 			}
-			var self []string
-			if me, err := c.Me(ctx); err == nil {
-				self = []string{me.Name}
-			}
-			return showHumanThread(cmd, deps, s, mode, acc, hs, self)
+			return showHumanThread(cmd, deps, s, mode, acc, hs, s.selfNames(ctx, []string{acc.Name}))
 		},
 	}
 }
 
-// showHumanThread prints a thread for a person: its subject and state, then its letters in tree
-// order, numbered, and remembers them so that tamx read N reads letter N.
+// showHumanThread prints a thread for a person and remembers its letters, so that tamx read N
+// reads letter N.
 func showHumanThread(cmd *cobra.Command, deps Deps, s session, mode outputMode, acc config.Account, hs []api.Header, self []string) error {
+	if s.listErr != nil {
+		return s.listErr
+	}
+	text, tree := formatHumanThread(hs, self, mode, time.Now(), deps.stdoutWidth(mode))
+	if err := mode.print(cmd, text); err != nil {
+		return err
+	}
+	if len(tree) == 0 {
+		return nil
+	}
+	listed := make([]accounts.Header, len(tree))
+	for i, n := range tree {
+		listed[i] = accounts.Header{Account: acc.Name, Team: acc.Team, Header: n.H}
+	}
+	return saveList(s.listPath, newWorkList(model.FolderAll, listed))
+}
+
+// formatHumanThread renders a thread: its subject and state, then its letters in tree order,
+// numbered, with who wrote to whom and which letter each answers. It returns the letters in the
+// order shown.
+func formatHumanThread(hs []api.Header, self []string, mode outputMode, now time.Time, w int) (string, []human.TreeNode) {
+	if len(hs) == 0 {
+		return "No messages.", nil
+	}
 	tree := human.ThreadTree(hs)
 	pos := make(map[int64]int, len(tree))
 	var addrs []string
@@ -82,23 +102,14 @@ func showHumanThread(cmd *cobra.Command, deps Deps, s session, mode outputMode, 
 		mode.Styles.Unread.Render(field(t.Subject)),
 		mode.Styles.Label.Render(fmt.Sprintf("%s · %s · %d %s", kind, state, len(tree), pluralWord(len(tree), "letter"))),
 	}
-	now, w := time.Now(), deps.stdoutWidth(mode)
-	listed := make([]accounts.Header, len(tree))
 	for i, n := range tree {
 		answers := 0
 		if n.H.InReplyTo != nil {
 			answers = pos[*n.H.InReplyTo]
 		}
 		lines = append(lines, human.LetterRow(n.H, i+1, answers, n.Depth, sh, now, w, mode.Styles))
-		listed[i] = accounts.Header{Account: acc.Name, Team: acc.Team, Header: n.H}
 	}
-	if err := mode.print(cmd, strings.Join(lines, "\n")); err != nil {
-		return err
-	}
-	if s.listErr != nil {
-		return s.listErr
-	}
-	return saveList(s.listPath, newWorkList(model.FolderAll, listed))
+	return strings.Join(lines, "\n"), tree
 }
 
 // pluralWord is word for n things.

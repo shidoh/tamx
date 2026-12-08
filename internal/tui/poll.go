@@ -168,7 +168,12 @@ func (a app) onListLoaded(msg listLoadedMsg) app {
 	}
 	a.listConn = ""
 	if msg.folder == threadsView {
+		var was int64
+		if a.cursor < len(a.threads) {
+			was = a.threads[a.cursor].ID
+		}
 		msg.list, a.threads = threadsList(msg.list)
+		a.cursor = threadIndex(a.threads, was, a.cursor)
 	}
 	fresh, maxID := map[int64]bool{}, a.maxID
 	for _, h := range msg.list.Messages {
