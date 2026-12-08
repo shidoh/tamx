@@ -396,49 +396,6 @@ func (a app) threadLines() []string {
 	return []string{fmt.Sprintf("Thread: %d %s%s", n, plural(n, "letter"), hint)}
 }
 
-// treeIndent indents a reply under the letter it answers, up to maxTreeDepth levels.
-const (
-	treeIndent   = "  "
-	maxTreeDepth = 6
-)
-
-// treeNode is a letter of a thread at its depth under the letters it answers.
-type treeNode struct {
-	h     api.Header
-	depth int
-}
-
-// threadTree orders the letters of a thread (oldest first) as a tree: each reply right after
-// the letter it answers, after that letter's earlier replies. A letter whose parent is not among
-// them is a root.
-func threadTree(thread []api.Header) []treeNode {
-	present := map[int64]bool{}
-	for _, h := range thread {
-		present[h.ID] = true
-	}
-	children := map[int64][]api.Header{}
-	var roots []api.Header
-	for _, h := range thread {
-		if h.InReplyTo != nil && present[*h.InReplyTo] && *h.InReplyTo != h.ID {
-			children[*h.InReplyTo] = append(children[*h.InReplyTo], h)
-		} else {
-			roots = append(roots, h)
-		}
-	}
-	out := make([]treeNode, 0, len(thread))
-	var walk func(h api.Header, depth int)
-	walk = func(h api.Header, depth int) {
-		out = append(out, treeNode{h: h, depth: depth})
-		for _, c := range children[h.ID] {
-			walk(c, depth+1)
-		}
-	}
-	for _, r := range roots {
-		walk(r, 0)
-	}
-	return out
-}
-
 // plural is word for n things.
 func plural(n int, word string) string {
 	if n == 1 {

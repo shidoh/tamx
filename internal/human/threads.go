@@ -93,3 +93,40 @@ func ThreadAddresses(ts []Thread) []string {
 func LetterAddresses(h api.Header) []string {
 	return append([]string{h.From}, recipients(h)...)
 }
+
+// TreeNode is a letter of a thread at its depth under the letters it answers.
+type TreeNode struct {
+	H     api.Header
+	Depth int
+}
+
+// ThreadTree orders the letters of a thread (oldest first) as a tree: each reply right after
+// the letter it answers, after that letter's earlier replies. A letter whose parent is not among
+// them is a root.
+func ThreadTree(thread []api.Header) []TreeNode {
+	present := map[int64]bool{}
+	for _, h := range thread {
+		present[h.ID] = true
+	}
+	children := map[int64][]api.Header{}
+	var roots []api.Header
+	for _, h := range thread {
+		if h.InReplyTo != nil && present[*h.InReplyTo] && *h.InReplyTo != h.ID {
+			children[*h.InReplyTo] = append(children[*h.InReplyTo], h)
+		} else {
+			roots = append(roots, h)
+		}
+	}
+	out := make([]TreeNode, 0, len(thread))
+	var walk func(h api.Header, depth int)
+	walk = func(h api.Header, depth int) {
+		out = append(out, TreeNode{H: h, Depth: depth})
+		for _, c := range children[h.ID] {
+			walk(c, depth+1)
+		}
+	}
+	for _, r := range roots {
+		walk(r, 0)
+	}
+	return out
+}

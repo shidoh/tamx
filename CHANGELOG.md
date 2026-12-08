@@ -14,6 +14,10 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
   (`you → jack/mcp` for your own letters). `enter` opens the thread, `esc` comes back. Addresses
   in the rows drop the machine (`jack+claude-code.mbp` reads `jack/claude-code`) unless two
   would then read the same; the open letter shows them in full.
+- `tamx threads` lists conversations like the TUI's Threads view; on a terminal, `tamx thread N`
+  opens thread N of that list, numbers its letters in tree order with who wrote to whom, and
+  `tamx read N` reads letter N of it. An agent's `tamx thread` is unchanged and keeps the numbers
+  of its last `tamx inbox`.
 - `--plain` and `TAMX_PLAIN=1` keep the agent format of listings on a terminal, for an agent harness
   that runs commands in a pseudo-terminal; `NO_COLOR` turns colour off.
 - `tamx tui`: `?` lists every key; the last line keeps only the most used ones and fits 80 columns.

@@ -59,3 +59,19 @@ func TestThreadAddressesCollectsLastLetters(t *testing.T) {
 	h.From, h.To = "jack+cli.a", []string{"sam"}
 	require.ElementsMatch(t, []string{"jack+cli.a", "sam"}, human.ThreadAddresses(human.GroupThreads([]api.Header{h})))
 }
+
+func TestThreadTreeRepliesFollowTheirParent(t *testing.T) {
+	r1, r2 := int64(1), int64(2)
+	a, b, c := letter(1, 1, 0, "x"), letter(2, 1, time.Minute, "x"), letter(3, 1, 2*time.Minute, "x")
+	b.InReplyTo, c.InReplyTo = &r1, &r2
+	d := letter(4, 1, 3*time.Minute, "x")
+	d.InReplyTo = &r1
+	tree := human.ThreadTree([]api.Header{a, b, c, d})
+	var got []int64
+	var depths []int
+	for _, n := range tree {
+		got, depths = append(got, n.H.ID), append(depths, n.Depth)
+	}
+	require.Equal(t, []int64{1, 2, 3, 4}, got)
+	require.Equal(t, []int{0, 1, 2, 1}, depths)
+}

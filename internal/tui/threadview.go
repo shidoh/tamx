@@ -109,18 +109,18 @@ func (a app) threadTitle() string {
 // threadDepths is how deep each letter of the shown thread sits under the letters it answers.
 func (a app) threadDepths() map[int64]int {
 	depths := map[int64]int{}
-	for _, n := range threadTree(a.list.Messages) {
-		depths[n.h.ID] = n.depth
+	for _, n := range human.ThreadTree(a.list.Messages) {
+		depths[n.H.ID] = n.Depth
 	}
 	return depths
 }
 
 // treeOrder is letters of a thread in tree order.
 func treeOrder(letters []api.Header) []api.Header {
-	tree := threadTree(letters)
+	tree := human.ThreadTree(letters)
 	out := make([]api.Header, len(tree))
 	for i, n := range tree {
-		out[i] = n.h
+		out[i] = n.H
 	}
 	return out
 }

@@ -301,9 +301,38 @@ number.
 > "Show me the whole conversation around corp#36."
 
 ```bash
-tamx thread 2
+tamx threads                 # conversations, the most recently active first
+tamx thread 2                # thread 2 of that list
+tamx read 3                  # letter 3 of that thread
 tamx thread corp#36          # any letter of the thread
 ```
+
+On a terminal, `threads` lists your conversations, received and sent, the most recently active first:
+
+```
+●  1  Database for agent runs                         4 (1)  21:16       you → platform
+       request · open
+   2  Deploy checklist                                    2  Dec 02      pete/cli → sam/claude-code
+       info · taken by pete/cli
+```
+
+`thread N` then shows thread N, its letters numbered in tree order, and `read N` reads letter N of
+it:
+
+```
+Database for agent runs
+request · open · 4 letters
+   1  Dec 03 18:46      you → platform  1 file
+   2  Dec 03 20:26        pete/cli → sam/claude-code  answers 1
+   3  Dec 03 21:10          you → pete/cli  answers 2
+●  4  Dec 03 21:16        you → platform  answers 1
+```
+
+`threads` groups your newest 200 letters, so an old thread may count fewer letters than it has;
+`thread` shows it whole. `--limit` sets how many threads are listed (default 20).
+
+For an agent (output not to a terminal) the formats stay as below, and `thread` does not change the
+numbers of the last `tamx inbox`.
 
 `thread` lists every letter of the thread you have, received and sent, in every folder, oldest first,
 with who wrote to whom and which letter each answers. The subject is shown once at the top; a line
