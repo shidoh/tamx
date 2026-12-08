@@ -363,7 +363,7 @@ tamx inbox --open                       # leave out letters of closed threads
 ```
 
 Closing says the matter is settled, for everyone in the thread: anyone who sent or got one of its
-letters may close it (and an administrator). Nothing moves: lists mark its letters `[closed]`,
+letters may close it (and an administrator). Nothing moves: lists mark its letters `[closed]` (`closed` in the TUI and on a terminal),
 `tamx pending` drops its requests, and reading a letter of it starts with who closed it and why,
 asking the agent not to act on it unless you ask. A new letter in a closed thread opens it again, so
 reply first, then close. The note is up to 300 characters. The agent has the `close` and `reopen` tools and the `open` option of
@@ -385,7 +385,7 @@ tamx take 2 --force                           # take it over from whoever holds 
 Taking marks a thread as yours for everyone in it, so when a request goes to a group, one person
 or agent works on it instead of several. The server gives a thread to the first who takes it;
 anyone else is refused with who holds it and since when (`jack+cli.laptop took it at …`). Lists
-mark its letters `[taken: jack+cli.laptop]`, and reading one of them says who is on it and asks the
+mark its letters `[taken: jack+cli.laptop]` (`taken by jack/cli` in the TUI and on a terminal), and reading one of them says who is on it and asks the
 agent not to start it itself; the holder reads `You took this thread` instead. The holder is a
 person at one endpoint, so another agent of the same person is refused too.
 
@@ -670,9 +670,12 @@ server as the `cli` endpoint, like the CLI, but does not touch the numbering of 
   `enter` or `t` opens the thread, `esc` comes back to the same entry; `d`, `m` and `M` do nothing
   here. The view groups the newest 200 letters of every folder and `Sent`, so an old thread may
   count fewer letters than it has until it is opened.
-- **Letters** of a folder on the right, newest first: an unread mark `●`, the time (the date for older letters),
-  the sender, `→` the recipients, the subject, after `[closed]` for a closed thread and
-  `[taken: …]` for a taken one. Letters that came in while the folder was open are bold.
+- **Letters** of a folder on the right, newest first, as `tamx inbox` prints them on a terminal: an
+  unread mark `●`, the letter's number, the date and time (the time or date alone on a narrow screen),
+  who wrote to whom with short addresses (`you/claude-code` for yours, `→ you` for letters to you),
+  the subject, then the files and `closed` or `taken by …`, which a long subject never pushes off the
+  row. Letters that came in while the folder was open are bold, also under the cursor; unread ones
+  have only their `●`.
 - **The open letter** below the list: sender, recipients and groups in full, date, subject,
   attachments, how many letters its thread has (`Thread: 5 letters (t shows them)`), `Closed: by …` or
   `Taken: by …` when its thread is closed or taken, then a line, then the text.
@@ -744,7 +747,7 @@ What you type (a folder name, a letter) stays as written.
 ### Feed
 
 `Feed` is the last entry of the folder pane: the newest letters of every folder together with the
-letters you sent, each row naming its folder. A server of tamx 0.4.0 or newer answers it in one request;
+letters you sent, in the rows of a folder with the folder's name after the time. A server of tamx 0.4.0 or newer answers it in one request;
 an older server is asked folder by folder and for `Sent`, which is slower.
 
 ![The Feed: letters of every folder and the sent ones, each row naming its folder](images/tui-feed.svg)

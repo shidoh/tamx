@@ -93,9 +93,13 @@ func ThreadAddresses(ts []Thread) []string {
 	return out
 }
 
-// LetterAddresses are the sender and recipients of h, for NewShortener.
+// LetterAddresses are the sender, recipients and holder of h, for NewShortener.
 func LetterAddresses(h api.Header) []string {
-	return append([]string{h.From}, recipients(h)...)
+	out := append([]string{h.From}, recipients(h)...)
+	if h.TakenBy != "" {
+		out = append(out, h.TakenBy)
+	}
+	return out
 }
 
 // TreeNode is a letter of a thread at its depth under the letters it answers.

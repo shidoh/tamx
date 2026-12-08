@@ -30,6 +30,8 @@ const (
 	// treeIndent indents a reply under the letter it answers, up to maxTreeDepth levels.
 	treeIndent   = "  "
 	maxTreeDepth = 6
+	// minInboxSubjectWidth is the least an inbox row leaves its subject before its files and state.
+	minInboxSubjectWidth = 8
 	// narrowInboxWidth is the width below which an inbox row shows the short time.
 	narrowInboxWidth = 80
 	// gap separates columns.
@@ -249,16 +251,20 @@ func InboxRow(h api.Header, ref, folder string, dirWidth int, sh Shortener, now 
 	if folder != "" {
 		row += st.Label.Render(folder) + gap
 	}
-	row += dir + gap + line(h.Subject)
+	row += dir + gap
+	// The files and the thread's state come after the subject, which is cut first so they show.
+	suffix := ""
 	if h.AttachmentCount > 0 {
-		row += gap + st.Label.Render(fmt.Sprintf("%d %s", h.AttachmentCount, plural(h.AttachmentCount, "file")))
+		suffix += gap + st.Label.Render(fmt.Sprintf("%d %s", h.AttachmentCount, plural(h.AttachmentCount, "file")))
 	}
 	switch {
 	case h.Closed:
-		row += gap + st.Closed.Render("closed")
+		suffix += gap + st.Closed.Render("closed")
 	case h.TakenBy != "":
-		row += gap + st.Label.Render("taken by "+sh.Short(line(h.TakenBy)))
+		suffix += gap + st.Label.Render("taken by "+sh.Short(line(h.TakenBy)))
 	}
+	room := max(w-ansi.StringWidth(row)-ansi.StringWidth(suffix), minInboxSubjectWidth)
+	row += ansi.Truncate(line(h.Subject), room, "…") + suffix
 	if !h.Read {
 		row = st.Unread.Render(row)
 	}

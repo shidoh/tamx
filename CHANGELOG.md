@@ -34,7 +34,8 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
   letter, which `tamx thread` takes; on a terminal `tamx thread` lists the letters of a thread in tree
   order with their numbers and who wrote to whom.
 - `tamx inbox` on a terminal prints aligned rows with short addresses and who each letter went to
-  (with `--all`, which of your endpoints), without the agent warning and `(0 files)`; `tamx pending`
+  (with `--all`, which of your endpoints), the files and `closed` or `taken by …`, without the agent
+  warning and `(0 files)`, and the time alone below 80 columns; `tamx pending`
   keeps the agent format.
 - A known agent harness always gets the agent format of listings; `--plain` and `TAMX_PLAIN=1` keep
   it on a terminal for any other harness that runs commands in a pseudo-terminal; `NO_COLOR` turns
@@ -43,6 +44,10 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ### Changed
 
+- `tamx tui` folders and Feed: rows as `tamx inbox` prints them on a terminal, with the letter's
+  number, short addresses and `you/…`, the files, and `closed` or `taken by …`, which a long subject
+  no longer hides; the Feed keeps its folder column. Bold now marks only letters that came in while
+  you looked (also under the cursor); unread letters keep their `●`.
 - `tamx tui` thread view: each letter has its number, the date and time, short
   addresses, `you/…` for your own, its files and which letter it answers; the row under
   the cursor is highlighted and stays marked while you read. The open letter's header is set off

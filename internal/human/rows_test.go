@@ -159,3 +159,26 @@ func TestInboxRowFolderAndState(t *testing.T) {
 	h.TakenBy, h.Closed = "", true
 	require.Contains(t, human.InboxRow(h, "51", "", 20, sh, base, 120, human.PlainStyles()), "closed")
 }
+
+// A long subject is cut before the thread's state and the files, which always show.
+func TestInboxRowLongSubjectKeepsStateAndFiles(t *testing.T) {
+	sh := human.NewShortener(nil)
+	h := api.Header{From: "jack+mcp.box", To: []string{"sam"}, CreatedAt: base, Read: true, Folder: "Inbox",
+		Subject: "Re: db schema migration for the billing service and the reporting jobs", TakenBy: "pete+cli.x", AttachmentCount: 2}
+	row := human.InboxRow(h, "51", "Inbox     ", 14, sh, base, 96, human.PlainStyles())
+	require.LessOrEqual(t, ansi.StringWidth(row), 96)
+	require.Contains(t, row, "taken by pete/cli")
+	require.Contains(t, row, "2 files")
+	require.Contains(t, row, "Re: db schema")
+}
+
+// Below 80 cells a row shows the short time, from 80 the date and the time.
+func TestInboxRowTimeByWidth(t *testing.T) {
+	sh := human.NewShortener(nil)
+	h := api.Header{From: "jack", To: []string{"sam"}, Subject: "s", CreatedAt: base.AddDate(0, 0, -3), Read: true}
+	now := base
+	require.Contains(t, human.InboxRow(h, "1", "", 10, sh, now, 120, human.PlainStyles()), human.LetterTime(h.CreatedAt, now))
+	narrow := human.InboxRow(h, "1", "", 10, sh, now, 60, human.PlainStyles())
+	require.Contains(t, narrow, human.RowTime(h.CreatedAt, now))
+	require.NotContains(t, narrow, human.LetterTime(h.CreatedAt, now))
+}
