@@ -29,7 +29,11 @@ func formatHumanInbox(hs []accounts.Header, sum mcpserver.Summary, failed []acco
 	refs = human.PadRefs(refs)
 	sh := human.NewShortener(addrs).WithSelf(self...)
 	dirWidth := human.DirectionWidth(plain, sh, w)
-	lines := []string{fmt.Sprintf("%s: %d %s, %d unread", field(sum.Folder), sum.Total, pluralWord(sum.Total, "letter"), sum.Unread)}
+	count := fmt.Sprintf("%d %s", sum.Total, pluralWord(sum.Total, "letter"))
+	if len(hs) < sum.Total {
+		count = fmt.Sprintf("showing %d of %s", len(hs), count)
+	}
+	lines := []string{fmt.Sprintf("%s: %s, %d unread", field(sum.Folder), count, sum.Unread)}
 	for i, h := range plain {
 		lines = append(lines, human.InboxRow(h, refs[i], dirWidth, sh, now, w, st))
 	}

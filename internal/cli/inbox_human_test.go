@@ -86,3 +86,13 @@ func TestHumanInboxAccountDoesNotAskOtherServers(t *testing.T) {
 	require.NoError(t, err)
 	require.Less(t, time.Since(started), 5*time.Second)
 }
+
+// A list cut by --limit says so, as the agent format does.
+func TestHumanInboxSaysWhenLimitCuts(t *testing.T) {
+	jackCfg := threeLetters(t)
+
+	out, err := runTerminal(t, jackCfg, "inbox", "--limit", "2")
+
+	require.NoError(t, err)
+	require.True(t, strings.HasPrefix(out, "Inbox: showing 2 of 3 letters, 3 unread"), out)
+}
