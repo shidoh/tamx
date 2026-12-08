@@ -3,7 +3,6 @@ package tui
 import (
 	"strings"
 	"testing"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -73,13 +72,6 @@ func TestUnreadLettersAreMarked(t *testing.T) {
 	require.NotContains(t, lineWith(t, content, "seen already"), unreadMark)
 }
 
-func TestRowTimeTodayAndEarlier(t *testing.T) {
-	now := time.Date(2026, time.December, 2, 18, 0, 0, 0, time.Local)
-	require.Equal(t, "14:02", rowTime(time.Date(2026, time.December, 2, 14, 2, 0, 0, time.Local), now))
-	require.Equal(t, "Dec 01", rowTime(time.Date(2026, time.December, 1, 23, 59, 0, 0, time.Local), now))
-	require.Equal(t, "Dec 02", rowTime(time.Date(2025, time.December, 2, 14, 2, 0, 0, time.Local), now))
-}
-
 func TestCursorRowAlignsWithOtherRows(t *testing.T) {
 	mail := &fakeMailbox{lists: inboxOf(
 		api.Header{ID: 4, From: "alex", To: []string{"sam"}, Subject: "first"},
@@ -90,18 +82,4 @@ func TestCursorRowAlignsWithOtherRows(t *testing.T) {
 	content := m.View().Content
 	arrowAt := func(line string) int { return ansi.StringWidth(line[:strings.Index(line, "→")]) }
 	require.Equal(t, arrowAt(lineWith(t, content, "second")), arrowAt(lineWith(t, content, "first")))
-}
-
-func TestLetterRowMarksClosedThreads(t *testing.T) {
-	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.Local)
-	h := api.Header{ID: 1, From: "jack", To: []string{"sam"}, Subject: "need a db", CreatedAt: now, Read: true}
-	require.NotContains(t, letterRow(h, now, 120, false), "[closed]")
-	h.Closed = true
-	require.Contains(t, letterRow(h, now, 120, false), "[closed] need a db")
-}
-
-func TestLetterRowMarksTakenThreads(t *testing.T) {
-	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.Local)
-	h := api.Header{ID: 1, From: "jack", To: []string{"sam"}, Subject: "need a db", CreatedAt: now, Read: true, TakenBy: "pete+cli.x"}
-	require.Contains(t, letterRow(h, now, 120, false), "[taken: pete+cli.x] need a db")
 }

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -155,4 +156,7 @@ func lineWith(t *testing.T, content, s string) string {
 	return found[0]
 }
 
-func isBold(line string) bool { return strings.Contains(line, "\x1b[1m") }
+// isBold reports whether line turns bold on, alone ("\x1b[1m") or with other attributes ("\x1b[1;7m").
+func isBold(line string) bool { return boldSGR.MatchString(line) }
+
+var boldSGR = regexp.MustCompile(`\x1b\[(?:\d+;)*1(?:;\d+)*m`)

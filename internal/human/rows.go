@@ -30,6 +30,8 @@ const (
 	// treeIndent indents a reply under the letter it answers, up to maxTreeDepth levels.
 	treeIndent   = "  "
 	maxTreeDepth = 6
+	// narrowInboxWidth is the width below which an inbox row shows the short time.
+	narrowInboxWidth = 80
 	// gap separates columns.
 	gap = "  "
 )
@@ -225,9 +227,11 @@ func DirectionWidth(hs []api.Header, sh Shortener, w int) int {
 }
 
 // InboxRow renders letter h, numbered ref (padded by the caller), in one line w cells wide: unread
-// mark, number, date and time, who wrote to whom in a column dirWidth wide, the subject, and its
-// files when it has any.
-func InboxRow(h api.Header, ref string, dirWidth int, sh Shortener, now time.Time, w int, st Styles) string {
+// mark, number, date and time, the folder when folder is not empty (made safe and padded by the
+// caller), who
+// wrote to whom in a column dirWidth wide, the subject, its files when it has any, and whether its
+// thread is closed or taken.
+func InboxRow(h api.Header, ref, folder string, dirWidth int, sh Shortener, now time.Time, w int, st Styles) string {
 	mark := " "
 	if !h.Read {
 		mark = unreadMark
@@ -236,9 +240,24 @@ func InboxRow(h api.Header, ref string, dirWidth int, sh Shortener, now time.Tim
 	if outgoing(h, sh) {
 		dir = st.Outgoing.Render(dir)
 	}
-	row := mark + " " + ref + gap + fit(LetterTime(h.CreatedAt, now), letterTimeWidth) + gap + dir + gap + line(h.Subject)
+	// a narrow row keeps its subject: the date or time alone, as the threads show it
+	when := fit(LetterTime(h.CreatedAt, now), letterTimeWidth)
+	if w < narrowInboxWidth {
+		when = fit(RowTime(h.CreatedAt, now), timeWidth)
+	}
+	row := mark + " " + ref + gap + when + gap
+	if folder != "" {
+		row += st.Label.Render(folder) + gap
+	}
+	row += dir + gap + line(h.Subject)
 	if h.AttachmentCount > 0 {
 		row += gap + st.Label.Render(fmt.Sprintf("%d %s", h.AttachmentCount, plural(h.AttachmentCount, "file")))
+	}
+	switch {
+	case h.Closed:
+		row += gap + st.Closed.Render("closed")
+	case h.TakenBy != "":
+		row += gap + st.Label.Render("taken by "+sh.Short(line(h.TakenBy)))
 	}
 	if !h.Read {
 		row = st.Unread.Render(row)

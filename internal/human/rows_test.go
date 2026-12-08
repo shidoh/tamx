@@ -78,13 +78,13 @@ func TestInboxRowAlignsSubjects(t *testing.T) {
 	a := api.Header{From: "jack+mcp.box", To: []string{"sam"}, Subject: "first", CreatedAt: base, Read: true}
 	b := api.Header{From: "pete+claude-code.x", To: []string{"sam", "team"}, Subject: "second", CreatedAt: base}
 	width := human.DirectionWidth([]api.Header{a, b}, sh, 120)
-	ra := human.InboxRow(a, " 1", width, sh, base, 120, human.PlainStyles())
-	rb := human.InboxRow(b, "12", width, sh, base, 120, human.PlainStyles())
+	ra := human.InboxRow(a, " 1", "", width, sh, base, 120, human.PlainStyles())
+	rb := human.InboxRow(b, "12", "", width, sh, base, 120, human.PlainStyles())
 	col := func(row, s string) int { return ansi.StringWidth(row[:strings.Index(row, s)]) }
 	require.Equal(t, col(ra, "first"), col(rb, "second"), "\n%s\n%s", ra, rb)
 	require.Contains(t, rb, "pete/claude-code → sam, team")
 	require.NotContains(t, ra, "files")
-	require.LessOrEqual(t, ansi.StringWidth(human.InboxRow(b, "1", width, sh, base, 30, human.PlainStyles())), 30)
+	require.LessOrEqual(t, ansi.StringWidth(human.InboxRow(b, "1", "", width, sh, base, 30, human.PlainStyles())), 30)
 }
 
 // A letter you sent to a group you are in comes back as a delivery, not as the Sent copy: it is
@@ -145,4 +145,17 @@ func TestRefShortWithOneAccount(t *testing.T) {
 	require.Equal(t, "47", human.Ref("acme", 47, false))
 	require.Equal(t, "acme#47", human.Ref("acme", 47, true))
 	require.Equal(t, []string{"  7", "123"}, human.PadRefs([]string{"7", "123"}))
+}
+
+// A row may name its folder (the TUI's Feed) and keeps the thread's state, as the old rows did.
+func TestInboxRowFolderAndState(t *testing.T) {
+	sh := human.NewShortener(nil)
+	h := api.Header{From: "jack+mcp.box", To: []string{"sam"}, Subject: "plan", CreatedAt: base, Read: true,
+		Folder: "Archive", TakenBy: "pete+cli.x"}
+	row := human.InboxRow(h, "51", "Archive   ", 20, sh, base, 120, human.PlainStyles())
+	require.Contains(t, row, "Archive   ")
+	require.Less(t, strings.Index(row, "Archive"), strings.Index(row, "jack/mcp"), "the folder comes before who wrote")
+	require.Contains(t, row, "taken by pete/cli")
+	h.TakenBy, h.Closed = "", true
+	require.Contains(t, human.InboxRow(h, "51", "", 20, sh, base, 120, human.PlainStyles()), "closed")
 }

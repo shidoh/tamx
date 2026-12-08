@@ -77,7 +77,7 @@ func TestTUIAgainstRealServer(t *testing.T) {
 	m, _ = send(t, m, tickMsg{})
 	content = m.View().Content
 	require.Contains(t, content, "deploy is done", "the poll shows the new letter")
-	require.Contains(t, content, "→ sam", "the row names the recipients the server lists")
+	require.Contains(t, ansi.Strip(content), "jack/cli → you", "the row names the recipients the server lists")
 
 	m, _ = send(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	content = m.View().Content

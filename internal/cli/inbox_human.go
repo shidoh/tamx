@@ -35,7 +35,7 @@ func formatHumanInbox(hs []accounts.Header, sum mcpserver.Summary, failed []acco
 	}
 	lines := []string{fmt.Sprintf("%s: %s, %d unread", field(sum.Folder), count, sum.Unread)}
 	for i, h := range plain {
-		lines = append(lines, human.InboxRow(h, refs[i], dirWidth, sh, now, w, st))
+		lines = append(lines, human.InboxRow(h, refs[i], "", dirWidth, sh, now, w, st))
 	}
 	if len(failed) > 0 {
 		lines = append(lines, mcpserver.FormatUnavailable(failed))
