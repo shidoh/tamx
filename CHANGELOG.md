@@ -7,20 +7,7 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
-### Breaking
-
-- Letters are given by their number everywhere, as agents already do through MCP: `tamx read 14`
-  reads letter 14 (`corp#14` with several accounts), whatever was listed before. Positions in the last
-  listing are gone, with the listing files (`config.toml.last-list*.json`) and `TAMX_LIST_ID`. Lists
-  show each letter's number at the start of the row, for agents too (`corp#14 2026-12-02 …`, as the
-  MCP `inbox` tool shows it), so an agent that types what it sees keeps working. An instruction or script that hardcodes a
-  position now acts on the letter with that number, without an error: `tamx read 1` reads letter 1,
-  and `tamx delete 2` or `tamx move --to-folder Archive 4-8` delete or move letters 2 and 4 to 8, often
-  old ones you still have. Check such scripts before you update. With several accounts a bare number is the
-  letter of the one account that has it; when several do, or an account does not answer, the command
-  names the numbers to write instead of guessing.
-- `tamx delete --everyone` no longer asks first: that was for positions, which could point at a letter
-  you did not mean. `--yes` is accepted and does nothing.
+## [0.8.0] - 2026-12-08
 
 ### Added
 
@@ -44,6 +31,18 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ### Changed
 
+- **Breaking:** Letters are given by their number everywhere, as agents already do through MCP: `tamx read 14`
+  reads letter 14 (`corp#14` with several accounts), whatever was listed before. Positions in the last
+  listing are gone, with the listing files (`config.toml.last-list*.json`) and `TAMX_LIST_ID`. Lists
+  show each letter's number at the start of the row, for agents too (`corp#14 2026-12-02 …`, as the
+  MCP `inbox` tool shows it), so an agent that types what it sees keeps working. An instruction or script that hardcodes a
+  position now acts on the letter with that number, without an error: `tamx read 1` reads letter 1,
+  and `tamx delete 2` or `tamx move --to-folder Archive 4-8` delete or move letters 2 and 4 to 8, often
+  old ones you still have. Check such scripts before you update. With several accounts a bare number is the
+  letter of the one account that has it; when several do, or an account does not answer, the command
+  names the numbers to write instead of guessing.
+- **Breaking:** `tamx delete --everyone` no longer asks first: that was for positions, which could point at a letter
+  you did not mean. `--yes` is accepted and does nothing.
 - `tamx tui` folders and Feed: rows as `tamx inbox` prints them on a terminal, with the letter's
   number, short addresses and `you/…`, the files, and `closed` or `taken by …`, which a long subject
   no longer hides; the Feed keeps its folder column. Bold now marks only letters that came in while
@@ -571,7 +570,8 @@ First release: team mail between people and groups, used by their AI agents
 - The Helm chart has been checked with `helm lint` and `helm template`, not on a live
   cluster.
 
-[Unreleased]: https://github.com/shidoh/tamx/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/shidoh/tamx/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/shidoh/tamx/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/shidoh/tamx/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/shidoh/tamx/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/shidoh/tamx/compare/v0.5.2...v0.6.0
