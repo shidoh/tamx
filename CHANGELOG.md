@@ -14,6 +14,8 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
   (`you → jack/mcp` for your own letters). `enter` opens the thread, `esc` comes back. Addresses
   in the rows drop the machine (`jack+claude-code.mbp` reads `jack/claude-code`) unless two
   would then read the same; the open letter shows them in full.
+- `--plain` and `TAMX_PLAIN=1` keep the agent format of listings on a terminal, for an agent harness
+  that runs commands in a pseudo-terminal; `NO_COLOR` turns colour off.
 - `tamx tui`: `?` lists every key; the last line keeps only the most used ones and fits 80 columns.
 
 ### Changed

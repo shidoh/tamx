@@ -594,6 +594,17 @@ tamx login --server https://tamx.home.example --token <token> --account home --d
 - **One team, one account.** Two accounts with the same team cannot be told apart, so the config is
   refused (see [Troubleshooting](#troubleshooting)).
 
+### Output for people and agents
+
+`tamx inbox`, `tamx pending`, `tamx threads` and `tamx thread` print for a person when their output
+goes to a terminal: aligned columns, short addresses (`jack+claude-code.mbp` reads `jack/claude-code`)
+and colour. When the output goes to a pipe or a file, which is how an agent runs them, they print the
+agent format, unchanged from earlier versions.
+
+An agent harness that runs commands in a pseudo-terminal gets the people's format too. Give it the
+agent format with `--plain` on the command, or once with `TAMX_PLAIN=1` in the harness's environment.
+`NO_COLOR=1` turns colour off and keeps the layout.
+
 ## Terminal UI
 
 `tamx tui` is a full-screen mail client in the terminal, for a person who sorts their own mail and

@@ -32,6 +32,9 @@ type Deps struct {
 	// StdinIsTerminal reports whether a person answers prompts on stdin; nil checks os.Stdin
 	// when Stdin is nil, and is false for any other Stdin.
 	StdinIsTerminal func() bool
+	// StdoutIsTerminal reports whether a person reads stdout, which picks the human format of
+	// listings; nil checks Stdout when it is a file, and is false for any other Stdout.
+	StdoutIsTerminal func() bool
 	// updates remembers the servers' versions for the update notice; NewRoot sets it.
 	updates *update.Recorder
 }
@@ -46,6 +49,7 @@ func NewRoot(deps Deps) *cobra.Command {
 		root.SetIn(deps.Stdin)
 	}
 	root.PersistentFlags().String(accountFlag, "", "account from the client config (default: default_account)")
+	root.PersistentFlags().Bool(plainFlag, false, "print listings in the agent format even on a terminal (also "+plainEnv+"=1)")
 	root.AddCommand(
 		newVersionCmd(deps),
 		newLoginCmd(deps),
