@@ -14,9 +14,14 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
   (`you → jack/mcp` for your own letters). `enter` opens the thread, `esc` comes back. Addresses
   in the rows drop the machine (`jack+claude-code.mbp` reads `jack/claude-code`) unless two
   would then read the same; the open letter shows them in full.
+- `tamx tui`: `?` lists every key; the last line keeps only the most used ones and fits 80 columns.
 
 ### Changed
 
+- `tamx tui` thread view: each letter has its number in the thread, the date and time, short
+  addresses, `you → …` for your own letters, its files and which letter it answers; the row under
+  the cursor is highlighted and stays marked while you read. The open letter's header is set off
+  from the text by a line, with the labels dimmed and the subject bold.
 - Compose: a locally built image carries the client binaries for `tamx self-update` when
   `TAMX_VERSION` in `.env` names the release you checked out; before, a local build handed out none.
 - Helm: the install notes name the deployed image tag, and the manual backup and gc jobs they

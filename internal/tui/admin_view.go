@@ -48,9 +48,9 @@ func (a app) hints() string {
 	case a.compose != nil:
 		return composeHints
 	case a.tab == tabMail && a.isAdmin():
-		return mailTabHint + keyHints
+		return mailTabHint + shortHints
 	case a.tab == tabMail:
-		return keyHints
+		return shortHints
 	case a.adm.token != nil:
 		return tokenHints
 	}

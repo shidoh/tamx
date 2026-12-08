@@ -9,6 +9,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/shidoh/tamx/internal/api"
@@ -331,13 +332,14 @@ func takenHeader(c *api.Claim) string {
 func (a app) letterLines(w int) []string {
 	o := a.open
 	m := o.msg
-	head := "From: " + safeLine(m.From) + "  To: " + safeLine(strings.Join(m.To, ", "))
+	label := headerLabelStyle.Render
+	head := label("From: ") + safeLine(m.From) + label("  To: ") + safeLine(strings.Join(m.To, ", "))
 	if len(o.groups) > 0 {
-		head += "  Groups: " + safeLine(strings.Join(o.groups, ", "))
+		head += label("  Groups: ") + safeLine(strings.Join(o.groups, ", "))
 	}
 	lines := []string{head,
-		"Date: " + m.CreatedAt.Local().Format("2006-01-02 15:04"),
-		"Subject: " + safeLine(m.Subject)}
+		label("Date: ") + m.CreatedAt.Local().Format("2006-01-02 15:04"),
+		label("Subject: ") + headerSubjectStyle.Render(safeLine(m.Subject))}
 	if m.Closed != nil {
 		lines = append(lines, closedHeader(m.Closed))
 	}
@@ -346,7 +348,7 @@ func (a app) letterLines(w int) []string {
 	}
 	lines = append(lines, a.attachmentLines()...)
 	lines = append(lines, a.threadLines()...)
-	lines = append(lines, "")
+	lines = append(lines, headerLabelStyle.Render(strings.Repeat("─", max(w, 1))))
 	for _, l := range strings.Split(safetext.Body(m.Body), "\n") {
 		l = strings.ReplaceAll(l, "\t", tabSpaces)
 		lines = append(lines, strings.Split(ansi.Wrap(l, max(w, 1), ""), "\n")...)
@@ -458,3 +460,10 @@ func byteSize(n int64) string {
 	}
 	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGTP"[exp])
 }
+
+// headerLabelStyle dims the labels of the letter header and the rule under it, so the values
+// and the text stand out; headerSubjectStyle makes the subject bold.
+var (
+	headerLabelStyle   = lipgloss.NewStyle().Faint(true)
+	headerSubjectStyle = lipgloss.NewStyle().Bold(true)
+)

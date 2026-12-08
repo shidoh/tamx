@@ -634,19 +634,22 @@ server as the `cli` endpoint, like the CLI, but does not touch the numbering of 
 - **Letters** of a folder on the right, newest first: an unread mark `●`, the time (the date for older letters),
   the sender, `→` the recipients, the subject, after `[closed]` for a closed thread and
   `[taken: …]` for a taken one. Letters that came in while the folder was open are bold.
-- **The open letter** below the list: sender, recipients, groups, date, subject, attachments, how
-  many letters its thread has (`Thread: 5 letters (t shows them)`), `Closed: by …` or `Taken: by …`
-  when its thread is closed or taken, then the text.
-- **A thread** in place of the list, after `t`: a title line with the subject and the folder `esc`
-  goes back to, then every letter of the thread, received and sent, as a tree. Each reply sits under
-  the letter it answers, with who wrote to whom (`jack → sam`); the open letter is marked `•`, unread
-  ones `●`, and a reply repeats the subject only when it changed. Move with the arrows and open
+- **The open letter** below the list: sender, recipients and groups in full, date, subject,
+  attachments, how many letters its thread has (`Thread: 5 letters (t shows them)`), `Closed: by …` or
+  `Taken: by …` when its thread is closed or taken, then a line, then the text.
+- **A thread** in place of the list, after `t` or `enter` on a thread: a title line with the subject
+  and the view `esc` goes back to, then every letter of the thread, received and sent, as a tree. Each
+  row has the letter's number in the thread, the date and time, who wrote to whom (`jack/mcp → sam`,
+  `you → jack` for your own), indented under the letter it answers, its files and `answers 2` with
+  the number of that letter; the open letter is marked `•`, unread ones `●`, and a reply repeats the
+  subject only when it changed. The row under the cursor is highlighted and keeps its `›` while you
+  read the letter. Move with the arrows and open
   letters with `enter` as in a folder; `esc` from the list goes back to the folder, the cursor where
   it was. Threads need a 0.5.0 server. On a short terminal only the list or the
   letter is shown, whichever has focus.
 - **Status line:** what went wrong or what was done, for example `offline, retrying: …` (polling goes
   on and the letters on screen stay) or `unauthorized: run tamx login`.
-- **Key hints** on the last line.
+- **Key hints** on the last line: the most used keys; `?` shows them all.
 
 ![An open letter below the list, with the loaded letters of its thread](images/tui-letter.svg)
 
@@ -671,6 +674,7 @@ a letter cannot move the cursor or recolor the screen.
 | `r` / `R` | Reply to everyone on the open letter / only to the sender |
 | `A` | Switch to the next account (with several accounts) |
 | `2` / `1` | Open the Admin tab / back to the mail (administrators) |
+| `?` | Show every key; any key closes the list |
 | `q` or `ctrl+c` | Quit |
 
 `d`, `D`, `m` and `M` act on the open letter while it has focus, or else on the letter under the cursor

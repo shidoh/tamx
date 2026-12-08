@@ -32,8 +32,6 @@ const (
 	chromeLines = 3
 	// borderCells is what a pane border takes from a side, and from top plus bottom.
 	borderCells = 2
-	// keyHints is the last line of the screen.
-	keyHints = "tab pane  ↑↓ move  enter open  c compose  r reply  R reply sender  d del  D del all  m move  M mute  t thread  a attachments  esc back  q quit"
 	// minListPaneHeight is the list pane's height, borders included, above an open letter.
 	minListPaneHeight = 4
 	// minSplitHeight is the pane height below which an open letter and the list do not share
@@ -97,6 +95,8 @@ type app struct {
 
 	list   api.MessageList
 	cursor int
+	// help is true while the full list of keys is shown.
+	help bool
 	// threads are the rows of the Threads view; list then holds the newest letter of each.
 	threads []human.Thread
 	// loadSeq numbers the loads of the list; only the answer to the latest one is shown.
@@ -317,7 +317,14 @@ func (a app) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if a.tab == tabAdmin {
 		return a.adminKey(msg)
 	}
+	if a.help {
+		a.help = false
+		return a, nil
+	}
 	switch {
+	case k == "?":
+		a.help = true
+		return a, nil
 	case k == "2" && a.isAdmin():
 		return a.openAdminTab()
 	case k == "A" && len(a.opts.Accounts) > 1:
@@ -396,6 +403,8 @@ func (a app) View() tea.View {
 		panes = a.composePane
 	case a.tab == tabAdmin:
 		panes = a.adminPane
+	case a.help:
+		panes = a.helpPane
 	}
 	lines = append(lines, strings.Split(panes(w, h-chromeLines), "\n")...)
 	lines = append(lines, a.statusLine(), hints)

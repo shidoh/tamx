@@ -11,6 +11,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/require"
 
 	"github.com/shidoh/tamx/internal/api"
@@ -58,7 +59,7 @@ func TestEnterOpensAndMarksRead(t *testing.T) {
 	gets, marked := mail.readCalls()
 	require.Equal(t, []int64{4}, gets)
 	require.Equal(t, []int64{4}, marked)
-	content := m.View().Content
+	content := ansi.Strip(m.View().Content)
 	require.Contains(t, content, "From: jack")
 	require.Contains(t, content, "To: sam")
 	require.Contains(t, content, "Groups: dev")
@@ -211,7 +212,7 @@ func TestEscReturnsFocusToList(t *testing.T) {
 
 	require.Equal(t, focusList, m.(app).focus)
 	require.Equal(t, 1, m.(app).cursor)
-	require.Contains(t, m.View().Content, "From: jack", "the letter stays shown")
+	require.Contains(t, ansi.Strip(m.View().Content), "From: jack", "the letter stays shown")
 }
 
 func TestOpenLetterOnNarrowTerminalDoesNotPanic(t *testing.T) {

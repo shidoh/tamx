@@ -3,11 +3,12 @@ package tui
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/shidoh/tamx/internal/api"
+	"github.com/shidoh/tamx/internal/human"
 	"github.com/shidoh/tamx/internal/mcpserver"
 	"github.com/shidoh/tamx/internal/safetext"
 )
@@ -124,21 +125,49 @@ func treeOrder(letters []api.Header) []api.Header {
 	return out
 }
 
-// threadRow is one letter of the shown thread: unread mark, time, then, indented under the letter
-// it answers, who wrote to whom; the subject only when it is not the thread's. The open letter is
-// marked.
-func (a app) threadRow(h api.Header, now time.Time, depth int) string {
-	mark := " "
-	switch {
-	case a.open != nil && a.open.msg.ID == h.ID:
-		mark = strings.TrimSpace(currentMark)
-	case !h.Read:
-		mark = unreadMark
+// threadPane renders rows lines of the shown thread, each w cells wide: a title, then every
+// letter in tree order with its position, who wrote to whom indented under the letter it
+// answers, its files and the position of that letter; the subject only when it is not the
+// thread's. The open letter is marked •, the cursor row keeps › when the letter has focus.
+func (a app) threadPane(rows, w int) []string {
+	letters := a.list.Messages
+	out := []string{fit(a.threadTitle(), w)}
+	depths := a.threadDepths()
+	pos := make(map[int64]int, len(letters))
+	var addrs []string
+	for i, h := range letters {
+		pos[h.ID] = i + 1
+		addrs = append(addrs, human.LetterAddresses(h)...)
 	}
-	row := mark + " " + fit(rowTime(h.CreatedAt, now), len("Jan 02")) + " " +
-		strings.Repeat(treeIndent, min(depth, maxTreeDepth)) + safeLine(h.From) + " → " + recipients(h)
-	if s := a.threadView.subject; h.Subject != s && h.Subject != mcpserver.ReplySubject(s) {
-		row += "  " + safeLine(h.Subject)
+	sh, st, now := human.NewShortener(addrs), human.NewStyles(), a.opts.Now()
+	top := scrollTop(a.cursor, rows-len(out), len(letters))
+	for i := top; i < len(letters) && len(out) < rows; i++ {
+		h := letters[i]
+		answers := 0
+		if h.InReplyTo != nil {
+			answers = pos[*h.InReplyTo]
+		}
+		mark := cursorMark(i == a.cursor)
+		row := human.LetterRow(h, i+1, answers, depths[h.ID], sh, now, w-ansi.StringWidth(mark), st)
+		if a.open != nil && a.open.msg.ID == h.ID {
+			row = strings.Replace(row, letterMark(h), strings.TrimSpace(currentMark), 1)
+		}
+		if s := a.threadView.subject; h.Subject != s && h.Subject != mcpserver.ReplySubject(s) {
+			row += "  " + safeLine(h.Subject)
+		}
+		row = fit(mark+row, w)
+		if i == a.cursor && a.focus == focusList {
+			row = st.Selected.Render(row)
+		}
+		out = append(out, row)
 	}
-	return row
+	return padRows(out, rows, w)
+}
+
+// letterMark is the mark LetterRow starts the row of h with.
+func letterMark(h api.Header) string {
+	if h.Read {
+		return " "
+	}
+	return unreadMark
 }

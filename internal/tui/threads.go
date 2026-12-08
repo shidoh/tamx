@@ -43,7 +43,7 @@ func (a app) threadsPane(rows, w int) []string {
 	var out []string
 	for i := top; i < len(ts) && len(out)+threadRowLines <= max(rows, threadRowLines); i++ {
 		on := i == a.cursor
-		mark := cursorMark(on && a.focus == focusList)
+		mark := cursorMark(on)
 		inner := w - len([]rune(mark))
 		lines := human.ThreadRow(ts[i], i+1, sh, now, inner, st)
 		first := fit(mark+lines[0], w)
