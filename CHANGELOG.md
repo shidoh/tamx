@@ -11,7 +11,8 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 - `tamx tui` opens on `Threads`: one entry per conversation, the most recently active first, with
   its letter and unread counts, request or info, open, closed or taken, and who wrote last to whom
-  (`you → jack/mcp` for your own letters). `enter` opens the thread, `esc` comes back. Addresses
+  (`you/claude-code → jack/mcp` for letters of yours, from any of your endpoints, and `→ you` for
+  letters to you). `enter` opens the thread, `esc` comes back. Addresses
   in the rows drop the machine (`jack+claude-code.mbp` reads `jack/claude-code`) unless two
   would then read the same; the open letter shows them in full.
 - `tamx threads` lists conversations like the TUI's Threads view; on a terminal, `tamx thread N`
@@ -28,7 +29,7 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 ### Changed
 
 - `tamx tui` thread view: each letter has its number in the thread, the date and time, short
-  addresses, `you → …` for your own letters, its files and which letter it answers; the row under
+  addresses, `you/…` for your own, its files and which letter it answers; the row under
   the cursor is highlighted and stays marked while you read. The open letter's header is set off
   from the text by a line, with the labels dimmed and the subject bold.
 - Compose: a locally built image carries the client binaries for `tamx self-update` when

@@ -319,12 +319,14 @@ tamx read 3                  # letter 3 of that thread
 tamx thread corp#36          # any letter of the thread
 ```
 
-On a terminal, `threads` lists your conversations, received and sent, the most recently active first:
+On a terminal, `threads` lists your conversations, received and sent, the most recently active first.
+Your own addresses read `you`: `you/claude-code` is a letter your Claude Code agent sent, from any
+machine, and `→ you` one written to you.
 
 ```
-●  1  Database for agent runs                         4 (1)  21:16       you → platform
+●  1  Database for agent runs                         4 (1)  21:16       you/claude-code → platform
        request · open
-   2  Deploy checklist                                    2  Dec 02      pete/cli → sam/claude-code
+   2  Deploy checklist                                    2  Dec 02      pete/cli → you/claude-code
        info · taken by pete/cli
 ```
 
@@ -334,10 +336,10 @@ it:
 ```
 Database for agent runs
 request · open · 4 letters
-   1  Dec 03 18:46      you → platform  1 file
-   2  Dec 03 20:26        pete/cli → sam/claude-code  answers 1
-   3  Dec 03 21:10          you → pete/cli  answers 2
-●  4  Dec 03 21:16        you → platform  answers 1
+   1  Dec 03 18:46      you/claude-code → platform  1 file
+   2  Dec 03 20:26        pete/cli → you/claude-code  answers 1
+   3  Dec 03 21:10          you/claude-code → pete/cli  answers 2
+●  4  Dec 03 21:16        you/claude-code → platform  answers 1
 ```
 
 `threads` groups your newest 200 letters, so an old thread may count fewer letters than it has;
@@ -678,7 +680,7 @@ server as the `cli` endpoint, like the CLI, but does not touch the numbering of 
   columns the folder pane is hidden.
 - **Threads**, shown first: one entry per conversation, the most recently active first. The first line
   has `●` when the thread has unread letters, its number, the subject, the letters with the unread ones
-  in brackets (`6 (2)`), the time of the last letter and who wrote it to whom (`you → …` for your own);
+  in brackets (`6 (2)`), the time of the last letter and who wrote it to whom (`you/claude-code → …` for yours);
   the second line says `request` or `info` and `open`, `closed` or `taken by …`. Addresses drop the
   machine (`jack+claude-code.mbp` reads `jack/claude-code`) unless two would then read the same.
   `enter` or `t` opens the thread, `esc` comes back to the same entry; `d`, `m` and `M` do nothing
@@ -693,7 +695,7 @@ server as the `cli` endpoint, like the CLI, but does not touch the numbering of 
 - **A thread** in place of the list, after `t` or `enter` on a thread: a title line with the subject
   and the view `esc` goes back to, then every letter of the thread, received and sent, as a tree. Each
   row has the letter's number in the thread, the date and time, who wrote to whom (`jack/mcp → sam`,
-  `you → jack` for your own), indented under the letter it answers, its files and `answers 2` with
+  `you/cli → jack` for your own), indented under the letter it answers, its files and `answers 2` with
   the number of that letter; the open letter is marked `•`, unread ones `●`, and a reply repeats the
   subject only when it changed. The row under the cursor is highlighted and keeps its `›` while you
   read the letter. Move with the arrows and open
