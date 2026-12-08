@@ -77,7 +77,7 @@ The same commands exist in the CLI for people: `tamx send`, `tamx inbox`, `tamx 
   for users, groups and the audit log (off by default; `admin_ui = true` turns it on).
 
 <p align="center">
-  <img src="./docs/images/tui-inbox.svg" width="100%" alt="tamx tui: folders with unread counters and the Inbox of sam">
+  <img src="./docs/images/tui-threads.svg" width="100%" alt="tamx tui on Threads: the conversations of sam, the most recently active first">
 </p>
 
 <p align="center">

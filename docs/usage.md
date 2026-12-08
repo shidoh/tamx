@@ -650,9 +650,9 @@ elsewhere (letters read, moved or deleted from another client). With a server be
 no watch and the view is reloaded every `--poll`.
 
 It needs a terminal: with stdin redirected it exits with `tamx tui needs a terminal`. It speaks to the
-server as the `cli` endpoint, like the CLI, but does not touch the numbering of `tamx inbox`.
+server as the `cli` endpoint, like the CLI.
 
-![tamx tui: the folder pane with unread counters and the Inbox, a new letter shown highlighted](images/tui-inbox.svg)
+![tamx tui on Threads: one entry per conversation with its letters, unread ones, state and who wrote last](images/tui-threads.svg)
 
 ### Screen
 
@@ -693,7 +693,11 @@ server as the `cli` endpoint, like the CLI, but does not touch the numbering of 
   on and the letters on screen stay) or `unauthorized: run tamx login`.
 - **Key hints** on the last line: the most used keys; `?` shows them all.
 
-![An open letter below the list, with the loaded letters of its thread](images/tui-letter.svg)
+![The Inbox: letter numbers, short addresses, files and thread state on each row](images/tui-inbox.svg)
+
+![An open letter below the list: its header, who holds the thread, and the text](images/tui-letter.svg)
+
+![A thread as a tree, each reply under the letter it answers, the open letter below](images/tui-thread.svg)
 
 Every text from the server (names, subjects, letter text) is shown with control characters removed, so
 a letter cannot move the cursor or recolor the screen.
@@ -704,7 +708,7 @@ a letter cannot move the cursor or recolor the screen.
 |---|---|
 | `↑` `↓` or `k` `j` | Move in the focused pane; in an open letter, scroll it |
 | `tab` | Switch focus between the letter list and the folders; from the open letter, back to the list |
-| `enter` | Open the folder or the letter under the cursor |
+| `enter` | Open the folder, the thread or the letter under the cursor |
 | `esc` | Back to the letter list |
 | `t` | Show the thread of the letter under the cursor (or the open one) in place of the list; `esc` goes back |
 | `a` | Move to the attachments of the open letter; `enter` there saves the letter with all its files |
