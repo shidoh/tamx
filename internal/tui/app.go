@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/shidoh/tamx/internal/api"
+	"github.com/shidoh/tamx/internal/human"
 	"github.com/shidoh/tamx/internal/safetext"
 )
 
@@ -96,6 +97,8 @@ type app struct {
 
 	list   api.MessageList
 	cursor int
+	// threads are the rows of the Threads view; list then holds the newest letter of each.
+	threads []human.Thread
 	// loadSeq numbers the loads of the list; only the answer to the latest one is shown.
 	loadSeq int
 	// loaded tells whether the open folder has loaded once; maxID is the highest id it showed.
@@ -148,8 +151,12 @@ func New(o Options) tea.Model {
 	if o.Getenv == nil {
 		o.Getenv = os.Getenv
 	}
+	start := o.StartFolder
+	if start == "" {
+		start = threadsView
+	}
 	// Init loads the folder and, after the rules, every counter.
-	return app{opts: o, folder: inboxFolder, folderAt: inboxFolder, loading: true, counting: true,
+	return app{opts: o, folder: start, folderAt: start, loading: true, counting: true,
 		meLoading: true, execProcess: tea.ExecProcess}
 }
 
@@ -322,6 +329,8 @@ func (a app) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a.newLetter()
 	case (k == "r" || k == "R") && a.open != nil:
 		return a.reply(k == "r"), nil
+	case (k == "t" || (k == "enter" && a.focus == focusList)) && a.folder == threadsView:
+		return a.openThreadAt(a.cursor)
 	case k == "t":
 		return a.showThread()
 	case k == "esc" && a.focus == focusList && a.threadView != nil:

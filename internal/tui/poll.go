@@ -109,6 +109,10 @@ func (a app) loadView() tea.Cmd {
 			list, err := mail.Thread(ctx, thread)
 			return listLoadedMsg{gen: gen, seq: seq, folder: folder, list: api.MessageList{Messages: treeOrder(list), Total: len(list)}, err: err}
 		}
+		if folder == threadsView {
+			list, err := loadFeed(ctx, mail, folders, threadWindow)
+			return listLoadedMsg{gen: gen, seq: seq, folder: folder, list: list, err: err}
+		}
 		if folder == feedView {
 			list, err := loadFeed(ctx, mail, folders, listLimit)
 			return listLoadedMsg{gen: gen, seq: seq, folder: folder, list: list, err: err}
@@ -163,6 +167,9 @@ func (a app) onListLoaded(msg listLoadedMsg) app {
 		return a
 	}
 	a.listConn = ""
+	if msg.folder == threadsView {
+		msg.list, a.threads = threadsList(msg.list)
+	}
 	fresh, maxID := map[int64]bool{}, a.maxID
 	for _, h := range msg.list.Messages {
 		if a.fresh[h.ID] || (a.loaded && h.ID > a.maxID) {

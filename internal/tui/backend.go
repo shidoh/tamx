@@ -75,6 +75,8 @@ type Options struct {
 	Editor func(path string) *exec.Cmd
 	// Getenv reads the environment ($VISUAL, $EDITOR); nil means os.Getenv.
 	Getenv func(string) string
+	// StartFolder is the view shown first; empty means the Threads view.
+	StartFolder string
 }
 
 // DefaultPoll is the reload interval when Options.Poll is zero.

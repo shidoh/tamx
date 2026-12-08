@@ -29,6 +29,9 @@ var newLetterStyle = lipgloss.NewStyle().Bold(true)
 // listPane renders rows lines of the letter list, each w cells wide.
 func (a app) listPane(rows, w int) []string {
 	letters := a.list.Messages
+	if a.folder == threadsView && a.loaded && len(letters) > 0 {
+		return a.threadsPane(rows, w)
+	}
 	switch {
 	case !a.loaded:
 		return padRows([]string{fit("loading…", w)}, rows, w)[:rows]

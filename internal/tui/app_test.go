@@ -26,7 +26,7 @@ func (c *fakeClock) advance(d time.Duration) { c.now = c.now.Add(d) }
 // samOptions polls every millisecond so a scheduled tick returns at once; drive holds it back.
 func samOptions(mail *fakeMailbox) Options {
 	clock := &fakeClock{now: testDay}
-	return Options{Accounts: []Account{{Name: "work", Team: "acme", Mail: mail}}, Poll: time.Millisecond, Now: clock.Now}
+	return Options{Accounts: []Account{{Name: "work", Team: "acme", Mail: mail}}, Poll: time.Millisecond, Now: clock.Now, StartFolder: inboxFolder}
 }
 
 // start runs Init and every command that follows from it, as the program loop would.

@@ -7,6 +7,14 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+### Added
+
+- `tamx tui` opens on `Threads`: one entry per conversation, the most recently active first, with
+  its letter and unread counts, request or info, open, closed or taken, and who wrote last to whom
+  (`you → jack/mcp` for your own letters). `enter` opens the thread, `esc` comes back. Addresses
+  in the rows drop the machine (`jack+claude-code.mbp` reads `jack/claude-code`) unless two
+  would then read the same; the open letter shows them in full.
+
 ### Changed
 
 - Compose: a locally built image carries the client binaries for `tamx self-update` when

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/require"
 
 	"github.com/shidoh/tamx/internal/api"
@@ -63,7 +64,7 @@ func TestTUIAgainstRealServer(t *testing.T) {
 	require.NoError(t, err)
 
 	m := start(t, New(Options{Accounts: []Account{{Name: "work", Team: "acme", Mail: sam, Admin: sam}},
-		Poll: time.Millisecond}))
+		Poll: time.Millisecond, StartFolder: inboxFolder}))
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	content := m.View().Content
 	require.Contains(t, content, "tamx · sam@acme")
@@ -92,4 +93,26 @@ func TestTUIAgainstRealServer(t *testing.T) {
 	content = m.View().Content
 	require.Contains(t, content, "deploy is done", "the Feed lists the Inbox")
 	require.Contains(t, content, "status report", "the Feed lists the sent letters")
+}
+
+// The Threads view groups a real server's Feed: the letter sam sent reads "you → jack", and
+// jack's answer joins the same thread instead of a row of its own.
+func TestThreadsAgainstRealServer(t *testing.T) {
+	ctx := context.Background()
+	sam, jack := realServer(t)
+	ref, err := sam.Send(ctx, api.SendRequest{To: []string{"jack"}, Subject: "status report", Body: "all green", Kind: "request"})
+	require.NoError(t, err)
+	_, err = jack.Send(ctx, api.SendRequest{InReplyTo: &ref.ID, Body: "seen", Kind: "info"})
+	require.NoError(t, err)
+	_, err = sam.Send(ctx, api.SendRequest{To: []string{"jack"}, Subject: "other", Body: "x", Kind: "info"})
+	require.NoError(t, err)
+
+	m := start(t, New(Options{Accounts: []Account{{Name: "work", Team: "acme", Mail: sam}}, Poll: time.Millisecond}))
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 30})
+
+	a := m.(app)
+	require.Len(t, a.threads, 2)
+	content := ansi.Strip(m.View().Content)
+	require.Contains(t, lineWith(t, content, "other"), "you → jack")
+	require.Contains(t, lineWith(t, content, "status report"), "2 (1)", "two letters, jack's answer unread")
 }

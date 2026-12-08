@@ -60,7 +60,7 @@ func (a app) target() (letterRef, bool) {
 		o := a.open
 		return letterRef{id: o.msg.ID, from: o.msg.From, groups: o.groups, thread: o.msg.ThreadID}, true
 	}
-	if a.focus != focusList || len(a.list.Messages) == 0 {
+	if a.focus != focusList || len(a.list.Messages) == 0 || a.folder == threadsView {
 		return letterRef{}, false
 	}
 	h := a.list.Messages[a.cursor]

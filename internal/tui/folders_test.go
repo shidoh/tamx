@@ -21,12 +21,12 @@ func TestFolderNamesFromRulesAndLetters(t *testing.T) {
 	}}
 	seen := []api.Header{{Folder: "deploy/prod"}, {Folder: "ci"}, {Folder: "Inbox"}, {Folder: ""}}
 
-	require.Equal(t, []string{"Inbox", "Archive", "Muted", "Sent", "ci", "deploy/prod", feedView}, folderNames(rules, seen))
+	require.Equal(t, []string{threadsView, "Inbox", "Archive", "Muted", "Sent", "ci", "deploy/prod", feedView}, folderNames(rules, seen))
 }
 
 func TestRealFolderNamedFeedIsNotHiddenByTheFeed(t *testing.T) {
 	rules := api.RuleList{Rules: []api.Rule{{From: "jack", Folder: "Feed"}}}
-	require.Equal(t, []string{"Inbox", "Archive", "Muted", "Sent", "Feed", feedView}, folderNames(rules, nil))
+	require.Equal(t, []string{threadsView, "Inbox", "Archive", "Muted", "Sent", "Feed", feedView}, folderNames(rules, nil))
 	require.Contains(t, countedFolders(folderNames(rules, nil)), "Feed", "a real Feed folder has a counter")
 
 	mail := &fakeMailbox{rules: rules, unread: map[string]int{"Feed": 2}}

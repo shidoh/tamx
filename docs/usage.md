@@ -619,11 +619,19 @@ server as the `cli` endpoint, like the CLI, but does not touch the numbering of 
 
 - **Header:** `tamx · <name>@<team>`, `▾` when you have several accounts, and the tabs `Mail` and, for
   administrators, `Admin`.
-- **Folders** on the left: `Inbox`, `Archive`, `Muted`, `Sent`, then the folders your rules file into
-  and those letters were seen in, and `Feed` last. The number beside a folder is its unread letters:
+- **Folders** on the left: `Threads` first, then `Inbox`, `Archive`, `Muted`, `Sent`, then the folders
+  your rules file into and those letters were seen in, and `Feed` last. The number beside a folder is its unread letters:
   Inbox is counted on every reload, the other folders once a minute. On a terminal narrower than 60
   columns the folder pane is hidden.
-- **Letters** on the right, newest first: an unread mark `●`, the time (the date for older letters),
+- **Threads**, shown first: one entry per conversation, the most recently active first. The first line
+  has `●` when the thread has unread letters, its number, the subject, the letters with the unread ones
+  in brackets (`6 (2)`), the time of the last letter and who wrote it to whom (`you → …` for your own);
+  the second line says `request` or `info` and `open`, `closed` or `taken by …`. Addresses drop the
+  machine (`jack+claude-code.mbp` reads `jack/claude-code`) unless two would then read the same.
+  `enter` or `t` opens the thread, `esc` comes back to the same entry; `d`, `m` and `M` do nothing
+  here. The view groups the newest 200 letters of every folder and `Sent`, so an old thread may
+  count fewer letters than it has until it is opened.
+- **Letters** of a folder on the right, newest first: an unread mark `●`, the time (the date for older letters),
   the sender, `→` the recipients, the subject, after `[closed]` for a closed thread and
   `[taken: …]` for a taken one. Letters that came in while the folder was open are bold.
 - **The open letter** below the list: sender, recipients, groups, date, subject, attachments, how

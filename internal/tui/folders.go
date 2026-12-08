@@ -40,7 +40,7 @@ const (
 
 var currentFolderStyle = lipgloss.NewStyle().Reverse(true)
 
-// folderNames lists Inbox, Archive, Muted and Sent, then the other folders rules file into
+// folderNames lists threadsView, Inbox, Archive, Muted and Sent, then the other folders rules file into
 // or letters were seen in, sorted, each once, and feedView last.
 func folderNames(rules api.RuleList, seen []api.Header) []string {
 	fixed := []string{inboxFolder, archiveFolder, mutedFolder, sentFolder}
@@ -62,14 +62,14 @@ func folderNames(rules api.RuleList, seen []api.Header) []string {
 		add(h.Folder)
 	}
 	sort.Strings(extra)
-	return append(append(fixed, extra...), feedView)
+	return append(append(append([]string{threadsView}, fixed...), extra...), feedView)
 }
 
-// countedFolders are the folders with an unread counter: all but Sent and feedView.
+// countedFolders are the folders with an unread counter: all but Sent, feedView and threadsView.
 func countedFolders(folders []string) []string {
 	var out []string
 	for _, f := range folders {
-		if f != sentFolder && f != feedView {
+		if f != sentFolder && f != feedView && f != threadsView {
 			out = append(out, f)
 		}
 	}
@@ -97,8 +97,11 @@ func (a app) folders() []string { return folderNames(a.rules, a.seen) }
 
 // folderLabel is how the pane names folder f.
 func folderLabel(f string) string {
-	if f == feedView {
+	switch f {
+	case feedView:
 		return feedLabel
+	case threadsView:
+		return threadsLabel
 	}
 	return safeLine(f)
 }
