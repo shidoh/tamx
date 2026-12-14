@@ -29,6 +29,8 @@ type Mailbox interface {
 	SupportsFeed(ctx context.Context) bool
 	Thread(ctx context.Context, threadID int64) ([]api.Header, error)
 	Watch(ctx context.Context, o client.WatchOptions) (api.WatchResult, error)
+	CloseThread(ctx context.Context, id int64, note string) error
+	ReopenThread(ctx context.Context, id int64) error
 }
 
 // Admin is the administration API of one account's server; *client.Client satisfies it.

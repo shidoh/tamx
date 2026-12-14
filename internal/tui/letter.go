@@ -56,6 +56,9 @@ type letterMsg struct {
 	msg     api.Message
 	err     error
 	markErr error
+	// refresh tells that the open letter was read again after its thread changed: it is shown
+	// in place, without taking focus or marking it read.
+	refresh bool
 }
 
 // threadMsg carries the letters of the thread of the open letter id.
@@ -98,6 +101,14 @@ func (a app) openSelected() (app, tea.Cmd) {
 // onLetter shows the letter asked for last, moves focus to it and forgets its new mark; once
 // it is marked read, its row shows it read.
 func (a app) onLetter(msg letterMsg) app {
+	if msg.refresh {
+		if msg.err == nil && a.open != nil && a.open.msg.ID == msg.id {
+			o := *a.open
+			o.msg = msg.msg
+			a.open = &o
+		}
+		return a
+	}
 	if msg.id != a.opening {
 		return a
 	}

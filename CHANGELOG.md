@@ -7,6 +7,16 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+### Added
+
+- `tamx tui` closes threads: `x` closes the thread of the letter, or the thread under the cursor in
+  Threads, with an optional note; on a closed thread it reopens it after `y/N`.
+
+### Changed
+
+- An info thread nobody closed or took reads `info` instead of `info · open` in `tamx threads`,
+  `tamx thread` and the TUI: nothing waits on it. Requests still read `request · open` until closed.
+
 ## [0.8.0] - 2026-12-08
 
 ### Added
