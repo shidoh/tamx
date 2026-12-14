@@ -119,14 +119,10 @@ func ThreadRow(t Thread, ref string, sh Shortener, now time.Time, w int, st Styl
 	if t.Request {
 		kind = st.Request.Render("request")
 	}
-	state := "open"
-	switch {
-	case t.Closed:
-		state = "closed"
-	case t.TakenBy != "":
-		state = "taken by " + sh.Short(line(t.TakenBy))
+	second := kind
+	if state := ThreadState(t, sh); state != "" {
+		second += " · " + state
 	}
-	second := kind + " · " + state
 	if t.Closed {
 		second = st.Closed.Render(second)
 	}
@@ -195,6 +191,21 @@ func plural(n int, word string) string {
 		return word
 	}
 	return word + "s"
+}
+
+// ThreadState is what a person needs to know of thread t's state: closed, taken by whom, or, for
+// a request, open: it waits for an answer until someone closes it. An info thread nobody closed
+// or took has no state, since nothing waits on it.
+func ThreadState(t Thread, sh Shortener) string {
+	switch {
+	case t.Closed:
+		return "closed"
+	case t.TakenBy != "":
+		return "taken by " + sh.Short(line(t.TakenBy))
+	case t.Request:
+		return "open"
+	}
+	return ""
 }
 
 // line makes a server-sourced field one safe line.
