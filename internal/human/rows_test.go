@@ -182,3 +182,25 @@ func TestInboxRowTimeByWidth(t *testing.T) {
 	require.Contains(t, narrow, human.RowTime(h.CreatedAt, now))
 	require.NotContains(t, narrow, human.LetterTime(h.CreatedAt, now))
 }
+
+func TestThreadRowStateOnlyWhenItMeansSomething(t *testing.T) {
+	cases := []struct {
+		name   string
+		h      api.Header
+		second string
+	}{
+		{"info nobody closed", api.Header{Kind: "info"}, "info"},
+		{"info closed", api.Header{Kind: "info", Closed: true}, "info · closed"},
+		{"info taken", api.Header{Kind: "info", TakenBy: "pete+cli.x"}, "info · taken by pete/cli"},
+		{"request nobody closed", api.Header{Kind: "request"}, "request · open"},
+		{"request closed", api.Header{Kind: "request", Closed: true}, "request · closed"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := c.h
+			h.ID, h.ThreadID, h.Subject, h.From, h.To, h.CreatedAt, h.Read = 1, 1, "plan", "jack+mcp.box", []string{"sam"}, base, true
+			rows := human.ThreadRow(human.GroupThreads([]api.Header{h})[0], "1", human.NewShortener(nil), base, 120, human.PlainStyles())
+			require.Equal(t, c.second, strings.TrimSpace(ansi.Strip(rows[1])))
+		})
+	}
+}

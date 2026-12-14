@@ -65,20 +65,17 @@ func formatHumanThread(hs []api.Header, self []string, withTeam bool, team strin
 	}
 	refs = human.PadRefs(refs)
 	t := human.GroupThreads(hs)[0]
-	kind, state := "info", "open"
-	if t.Request {
-		kind = "request"
-	}
 	sh := human.NewShortener(append(addrs, t.TakenBy)).WithSelf(self...)
-	switch {
-	case t.Closed:
-		state = "closed"
-	case t.TakenBy != "":
-		state = "taken by " + sh.Short(field(t.TakenBy))
+	label := "info"
+	if t.Request {
+		label = "request"
+	}
+	if state := human.ThreadState(t, sh); state != "" {
+		label += " · " + state
 	}
 	lines := []string{
 		mode.Styles.Unread.Render(field(t.Subject)),
-		mode.Styles.Label.Render(fmt.Sprintf("%s · %s · %d %s", kind, state, len(tree), pluralWord(len(tree), "letter"))),
+		mode.Styles.Label.Render(fmt.Sprintf("%s · %d %s", label, len(tree), pluralWord(len(tree), "letter"))),
 	}
 	for i, n := range tree {
 		answers := ""
