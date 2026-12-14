@@ -22,6 +22,7 @@ var helpKeys = [][2]string{
 	{"D", "Delete the letter for everyone (administrators, group managers)"},
 	{"m", "Move the letter to a folder"},
 	{"M", "Mute the sender, the group or the thread"},
+	{"x", "Close the thread, with an optional note; on a closed one, reopen it (asks y/N)"},
 	{"A", "Switch to the next account"},
 	{"2 / 1", "Admin tab / back to the mail (administrators)"},
 	{"?", "Show or hide this help"},

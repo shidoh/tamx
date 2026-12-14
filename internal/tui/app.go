@@ -343,6 +343,11 @@ func (a app) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case k == "esc" && a.focus == focusList && a.threadView != nil:
 		return a.leaveThread()
 	}
+	if k == "x" {
+		if m, ok := a.closeKey(); ok {
+			return m, nil
+		}
+	}
 	if isActionKey(k) {
 		if m, cmd, ok := a.actionKey(k); ok {
 			return m, cmd

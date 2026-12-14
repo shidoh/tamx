@@ -366,7 +366,8 @@ Closing says the matter is settled, for everyone in the thread: anyone who sent 
 letters may close it (and an administrator). Nothing moves: lists mark its letters `[closed]` (`closed` in the TUI and on a terminal),
 `tamx pending` drops its requests, and reading a letter of it starts with who closed it and why,
 asking the agent not to act on it unless you ask. A new letter in a closed thread opens it again, so
-reply first, then close. The note is up to 300 characters. The agent has the `close` and `reopen` tools and the `open` option of
+reply first, then close. The note is up to 300 characters. In the TUI, `x` closes the thread of the
+letter (or the thread under the cursor in Threads) with an optional note, and reopens a closed one. The agent has the `close` and `reopen` tools and the `open` option of
 `inbox`. Closing needs a 0.7.0 server.
 
 To stop seeing a thread yourself, without telling the others, mute it instead (see
@@ -665,10 +666,12 @@ server as the `cli` endpoint, like the CLI.
 - **Threads**, shown first: one entry per conversation, the most recently active first. The first line
   has `●` when the thread has unread letters, the number of its first letter, the subject, the letters with the unread ones
   in brackets (`6 (2)`), the time of the last letter and who wrote it to whom (`you/claude-code → …` for yours);
-  the second line says `request` or `info` and `open`, `closed` or `taken by …`. Addresses drop the
+  the second line says `request` or `info` and the state: `closed`, `taken by …`, or `open` for a
+  request nobody closed yet (it waits for an answer). An info thread nobody closed or took shows
+  only `info`: nothing waits on it. Addresses drop the
   machine (`jack+claude-code.mbp` reads `jack/claude-code`) unless two would then read the same.
-  `enter` or `t` opens the thread, `esc` comes back to the same entry; `d`, `m` and `M` do nothing
-  here. The view groups the newest 200 letters of every folder and `Sent`, so an old thread may
+  `enter` or `t` opens the thread, `esc` comes back to the same entry, `x` closes or reopens it; `d`,
+  `m` and `M` do nothing here. The view groups the newest 200 letters of every folder and `Sent`, so an old thread may
   count fewer letters than it has until it is opened.
 - **Letters** of a folder on the right, newest first, as `tamx inbox` prints them on a terminal: an
   unread mark `●`, the letter's number, the date and time (the time or date alone on a narrow screen),
@@ -716,6 +719,7 @@ a letter cannot move the cursor or recolor the screen.
 | `D` | Delete the letter for everyone (administrators and group managers); asks `y/N` |
 | `m` | Move the letter: type the folder, `enter` |
 | `M` | Mute the sender (`s`), the group (`g`) or the thread (`t`) |
+| `x` | Close the thread: type a note or leave it empty, `enter`. On a closed thread, reopen it; asks `y/N` |
 | `c` | Write a new letter |
 | `r` / `R` | Reply to everyone on the open letter / only to the sender |
 | `A` | Switch to the next account (with several accounts) |
@@ -723,7 +727,7 @@ a letter cannot move the cursor or recolor the screen.
 | `?` | Show every key; any key closes the list |
 | `q` or `ctrl+c` | Quit |
 
-`d`, `D`, `m` and `M` act on the open letter while it has focus, or else on the letter under the cursor
+`d`, `D`, `m`, `M` and `x` act on the open letter while it has focus, or else on the letter under the cursor
 when the list has focus. In the folder pane they do nothing. A `y/N` question stays on the letter it
 was asked about, even if a refresh moves the list meanwhile; only `y` (or `Y`) deletes.
 `esc` cancels any question on the status line.

@@ -38,8 +38,8 @@ type fakeMailbox struct {
 	getErr  error
 	blobs   map[string][]byte
 
-	// actErr fails Delete, Move and AddRule; the calls made are recorded in deletes, moves
-	// and added.
+	// actErr fails Delete, Move, AddRule, CloseThread and ReopenThread; the calls made are
+	// recorded in deletes, moves, added, closes and reopens.
 	actErr error
 	// deleteErr fails Delete only.
 	deleteErr error
@@ -69,6 +69,14 @@ type fakeMailbox struct {
 	uploads      []uploaded
 	sends        []api.SendRequest
 	sendLog      []string
+	closes       []threadCall
+	reopens      []int64
+}
+
+// threadCall is one CloseThread call.
+type threadCall struct {
+	id   int64
+	note string
 }
 
 // uploaded is one UploadFile call.
@@ -196,6 +204,34 @@ func (f *fakeMailbox) AddRule(_ context.Context, r api.Rule) (api.Rule, error) {
 	defer f.mu.Unlock()
 	f.added = append(f.added, r)
 	return r, f.actErr
+}
+
+func (f *fakeMailbox) CloseThread(_ context.Context, id int64, note string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.closes = append(f.closes, threadCall{id: id, note: note})
+	return f.actErr
+}
+
+func (f *fakeMailbox) ReopenThread(_ context.Context, id int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reopens = append(f.reopens, id)
+	return f.actErr
+}
+
+// closeCalls returns the CloseThread calls so far.
+func (f *fakeMailbox) closeCalls() []threadCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.closes
+}
+
+// reopenCalls returns the ids ReopenThread was called with so far.
+func (f *fakeMailbox) reopenCalls() []int64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.reopens
 }
 
 // actionCalls returns the deletes, moves and added rules so far.
