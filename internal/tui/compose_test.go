@@ -448,7 +448,8 @@ func TestSendErrorStaysVisibleOnShortTerminals(t *testing.T) {
 	}
 }
 
-const quitDraftQuestion = "Quit and discard letter? y/N"
+// quitDraftQuestion is what ctrl+c asks where no drafts are kept, as in the options of samOptions.
+const quitDraftQuestion = quitLostQuestion
 
 // quits tells whether cmd ends the program.
 func quits(cmd tea.Cmd) bool {

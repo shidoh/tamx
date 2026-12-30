@@ -218,6 +218,22 @@ func TestLoadDefaultInboxFollowsDataDirEnv(t *testing.T) {
 	}
 }
 
+func TestDraftsDirIsBesideTheDefaultInbox(t *testing.T) {
+	home := setHome(t)
+	got, err := DraftsDir()
+	if want := filepath.Join(filepath.Dir(defaultInboxFor(home)), "drafts"); err != nil || got != want {
+		t.Fatalf("DraftsDir: got %q, %v, want %q", got, err, want)
+	}
+
+	data := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", data)
+	t.Setenv("LocalAppData", data)
+	got, err = DraftsDir()
+	if want := filepath.Join(data, "tamx", "drafts"); err != nil || got != want {
+		t.Fatalf("DraftsDir: got %q, %v, want %q", got, err, want)
+	}
+}
+
 func TestLoadIgnoresRelativeDataDirEnv(t *testing.T) {
 	// Arrange
 	home := setHome(t)
