@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"runtime"
@@ -13,10 +14,12 @@ import (
 // draftPattern names the temporary file the editor edits a letter body in.
 const draftPattern = "tamx-letter-*.txt"
 
-// editedMsg carries the body back from the editor.
+// editedMsg carries the body back from the editor; keepBody tells that there is none and the
+// form keeps its own.
 type editedMsg struct {
-	body string
-	err  error
+	body     string
+	keepBody bool
+	err      error
 }
 
 // editBody writes the body to a temporary file and opens it in the editor; the body comes
@@ -49,27 +52,42 @@ func writeDraft(body string) (string, error) {
 	return f.Name(), nil
 }
 
-// readDraft reads the edited body back unless the editor failed, and deletes the file.
+// readDraft reads the draft back however the editor ended and deletes the file. A file that
+// cannot be read stays on disk and the error names it. An editor that never started left the
+// body in the file as it was.
 func readDraft(path string, runErr error) editedMsg {
-	msg := editedMsg{err: runErr}
-	if runErr == nil {
-		b, err := os.ReadFile(path)
-		msg = editedMsg{body: string(b), err: err}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		var pathErr *os.PathError
+		if errors.As(err, &pathErr) {
+			err = pathErr.Err // the path is named once, at the end
+		}
+		return editedMsg{keepBody: true, err: joinErrs(runErr, fmt.Errorf("%w; draft not read, see %s", err, path))}
 	}
-	if err := os.Remove(path); err != nil && msg.err == nil {
-		msg.err = errors.New("draft not deleted: " + err.Error())
+	// A failed editor that left the file empty may have died while saving it.
+	msg := editedMsg{body: string(b), keepBody: runErr != nil && len(b) == 0, err: runErr}
+	if err := os.Remove(path); err != nil {
+		msg.err = joinErrs(runErr, fmt.Errorf("draft not deleted: %w", err))
 	}
 	return msg
 }
 
-// onEdited puts the edited body into the form; when the editor failed the body stays as it was.
+// joinErrs is first, when there is one, and second as one line.
+func joinErrs(first, second error) error {
+	if first == nil {
+		return second
+	}
+	return fmt.Errorf("%w; %w", first, second)
+}
+
+// onEdited puts the edited body into the form and says what went wrong, if anything.
 func (a app) onEdited(msg editedMsg) app {
 	if a.compose == nil {
 		return a
 	}
 	c := *a.compose
 	c.err = ""
-	if msg.body != "" || msg.err == nil {
+	if !msg.keepBody {
 		c.body = msg.body
 	}
 	if msg.err != nil {

@@ -167,13 +167,10 @@ func (a app) onListLoaded(msg listLoadedMsg) app {
 		return a
 	}
 	a.listConn = ""
+	was := a.cursorID()
+	a.returnTo = 0
 	if msg.folder == threadsView {
-		var was int64
-		if a.cursor < len(a.threads) {
-			was = a.threads[a.cursor].ID
-		}
 		msg.list, a.threads = threadsList(msg.list)
-		a.cursor = threadIndex(a.threads, was, a.cursor)
 	}
 	fresh, maxID := map[int64]bool{}, a.maxID
 	for _, h := range msg.list.Messages {
@@ -184,9 +181,35 @@ func (a app) onListLoaded(msg listLoadedMsg) app {
 	}
 	a.fresh, a.maxID, a.loaded = fresh, maxID, true
 	a.list = msg.list
-	a.cursor = min(a.cursor, max(len(msg.list.Messages)-1, 0))
+	a.cursor = a.cursorOn(was)
 	a.seen = withSeenFolders(a.seen, msg.list.Messages)
 	return a
+}
+
+// cursorID is the letter under the list cursor (the thread, in the Threads view), or the one the
+// cursor returns to while the list is still loading; 0 when there is none.
+func (a app) cursorID() int64 {
+	switch {
+	case a.returnTo != 0:
+		return a.returnTo
+	case a.folder == threadsView && a.cursor < len(a.threads):
+		return a.threads[a.cursor].ID
+	case a.folder != threadsView && a.cursor < len(a.list.Messages):
+		return a.list.Messages[a.cursor].ID
+	}
+	return 0
+}
+
+// cursorOn is the row of letter (or thread) id in the list just loaded, so the cursor stays on it
+// when new mail moves the rows; the old row, or the last one, when it is gone.
+func (a app) cursorOn(id int64) int {
+	if a.folder == threadsView {
+		return clamp(threadIndex(a.threads, id, a.cursor), len(a.threads))
+	}
+	if i := a.listIndex(id); i >= 0 {
+		return i
+	}
+	return clamp(a.cursor, len(a.list.Messages))
 }
 
 // onCounts merges fresh counters into the ones shown; the status says whether a count failed.

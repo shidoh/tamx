@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/shidoh/tamx/internal/api"
 	"github.com/shidoh/tamx/internal/client"
@@ -33,10 +34,11 @@ const maxCloseNoteRunes = store.MaxThreadNoteRunes
 
 // letterRef is the letter an action applies to, with what a mute rule is built from.
 type letterRef struct {
-	id     int64
-	from   string
-	groups []string
-	thread int64
+	id      int64
+	subject string
+	from    string
+	groups  []string
+	thread  int64
 	// closed tells that the letter's thread is closed, as the view last showed it.
 	closed bool
 }
@@ -71,13 +73,13 @@ func isActionKey(k string) bool { return k == "d" || k == "D" || k == "m" || k =
 func (a app) target() (letterRef, bool) {
 	if a.open != nil && (a.focus == focusLetter || a.focus == focusAttachments) {
 		o := a.open
-		return letterRef{id: o.msg.ID, from: o.msg.From, groups: o.groups, thread: o.msg.ThreadID, closed: o.msg.Closed != nil}, true
+		return letterRef{id: o.msg.ID, subject: o.msg.Subject, from: o.msg.From, groups: o.groups, thread: o.msg.ThreadID, closed: o.msg.Closed != nil}, true
 	}
 	if a.focus != focusList || len(a.list.Messages) == 0 || a.folder == threadsView {
 		return letterRef{}, false
 	}
 	h := a.list.Messages[a.cursor]
-	return letterRef{id: h.ID, from: h.From, groups: h.Groups, thread: h.ThreadID, closed: h.Closed}, true
+	return letterRef{id: h.ID, subject: h.Subject, from: h.From, groups: h.Groups, thread: h.ThreadID, closed: h.Closed}, true
 }
 
 // threadTarget is the thread x applies to: in the Threads view the one under the cursor, named
@@ -346,14 +348,29 @@ func actionStatus(err error) string {
 	return safetext.Line(err.Error(), maxStatusRunes)
 }
 
+// aboutLetter puts the number and subject of letter t before question. The subject is cut, and
+// on a very narrow screen the name left out, so that the question stays whole.
+func (a app) aboutLetter(t letterRef, question string) string {
+	w, _ := a.size()
+	ref := mcpserver.Ref("", t.id)
+	room := w - ansi.StringWidth(ref+` "": `+question)
+	if subject := ansi.Truncate(safeLine(t.subject), max(room, 0), "…"); subject != "" && subject != "…" {
+		return ref + ` "` + subject + `": ` + question
+	}
+	if line := ref + ": " + question; ansi.StringWidth(line) <= w {
+		return line
+	}
+	return question
+}
+
 // promptLine is the open prompt as the status line shows it.
 func (a app) promptLine() string {
 	p := a.prompt
 	switch p.kind {
 	case promptDelete:
-		return "Delete this letter? y/N"
+		return a.aboutLetter(p.target, "Delete this letter? y/N")
 	case promptEveryone:
-		return "Delete for everyone? y/N"
+		return a.aboutLetter(p.target, "Delete for everyone? y/N")
 	case promptArchive:
 		return "Group letters can be archived, not deleted (the group's manager deletes them). Archive it? y/N"
 	case promptClose:

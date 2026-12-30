@@ -95,6 +95,9 @@ type app struct {
 
 	list   api.MessageList
 	cursor int
+	// returnTo is the letter (or thread) the cursor goes back to once the folder a thread was
+	// opened from has loaded, 0 when none.
+	returnTo int64
 	// help is true while the full list of keys is shown.
 	help bool
 	// threads are the rows of the Threads view; list then holds the newest letter of each.
@@ -482,8 +485,8 @@ func (a app) mainHeights(h int) (list, letter int) {
 // statusLine joins what went wrong: the account's /me, then the last list load, then the
 // last count, the same failure shown once.
 func (a app) statusLine() string {
-	if a.compose != nil && a.compose.discarding {
-		return "Discard letter? y/N"
+	if a.compose != nil && a.compose.question() != "" {
+		return a.compose.question()
 	}
 	if a.prompt != nil {
 		return a.promptLine()
