@@ -26,7 +26,9 @@ const (
 	maxAttachmentName = 255
 	maxSubjectRunes   = 300
 	maxClientRunes    = 64
-	viewAwaiting      = "awaiting"
+	// maxRecipients caps the different addresses in "to" of a new letter.
+	maxRecipients = 100
+	viewAwaiting  = "awaiting"
 )
 
 // checkLine checks a single-line text field: at most maxRunes runes, no control, format
@@ -63,6 +65,20 @@ func (s *server) parseNames(addrs []string) ([]string, error) {
 		names = append(names, addr.Local())
 	}
 	return names, nil
+}
+
+// unique returns addrs without exact duplicates, keeping each first occurrence in order.
+// Addresses differing only in endpoint are different.
+func unique(addrs []string) []string {
+	seen := make(map[string]bool, len(addrs))
+	out := make([]string, 0, len(addrs))
+	for _, a := range addrs {
+		if !seen[a] {
+			seen[a] = true
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // attachments checks the attachment list against the limits, the blob store and the
@@ -150,6 +166,13 @@ func (s *server) handleSend(w http.ResponseWriter, r *http.Request, u store.User
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	// A reply takes its recipients from the letter it answers; "to" is not used there.
+	if in.InReplyTo == nil {
+		if to = unique(to); len(to) > maxRecipients {
+			badRequest(w, "to must have at most %d different addresses, got %d", maxRecipients, len(to))
+			return
+		}
 	}
 	atts, err := s.attachments(r.Context(), u.ID, in.Attachments)
 	var bad *badAttachment
