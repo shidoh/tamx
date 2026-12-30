@@ -56,6 +56,9 @@ func (t *tools) newestLetters(ctx context.Context, c *client.Client, team string
 		eachParallel(len(batch), func(i int) { msgs[i], errs[i] = c.Get(ctx, batch[i].ID) })
 		for i, h := range batch {
 			l := threadLetter{id: h.ID}
+			if errs[i] == nil && (msgs[i].ID != h.ID || msgs[i].ThreadID != h.ThreadID) {
+				errs[i] = fmt.Errorf("server returned a different letter or thread")
+			}
 			if errs[i] != nil {
 				l.text = notLoadedWarning(Ref(team, h.ID), errs[i])
 			} else {
@@ -68,6 +71,10 @@ func (t *tools) newestLetters(ctx context.Context, c *client.Client, team string
 			}
 			if size > room {
 				l = t.cutLetter(team, h, msgs[i], room)
+				if utf8.RuneCountInString(l.text)+1 > room { // even the header does not fit
+					slices.Reverse(shown)
+					return shown
+				}
 			}
 			shown = append(shown, l)
 			room -= size

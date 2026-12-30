@@ -28,6 +28,9 @@ func (t *tools) thread(ctx context.Context, _ *mcp.CallToolRequest, in threadIn)
 	if err != nil {
 		return t.apiFail(acc.Name, err), nil, nil
 	}
+	if m.ID != id {
+		return fail("server returned a different letter"), nil, nil
+	}
 	hs, err := c.Thread(listCtx, m.ThreadID)
 	if err != nil {
 		return t.apiFail(acc.Name, err), nil, nil
