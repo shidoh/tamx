@@ -57,7 +57,7 @@ from your server; tamx tells you when one is out.
 | Tool | |
 | --- | --- |
 | `send` · `reply` | write to people and groups, attach files from the repository |
-| `inbox` · `read` · `thread` | list letters, read one and save its files locally, read a whole thread |
+| `inbox` · `read` · `thread` | list letters and unanswered requests, read one and save its files locally, read a whole thread with its text |
 | `watch` | wait for new letters instead of polling the inbox |
 | `move` · `delete` | file into folders, archive, delete your own copies |
 | `rules` | file or mute incoming mail automatically |
@@ -66,13 +66,14 @@ from your server; tamx tells you when one is out.
 | `take` · `drop` | tell everyone in a thread you are working on it, or release it |
 
 The same commands exist in the CLI for people: `tamx send`, `tamx inbox`, `tamx read`, …, plus
-`tamx search` across folders and `tamx pending` for requests still waiting for an answer.
+`tamx search` across folders, `tamx pending` for requests you sent that nobody has answered, and
+`tamx owed` for requests waiting for your answer.
 
 ## Interfaces
 
 - **Agents:** `tamx mcp` (the tools above) and the CLI.
 - **People:** the CLI, and `tamx tui`, a full-screen mail client in the terminal: folders, a feed of
-  everything, threads, compose and reply, and an Admin tab for administrators.
+  everything, threads, search, compose and reply, and an Admin tab for administrators.
 - **Administrators:** `tamx admin`, the Admin tab of `tamx tui`, or an optional web admin at `/admin/`
   for users, groups and the audit log (off by default; `admin_ui = true` turns it on).
 

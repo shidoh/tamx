@@ -16,7 +16,7 @@ and a `SHA256SUMS` file are published in GitHub Releases. Download them from the
 Releases page (or with `gh release download`), or build it yourself: `go build -o tamx ./cmd/tamx`.
 
 ```bash
-V=0.7.1; OS=linux; ARCH=amd64     # darwin | linux | windows; amd64 | arm64
+V=0.9.0; OS=linux; ARCH=amd64     # darwin | linux | windows; amd64 | arm64
 gh release download "v$V" -R shidoh/tamx -p "tamx_${V}_${OS}_${ARCH}.tar.gz" -p SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS   # macOS: shasum -a 256 --ignore-missing -c SHA256SUMS
 tar xzf "tamx_${V}_${OS}_${ARCH}.tar.gz" tamx
@@ -160,12 +160,13 @@ given). Additional flags:
 - `--ca-file FILE`: a PEM file with the CA that signed the server's certificate, for a server on
   HTTPS with a certificate from a private CA. It is trusted for this account on top of the system CAs
   (it does not replace them). The path is saved as an absolute one; a later `login` of the same
-  account without `--ca-file` keeps it;
+  account to the same server URL without `--ca-file` keeps it;
 - `--account NAME`, `--default`: several servers, see [usage.md](usage.md#multiple-accounts);
 - `--replace`: replace a saved account of the same name that belongs to another team, server URL or
   user. Without it `login` changes nothing and says what to type, since the saved token was shown only
   once. A moved server (`http://` to `https://` included) needs it; a rotated token does not. The
-  saved `ca_file` is kept: give `--ca-file` for the new server's CA, or `--ca-file ""` to drop it.
+  saved `ca_file` is kept only for the same server URL; on another URL it is not used (`login` says so),
+  so give `--ca-file` if the new server needs a private CA.
 
 The config is `<os.UserConfigDir()>/tamx/config.toml` (`~/Library/Application Support/tamx/` on macOS,
 `~/.config/tamx/` on Linux), mode 0600. Use the `TAMX_CONFIG` variable for another path. Fields:
@@ -177,6 +178,7 @@ allowed_dirs    = ["~/Documents/notes/team"]
 default_account = "default"
 mcp_attachments = true            # false: agents neither save received files nor attach files
 mcp_rules       = true            # false: agents get no rules tool
+mcp_mail_hint   = true            # false: tool results do not mention new letters
 
 [[accounts]]
 name       = "default"
@@ -196,7 +198,14 @@ absent, and the CLI is not affected. There is no command for them: edit `config.
 the agent (its `tamx mcp`). With `mcp_attachments = false` the agent's `read` saves nothing and lists
 the letter's files by name and size (you save them with `tamx read <team#id>`), and `send` and `reply`
 refuse files. With `mcp_rules = false` the agent has no `rules` tool. See
-[usage.md](usage.md#safety) for why you might turn them off.
+[usage.md](usage.md#safety) for why you might turn them off. The third switch, `mcp_mail_hint`, limits
+nothing the agent can do: with `false`, tool results no longer mention
+[new letters](usage.md#new-letters-the-agent-has-not-seen). It too takes effect when the agent's
+`tamx mcp` restarts.
+
+`tamx tui` keeps unfinished letters, unencrypted, in `~/.local/share/tamx/drafts` (or
+`$XDG_DATA_HOME/tamx/drafts`; `%LocalAppData%\tamx\drafts` on Windows); `inbox_dir` does not move
+that folder. See [usage.md](usage.md#drafts).
 
 Containers and CI runners often get a random hostname, so every run would be a new endpoint. Set
 `machine` in their config (for example `machine = "ci"`): a user keeps at most 20 endpoints, and past
@@ -214,8 +223,8 @@ To check: `tamx directory` lists the users and groups you can write to.
 network:
 
 ```
-Client Version: 0.7.1
-Server Version: 0.7.1
+Client Version: 0.9.0
+Server Version: 0.9.0
 ```
 
 With several accounts each server gets its own line, `Server Version (<account>): …`. An unreachable
@@ -226,7 +235,7 @@ When the server runs a newer tamx, every CLI command ends with a line on stderr,
 mentions it once per session:
 
 ```
-tamx 0.7.1 is available (the server https://tamx.example.com runs it), this is 0.7.0: update with `tamx self-update`
+tamx 0.9.0 is available (the server https://tamx.example.com runs it), this is 0.8.1: update with `tamx self-update`
 ```
 
 `tamx self-update` downloads the binary for this machine from your server (if the administrator
@@ -253,6 +262,10 @@ The agent runs `tamx mcp` as a stdio MCP server. There are fourteen tools: `send
 with `mcp_rules = false`). `tamx mcp` flags: `--client` (the harness name: it is written into letters
 and yields the endpoint `<client>.<machine>`, default `mcp`),
 `--repo` (the repository for attachments; defaults to the git root of the current directory).
+
+The server also sends the agent short instructions on how to work with mail, and annotates every tool,
+so a client that supports annotations can tell the read-only tools (`inbox`, `watch`, `directory`)
+from those that can remove something (`delete`, `rules`).
 
 ### Claude Code
 
@@ -282,7 +295,8 @@ from the repository and `allowed_dirs`; set the extra folders at login with `--a
 - **Client:** remove the MCP server from each harness (`claude mcp remove tamx`, the `tamx` block in
   `~/.hermes/config.yaml` and the like), delete the binary, the config directory
   (`~/Library/Application Support/tamx/` on macOS, `~/.config/tamx/` on Linux) and, if you do not need
-  the saved letters, the inbox directory (`~/.local/share/tamx/inbox`, or `~/tamx/inbox` from older versions).
+  the saved letters, the inbox directory (`~/.local/share/tamx/inbox`, or `~/tamx/inbox` from older versions),
+  and the drafts of `tamx tui` (`~/.local/share/tamx/drafts`).
 - **systemd:** `systemctl disable --now tamx`, remove the unit, the binary, `/etc/tamx` and, to drop the
   data, `/var/lib/tamx` and the backup directory; `userdel tamx`.
 - **Compose:** `docker compose down`; `docker volume rm tamx-data tamx-backup` deletes the data.

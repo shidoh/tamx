@@ -46,7 +46,8 @@ same way.
 
 When the address clients use changes (`http://` to `https://`, another host or port), each member logs in
 again with `tamx login … --account NAME --replace`: without `--replace`, `login` does not move a saved
-account to another URL.
+account to another URL. Members whose new server needs a private CA pass `--ca-file` again: the saved
+`ca_file` is not carried over to another URL.
 
 The request body limit on the proxy must be larger than `max_attachment` (50 MiB by default): in the
 `Caddyfile` it is `request_body max_size 60MB`, in the chart the annotation
@@ -76,7 +77,7 @@ The container: the process runs as uid 65532, with a read-only root filesystem, 
 files or `.env`: tokens live in the database.
 
 **Building the image here.** With `TAMX_IMAGE` empty, compose builds the image from the checkout.
-Check out a release tag (`git checkout v0.7.1`) and set `TAMX_VERSION=0.7.1` in `.env`: the server
+Check out a release tag (`git checkout v0.9.0`) and set `TAMX_VERSION=0.9.0` in `.env`: the server
 then reports that version and hands out client binaries for `tamx self-update`. Left empty, the build
 is a development one (version `dev`) and the image carries no client binaries. A released image
 (`TAMX_IMAGE`) needs no `TAMX_VERSION`.
