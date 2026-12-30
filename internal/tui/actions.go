@@ -310,8 +310,11 @@ func (a app) onAction(msg actionMsg) (app, tea.Cmd) {
 		return a, nil
 	}
 	a.actionConn = ""
+	if msg.gone && a.opening == msg.id {
+		a.opening = 0
+	}
 	if msg.gone && a.open != nil && a.open.msg.ID == msg.id {
-		a.open, a.opening = nil, 0
+		a.open = nil
 		if a.focus == focusLetter || a.focus == focusAttachments {
 			a.focus = focusList
 		}

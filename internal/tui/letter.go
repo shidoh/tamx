@@ -248,18 +248,26 @@ func (a app) saveLetter() (app, tea.Cmd) {
 
 // onSaved shows where the letter was saved, or why it was not.
 func (a app) onSaved(msg savedMsg) app {
+	if a.search != nil && a.search.open != nil && a.search.open.msg.ID == msg.id {
+		sv := *a.search
+		sv.open = sv.open.afterSave(msg)
+		a.search = &sv
+	}
 	if a.open == nil || a.open.msg.ID != msg.id {
 		return a
 	}
-	o := *a.open
+	a.open = a.open.afterSave(msg)
+	return a
+}
+
+func (o openLetter) afterSave(msg savedMsg) *openLetter {
 	o.saving = false
 	if msg.err != nil {
 		o.saveErr = msg.err.Error()
 	} else {
 		o.saveDir, o.saved = msg.dir, msg.paths
 	}
-	a.open = &o
-	return a
+	return &o
 }
 
 // letterKey handles a key of the open letter and its attachments; ok is false for a key it

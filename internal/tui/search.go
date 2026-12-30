@@ -147,6 +147,7 @@ func (a app) leaveSearch() (app, tea.Cmd) {
 func (a app) showView(folder string, cursor int, id int64) (app, tea.Cmd) {
 	a.folder, a.opening, a.listConn = folder, 0, ""
 	a.list, a.cursor, a.returnTo = api.MessageList{}, cursor, id
+	a.threads = nil
 	a.loaded, a.maxID, a.fresh = false, 0, nil
 	a.viewSeq++
 	a = a.startLoad()

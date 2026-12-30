@@ -504,3 +504,64 @@ func TestSearchAgainstRealServer(t *testing.T) {
 	require.Len(t, m.(app).list.Messages, 2)
 	require.Equal(t, "other", m.(app).list.Messages[0].Subject, "newest first")
 }
+
+func TestSearchKeepsSaveResultForHiddenLetter(t *testing.T) {
+	mail := searchable()
+	withAttachment(mail)
+	o, dir := inboxDirOptions(t, mail)
+	m := sized(t, start(t, New(o)), 220, 40)
+	m, _ = send(t, m, downKey)
+	m, _ = send(t, m, enterKey)
+	m, _ = send(t, m, key('a'))
+	m, save := pressed(m, enterKey)
+	m = searchFor(t, m, "letter")
+	m, _ = drive(t, m, save)
+	m, _ = send(t, m, escKey)
+	require.NotContains(t, screen(m), "saving…")
+	require.Contains(t, screen(m), dir)
+}
+
+func TestSearchBackToLoadingThreadsHasNoActionTarget(t *testing.T) {
+	m := start(t, New(threadsOptions(twoThreads())))
+	m = searchFor(t, m, "schema")
+	m, _ = pressed(m, escKey)
+	require.Contains(t, screen(m), "loading…")
+	m, _ = send(t, m, key('x'))
+	require.Nil(t, m.(app).prompt, "cannot close an invisible thread")
+	m, _ = send(t, m, enterKey)
+	require.Nil(t, m.(app).threadView)
+}
+
+func TestSearchSlowLetterCannotRetargetDeleteInAnotherThread(t *testing.T) {
+	m := start(t, New(samOptions(searchable())))
+	m = searchFor(t, m, "letter")
+	m, open := pressed(m, enterKey) // 9
+	m, _ = send(t, m, downKey)
+	m, _ = send(t, m, key('t')) // 4
+	require.Equal(t, int64(4), under(m))
+	m, _ = drive(t, m, open)
+	m, _ = send(t, m, key('d'))
+	require.Equal(t, int64(4), m.(app).prompt.target.id)
+}
+
+func TestSearchOpeningDeletedLetterCannotReopenIt(t *testing.T) {
+	m := start(t, New(samOptions(searchable())))
+	m = searchFor(t, m, "letter")
+	m, open := pressed(m, enterKey)
+	reply := open()
+	m, _ = send(t, m, key('d'))
+	m, _ = send(t, m, key('y'))
+	m, _ = send(t, m, reply)
+	require.Nil(t, m.(app).open)
+}
+
+func TestSearchLastThreadRequestWins(t *testing.T) {
+	m := start(t, New(samOptions(searchable())))
+	m = searchFor(t, m, "letter")
+	m, first := pressed(m, key('t'))
+	m, _ = send(t, m, downKey)
+	m, second := pressed(m, key('t'))
+	m, _ = drive(t, m, first)
+	m, _ = drive(t, m, second)
+	require.Equal(t, int64(4), under(m))
+}

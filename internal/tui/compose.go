@@ -141,6 +141,11 @@ func (a app) composeKey(msg tea.KeyPressMsg) (app, tea.Cmd) {
 	k := keyOf(msg)
 	c := *a.compose
 	switch {
+	case c.draft.looking && (len(c.draft.early) > 0 || (k != "esc" && k != "ctrl+c")):
+		// A discard or quit must see any text already typed.
+		c.draft.early = append(slices.Clone(c.draft.early), msg)
+		a.compose = &c
+		return a, nil
 	case k == "ctrl+c":
 		return a.interruptLetter()
 	case c.draft.then != thenNothing:
@@ -151,10 +156,6 @@ func (a app) composeKey(msg tea.KeyPressMsg) (app, tea.Cmd) {
 		return a.discardKey(k)
 	case c.draft.found != nil:
 		return a.restoreKey(k)
-	case c.draft.looking && k != "esc":
-		c.draft.early = append(slices.Clone(c.draft.early), msg)
-		a.compose = &c
-		return a, nil
 	case c.sending:
 		return a, nil
 	}

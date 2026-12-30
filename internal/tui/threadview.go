@@ -46,6 +46,7 @@ func (a app) showThread() (app, tea.Cmd) {
 	if !ok || t.thread == 0 || a.threadView != nil {
 		return a, nil
 	}
+	a.viewSeq++ // supersede any earlier request for a thread
 	mail, gen, view := a.mail(), a.gen, a.viewSeq
 	return a, func() tea.Msg {
 		ctx, cancel := a.call()
@@ -68,7 +69,7 @@ func (a app) onThreadOpened(msg threadOpenedMsg) app {
 	}
 	a.threadView = &threadView{id: msg.id, subject: threadSubject(msg.id, msg.letters), from: a.folder,
 		fromCursor: a.cursor, fromID: a.cursorID()}
-	a.returnTo = 0
+	a.returnTo, a.opening = 0, 0
 	a.viewSeq++
 	a.folder = threadFolder
 	a = a.showThreadLetters(msg.letters)
@@ -93,12 +94,7 @@ func (a app) showThreadLetters(letters []api.Header) app {
 func (a app) leaveThread() (app, tea.Cmd) {
 	tv := a.threadView
 	a.threadView = nil
-	a.folder = tv.from
-	a.list, a.cursor, a.returnTo = api.MessageList{}, tv.fromCursor, tv.fromID
-	a.loaded, a.maxID, a.fresh = false, 0, nil
-	a.viewSeq++
-	a = a.startLoad()
-	return a, a.loadView()
+	return a.showView(tv.from, tv.fromCursor, tv.fromID)
 }
 
 // threadSubject is the subject of the thread's first letter, else of its oldest letter shown.
