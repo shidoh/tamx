@@ -9,6 +9,32 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ### Added
 
+- `tamx owed` (the same as `tamx inbox --owed`) lists requests other people sent you that nobody has
+  answered yet, in every folder but Muted, and how long each has waited. Reading or archiving a
+  request does not remove it; an answer by anyone but the requester, or closing the thread, does, so
+  one member's answer to a group request clears it for the whole group. For the agent this is the
+  `owed` option of `inbox`. It needs a 0.9.0 server; an older one is refused with a message that
+  says so.
+- `tamx reply --kind request`, and `kind` on the agent's `reply`: a reply can ask something back. It
+  answers the request it replies to and is listed as a request itself. Replies stay `info` by
+  default.
+- MCP: `thread` takes `bodies=true` and returns the text of the letters in one call, the newest that
+  fit in 40000 characters. It saves no files, and marks read the letters it showed whole that have
+  none.
+- MCP: a tool result now says when new letters came in that the agent has not seen, as a count only
+  (`[tamx] 2 new letters since you last looked: inbox unread=true.`). Turn it off with
+  `mcp_mail_hint = false` in the client config.
+- MCP: the server gives agents short instructions on how to work with mail.
+- MCP: every tool is annotated as read-only, destructive, idempotent or open-world, and the schemas
+  list the values of `kind` and of the rules `action`.
+- `tamx tui`: `/` searches every folder and your sent letters and lists what it found, newest first;
+  `esc` returns to where you were. A folder, the Feed or a search that holds more letters than are
+  shown now says so (`50 of 1234 letters`).
+- `tamx tui`: `ctrl+r` in the compose form switches a letter or reply between `info` and `request`;
+  the form names the kind.
+- `tamx tui` keeps the letter you are writing as a draft, one per account, so a crash, a closed
+  terminal or a quit does not lose it; the next new letter or reply asks whether to restore it. The
+  draft is stored unencrypted on this machine.
 - `tamx login --replace` replaces a saved account even when it belongs to another server, team or
   user.
 
@@ -19,26 +45,38 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
   what to type. A script that moves an account to another URL, `http://` to `https://` included, or
   logs a second user in under the same name now needs `--replace`. Logging in again with a rotated
   token needs no flag.
+- **Behaviour change:** `tamx login` no longer carries an account's saved `ca_file` over to another
+  server URL; it says so on stderr. Give `--ca-file` if the new server needs a private CA.
 - **Behaviour change:** the server limits each user to 100 filing rules (mutes and ignores included)
   and `subject_contains` to 300 characters, and takes a new letter to at most 100 different
   recipients; a recipient listed twice counts once, and a group counts as one. Existing rules above a
   limit keep working and can be removed. Replies are not limited.
-- The agent's `awaiting` option of `inbox` now says what it lists: requests your user sent that
-  nobody has answered yet, not requests from others.
+- When another account already uses the team, `tamx login` names the login to run (`--account NAME`,
+  with `--replace` when the server or user differs).
+- The agent's `awaiting` option of `inbox`, `tamx inbox --awaiting` and `tamx pending` now say what
+  they list: requests you sent that nobody has answered yet, not requests from others.
+- MCP: an empty `kind` (`""`) is refused; leave it out for the default.
+- Updated golang.org/x/net to v0.64.0.
 
 ### Fixed
 
 - The agent's first `watch` after `inbox` also reports letters that arrived between the two calls;
   before, they were never reported. A letter `inbox` already showed may come again.
-- The agent's `read` shows the letter even when an attachment cannot be downloaded, the inbox folder
-  cannot be written or the letter cannot be marked read: a warning names what failed and what to do,
-  and a letter whose files were not saved is not marked read.
+- `read`, in the CLI and for the agent, shows the letter even when an attachment cannot be downloaded,
+  the inbox folder cannot be written or the letter cannot be marked read. It names what failed, and a
+  letter that was not saved completely is not marked read. `tamx read` then exits with status 1.
+- A letter is no longer sent without its file when `tamx admin blobs gc` removes the upload while the
+  letter is being sent: the server refuses the send.
+- Uploading a file again restarts the time `tamx admin blobs gc` waits before removing an unsent
+  upload.
 - `tamx tui`: text typed in the external editor is no longer lost when the editor exits with an
-  error; if the draft file cannot be read, it is kept and its path is shown.
-- `tamx tui`: `ctrl+c` while writing or sending a letter asks before quitting; a second `ctrl+c`
-  quits.
+  error; if the editor's file cannot be read, it is kept and its path is shown.
+- `tamx tui`: `ctrl+c` while writing or sending a letter asks before quitting and says whether the
+  letter is kept as a draft; a second `ctrl+c` quits.
 - `tamx tui`: the cursor stays on the same letter when new mail arrives, so `d` no longer lands on a
   different one, and the delete questions name the letter by number and subject.
+- `tamx tui`: a slow answer from the server no longer opens a letter or a thread you have since left,
+  so a key cannot act on a letter other than the one you meant.
 - Deleting letters and listing all folders (`*`) no longer slow down as the mailbox grows: the
   database has indexes for both.
 - The server no longer answers `database is locked` when another process, such as
@@ -50,11 +88,15 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 - Release binaries and the container image are built with Go 1.27.5, which fixes security issues in
   Go's HTTP, MIME/multipart and JSON handling that affect the tamx server and client.
 - The new limits on rules and recipients keep one account from slowing down the whole server.
+- When the agent's `read` lists files it did not save, a file name made to look like a line from tamx
+  is now escaped.
 
 ### Upgrade notes
 
 - Back up before upgrading the server: it adds a database migration. To go back to 0.8.x, restore
   the backup.
+- Upgrade the server before the clients: `owed` needs a 0.9.0 server, and the new MCP instructions
+  ask agents to call it at the start of their work.
 
 ## [0.8.1] - 2026-12-14
 

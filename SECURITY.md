@@ -45,6 +45,17 @@ tamx is bounded:
   stops it from saving received files and from attaching files, and `mcp_rules = false` removes its
   `rules` tool, so a letter cannot make it hide mail with a rule. Both are on by default.
 
+The MCP server can add a line to a tool result saying that new letters came in. It holds only a count
+and your own account names, never text from a letter or a server; `mcp_mail_hint = false` turns it
+off.
+
+**Drafts on disk.** `tamx tui` keeps the unfinished letter of each account unencrypted in
+`<data dir>/tamx/drafts` (`~/.local/share/tamx/drafts` by default, `%LocalAppData%\tamx\drafts` on
+Windows; folder mode 0700, file mode 0600): recipients, subject, text, attachment paths and the
+number of the letter answered, never a token. The file name is a hash of the account name, server URL
+and user. It is removed when the letter is sent or discarded. On Windows the modes do not apply: the
+folder relies on the permissions of your profile.
+
 Keep secrets out of the repositories your agents work in (or list them in `.tamxignore`), allow extra
 folders sparingly, and review what your agent sends. Reports of ways around these bounds are in scope.
 

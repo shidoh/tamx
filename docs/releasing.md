@@ -24,8 +24,12 @@ Releases are cut by pushing a `v*` tag. The `release` workflow
    and update the compare links at the bottom of the file.
 2. If the default image tag of the Helm chart should follow, bump `version` and
    `appVersion` in `deploy/helm/tamx/Chart.yaml`.
-3. Check the notes locally: `scripts/release-notes.sh vX.Y.Z`.
-4. Check that `go.mod` and the Docker image use the newest Go patch: the release binaries are built with the `go` line of `go.mod`, the image with the digest pinned in `Dockerfile`.
+3. Change the version in the examples to the one being released: `docs/setup.md` (download command,
+   `tamx version` output and the update hint, whose "this is" version is the previous release),
+   `docs/deploy.md` ("Building the image here"), `deploy/compose/.env.example` and the comment in
+   `deploy/compose/compose.yaml`.
+4. Check the notes locally: `scripts/release-notes.sh vX.Y.Z`.
+5. Check that `go.mod` and the Docker image use the newest Go patch: the release binaries are built with the `go` line of `go.mod`, the image with the digest pinned in `Dockerfile`.
 
    ```sh
    curl -s 'https://go.dev/dl/?mode=json' | jq -r '.[].version'   # supported releases, newest first
@@ -34,8 +38,8 @@ Releases are cut by pushing a `v*` tag. The `release` workflow
    ```
 
    If either is behind, run `go mod edit -go=X.Y.Z` and put the digest printed by `docker buildx imagetools inspect golang:X.Y --format '{{.Manifest.Digest}}'` into both `golang` lines of `Dockerfile`; then run the third command again.
-5. Run `go vet ./... && go test ./... && go test -tags e2e ./e2e/...`.
-6. Commit (`chore: release vX.Y.Z`), push `main`, and wait for `ci` on that commit to pass:
+6. Run `go vet ./... && go test ./... && go test -tags e2e ./e2e/...`.
+7. Commit (`chore: release vX.Y.Z`), push `main`, and wait for `ci` on that commit to pass:
 
    ```sh
    git push origin main
@@ -43,7 +47,7 @@ Releases are cut by pushing a `v*` tag. The `release` workflow
    gh run watch RUN_ID --exit-status
    ```
 
-7. Tag the same commit and push the tag:
+8. Tag the same commit and push the tag:
 
    ```sh
    git tag -a vX.Y.Z -m "tamx vX.Y.Z"
@@ -53,7 +57,7 @@ Releases are cut by pushing a `v*` tag. The `release` workflow
    Pushing `main` and the tag together (`git push origin main vX.Y.Z`) also works: the release
    then waits for `ci`. Tagging after `ci` is green is quicker to recover from, since a red `ci`
    needs no tag to be deleted.
-8. Watch the run: `gh run watch` (or the Actions tab). If it fails before the
+9. Watch the run: `gh run watch` (or the Actions tab). If it fails before the
    GitHub Release is published, fix the cause, delete the tag locally and on the
    remote, and tag again.
 
