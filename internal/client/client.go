@@ -85,12 +85,15 @@ func (c *Client) WithEndpoint(endpoint string) *Client {
 }
 
 // ListOptions filters List. Zero values are omitted from the query.
-// All shows letters targeted at the user's other endpoints too.
+// All shows letters targeted at the user's other endpoints too. Awaiting lists the requests the
+// user sent that nobody has answered, Owed those other people sent the user; each covers its
+// folders whatever Folder says, and a caller sets one of them at most.
 type ListOptions struct {
 	All      bool
 	Folder   string
 	Unread   bool
 	Awaiting bool
+	Owed     bool
 	From     string
 	Limit    int
 	BeforeID int64
@@ -120,6 +123,9 @@ func (o ListOptions) query() url.Values {
 	}
 	if o.Awaiting {
 		v.Set("view", "awaiting")
+	}
+	if o.Owed {
+		v.Set("view", "owed")
 	}
 	if o.From != "" {
 		v.Set("from", o.From)
@@ -330,6 +336,11 @@ func (c *Client) sendKeyed(ctx context.Context, req api.SendRequest, key string)
 func (c *Client) List(ctx context.Context, opts ListOptions) (api.MessageList, error) {
 	if opts.Search != "" {
 		if err := c.requireSince(ctx, featureSearch, SearchSince); err != nil {
+			return api.MessageList{}, err
+		}
+	}
+	if opts.Owed {
+		if err := c.requireSince(ctx, featureOwed, OwedSince); err != nil {
 			return api.MessageList{}, err
 		}
 	}

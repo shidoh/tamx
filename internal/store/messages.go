@@ -82,7 +82,10 @@ type NewMessage struct {
 // IdempotencyWindow is how long a send key is remembered.
 const IdempotencyWindow = 24 * time.Hour
 
-// ListQuery filters ListMessages. An empty Folder means Inbox; Awaiting ignores Folder.
+// ListQuery filters ListMessages. An empty Folder means Inbox; Awaiting and Owed ignore Folder.
+// Awaiting lists the requests the user sent to someone else that nobody else has answered; Owed is
+// its mirror, the same requests as their recipients see them: delivered to the user from someone
+// else, in any folder but Muted.
 // Folder model.FolderAll lists the deliveries in every folder and the letters the user sent,
 // each letter once: one he sent himself is listed by its delivery, the others in Sent, read.
 // With Endpoint set and All false, letters targeted at another endpoint of the user are hidden.
@@ -90,7 +93,7 @@ const IdempotencyWindow = 24 * time.Hour
 //
 // Watch lists what a watch reports: the user's deliveries with ids above AfterID, oldest
 // first, in Folder or with model.FolderAll in every folder (copies in Sent are not news). It
-// takes no BeforeID, Awaiting or Sent. A cursor on ids misses nothing because ids are handed
+// takes no BeforeID, Awaiting, Owed or Sent. A cursor on ids misses nothing because ids are handed
 // out in commit order: the SQLite store writes through one connection and creates a letter and
 // all its deliveries in one transaction, and AUTOINCREMENT never reuses an id. A store that
 // commits concurrently must keep that order (or report by commit order) before it serves Watch.
@@ -102,6 +105,7 @@ type ListQuery struct {
 	From       string
 	Thread     int64
 	Awaiting   bool
+	Owed       bool
 	Limit      int
 	BeforeID   int64
 	Watch      bool

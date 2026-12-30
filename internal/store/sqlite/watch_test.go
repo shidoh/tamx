@@ -81,6 +81,7 @@ func TestWatchRejectsBeforeAndSent(t *testing.T) {
 		{Watch: true, BeforeID: 5},
 		{Watch: true, Folder: model.FolderSent},
 		{Watch: true, Awaiting: true},
+		{Watch: true, Owed: true},
 	} {
 		_, err := db.ListMessages(context.Background(), u["me"], q)
 		require.True(t, errors.Is(err, store.ErrBadSelection), "%+v: %v", q, err)

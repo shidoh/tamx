@@ -269,6 +269,12 @@ func listSQL(userID int64, q store.ListQuery) (string, []any) {
 // closedExpr says whether the thread of letter m is closed.
 const closedExpr = `EXISTS (SELECT 1 FROM thread_states ts WHERE ts.thread_id=m.thread_id)`
 
+// unansweredExpr says whether letter m is a request nobody but its sender has written after in its
+// thread, which is open. The sender's awaiting requests and the recipients' owed ones share it, so
+// a request leaves both listings at once.
+const unansweredExpr = `m.kind='request' AND NOT ` + closedExpr + ` AND NOT EXISTS (
+			SELECT 1 FROM messages r WHERE r.thread_id=m.thread_id AND r.id>m.id AND r.sender_id<>m.sender_id)`
+
 // takenByExpr is who holds the thread of letter m (name or name+endpoint), NULL for nobody.
 const takenByExpr = `(SELECT ` + holderExpr + ` FROM thread_claims tc JOIN users tu ON tu.id=tc.user_id
 		WHERE tc.thread_id=m.thread_id)`
@@ -297,6 +303,9 @@ func listFilterSQL(userID int64, q store.ListQuery) (string, []any, string) {
 	switch {
 	case q.Watch && folder == model.FolderAll:
 		base, args := deliveriesSQL(userID, q, "")
+		return base, args, "dl.message_id"
+	case q.Owed:
+		base, args := owedSQL(userID, q)
 		return base, args, "dl.message_id"
 	case q.Awaiting || folder == model.FolderSent:
 		base, args := sentSQL(userID, q)
@@ -336,8 +345,7 @@ func sentSQL(userID int64, q store.ListQuery) (string, []any) {
 	args := []any{userID}
 	if q.Awaiting {
 		// A request awaits an answer from someone else; letters only to oneself never do.
-		sb.WriteString(` AND m.kind='request' AND NOT ` + closedExpr + ` AND NOT EXISTS (
-			SELECT 1 FROM messages r WHERE r.thread_id=m.thread_id AND r.id>m.id AND r.sender_id<>m.sender_id)
+		sb.WriteString(` AND ` + unansweredExpr + `
 			AND EXISTS (SELECT 1 FROM json_each(m.recipients_json) j
 				WHERE j.value<>su.name AND substr(j.value, 1, length(su.name)+1)<>su.name||'+')`)
 	}
@@ -360,6 +368,13 @@ func deliveriesSQL(userID int64, q store.ListQuery, folder string) (string, []an
 	cond, condArgs := endpointCond("dl", q)
 	sb.WriteString(cond)
 	return withFilters(&sb, append(args, condArgs...), q)
+}
+
+// owedSQL lists the requests someone else sent the user that nobody has answered, in every folder
+// but Muted. It walks deliveries_user_message in order, as the listing of every folder does.
+func owedSQL(userID int64, q store.ListQuery) (string, []any) {
+	base, args := deliveriesSQL(userID, q, "")
+	return base + ` AND m.sender_id<>dl.user_id AND dl.folder<>'` + model.FolderMuted + `' AND ` + unansweredExpr, args
 }
 
 // endpointCond hides deliveries (table alias) targeted at another endpoint of the user than
@@ -474,8 +489,8 @@ func listMessages(ctx context.Context, db queryer, userID int64, q store.ListQue
 	if err := checkSearch(q.Search); err != nil {
 		return nil, err
 	}
-	if q.Watch && (q.BeforeID != 0 || q.Awaiting || q.Folder == model.FolderSent) {
-		return nil, fmt.Errorf("%w: a watch reports new deliveries: no before, awaiting or Sent", store.ErrBadSelection)
+	if q.Watch && (q.BeforeID != 0 || q.Awaiting || q.Owed || q.Folder == model.FolderSent) {
+		return nil, fmt.Errorf("%w: a watch reports new deliveries: no before, awaiting, owed or Sent", store.ErrBadSelection)
 	}
 	if q.From != "" {
 		var known bool

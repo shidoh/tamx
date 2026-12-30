@@ -25,6 +25,8 @@ const (
 	CloseSince = "0.7.0"
 	// TakeSince added taking threads (POST /threads/{id}/take and /drop).
 	TakeSince = "0.7.0"
+	// OwedSince added view=owed to listings; an older server refuses the view as unknown.
+	OwedSince = "0.9.0"
 )
 
 // Names of those features in errors.
@@ -36,6 +38,7 @@ const (
 	featureSearch = "search"
 	featureClose  = "closing threads"
 	featureTake   = "taking threads"
+	featureOwed   = "requests waiting for your answer"
 )
 
 // maxVersionRunes caps a server-sourced version quoted in an error.

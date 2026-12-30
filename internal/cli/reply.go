@@ -20,7 +20,7 @@ func parseID(s string) (int64, error) {
 }
 
 func newReplyCmd(deps Deps) *cobra.Command {
-	var body, bodyFile string
+	var body, bodyFile, kind string
 	var onlySender bool
 	var files []string
 	cmd := &cobra.Command{
@@ -29,6 +29,9 @@ func newReplyCmd(deps Deps) *cobra.Command {
 		Long:  "Reply to a letter in the same thread (to everyone unless --only-sender); " + refHelp + ".",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := checkKind(kind); err != nil {
+				return err
+			}
 			text, err := bodyText(body, bodyFile)
 			if err != nil {
 				return err
@@ -57,7 +60,7 @@ func newReplyCmd(deps Deps) *cobra.Command {
 			}
 			subject := mcpserver.ReplySubject(orig.Subject)
 			ref, err := c.SendRetry(cmd.Context(), apiTimeout, api.SendRequest{
-				Subject: subject, Body: text, Kind: kindInfo, Client: clientTag,
+				Subject: subject, Body: text, Kind: kind, Client: clientTag,
 				Attachments: atts, InReplyTo: &id, ReplyAll: !onlySender,
 			})
 			if err != nil {
@@ -68,6 +71,7 @@ func newReplyCmd(deps Deps) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&body, "body", "", "reply text")
 	cmd.Flags().StringVar(&bodyFile, "body-file", "", "read the reply text from a file")
+	kindVar(cmd, &kind)
 	cmd.Flags().BoolVar(&onlySender, "only-sender", false, "answer only the sender, not everyone on the letter")
 	cmd.Flags().StringArrayVar(&files, "file", nil, "file to attach (repeatable)")
 	return cmd
