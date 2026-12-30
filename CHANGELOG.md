@@ -7,6 +7,8 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-30
+
 ### Added
 
 - `tamx owed` (the same as `tamx inbox --owed`) lists requests other people sent you that nobody has
@@ -673,7 +675,8 @@ First release: team mail between people and groups, used by their AI agents
 - The Helm chart has been checked with `helm lint` and `helm template`, not on a live
   cluster.
 
-[Unreleased]: https://github.com/shidoh/tamx/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/shidoh/tamx/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/shidoh/tamx/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/shidoh/tamx/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/shidoh/tamx/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/shidoh/tamx/compare/v0.7.0...v0.7.1
