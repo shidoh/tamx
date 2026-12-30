@@ -25,8 +25,17 @@ Releases are cut by pushing a `v*` tag. The `release` workflow
 2. If the default image tag of the Helm chart should follow, bump `version` and
    `appVersion` in `deploy/helm/tamx/Chart.yaml`.
 3. Check the notes locally: `scripts/release-notes.sh vX.Y.Z`.
-4. Run `go vet ./... && go test ./... && go test -tags e2e ./e2e/...`.
-5. Commit (`chore: release vX.Y.Z`), push `main`, and wait for `ci` on that commit to pass:
+4. Check that `go.mod` and the Docker image use the newest Go patch: the release binaries are built with the `go` line of `go.mod`, the image with the digest pinned in `Dockerfile`.
+
+   ```sh
+   curl -s 'https://go.dev/dl/?mode=json' | jq -r '.[].version'   # supported releases, newest first
+   grep '^go ' go.mod
+   grep -o 'golang:[^ ]*' Dockerfile | sort -u | xargs -I{} docker run --rm {} go version
+   ```
+
+   If either is behind, run `go mod edit -go=X.Y.Z` and put the digest printed by `docker buildx imagetools inspect golang:X.Y --format '{{.Manifest.Digest}}'` into both `golang` lines of `Dockerfile`; then run the third command again.
+5. Run `go vet ./... && go test ./... && go test -tags e2e ./e2e/...`.
+6. Commit (`chore: release vX.Y.Z`), push `main`, and wait for `ci` on that commit to pass:
 
    ```sh
    git push origin main
@@ -34,7 +43,7 @@ Releases are cut by pushing a `v*` tag. The `release` workflow
    gh run watch RUN_ID --exit-status
    ```
 
-6. Tag the same commit and push the tag:
+7. Tag the same commit and push the tag:
 
    ```sh
    git tag -a vX.Y.Z -m "tamx vX.Y.Z"
@@ -44,7 +53,7 @@ Releases are cut by pushing a `v*` tag. The `release` workflow
    Pushing `main` and the tag together (`git push origin main vX.Y.Z`) also works: the release
    then waits for `ci`. Tagging after `ci` is green is quicker to recover from, since a red `ci`
    needs no tag to be deleted.
-7. Watch the run: `gh run watch` (or the Actions tab). If it fails before the
+8. Watch the run: `gh run watch` (or the Actions tab). If it fails before the
    GitHub Release is published, fix the cause, delete the tag locally and on the
    remote, and tag again.
 
