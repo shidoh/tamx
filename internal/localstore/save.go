@@ -91,6 +91,17 @@ type Saved struct {
 // Complete tells whether everything was saved.
 func (s Saved) Complete() bool { return s.LetterErr == nil }
 
+// Paths are the absolute paths of the files that were saved, in attachment order.
+func (s Saved) Paths() []string {
+	var out []string
+	for _, f := range s.Files {
+		if f.Err == nil {
+			out = append(out, f.Path)
+		}
+	}
+	return out
+}
+
 // errIncomplete keeps message.md, which lists the attachments, out of a folder that lacks some.
 var errIncomplete = errors.New("skipped, because some of its files are missing")
 

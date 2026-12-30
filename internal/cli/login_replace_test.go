@@ -312,5 +312,19 @@ func TestLoginReplaceDoesNotAllowTwoAccountsOfOneTeam(t *testing.T) {
 	msg := refusedLogin(t, cfgPath, []string{work.tokens["me"], home.tokens["me"]},
 		"--server", home.url, "--token", home.tokens["me"], "--replace")
 
-	require.Equal(t, "account home already uses team fam", msg)
+	require.Equal(t, "account home already uses team fam; to update it, run this login with --account home", msg)
+}
+
+// The command the refusal names works as written: a rotated token needs no --replace.
+func TestLoginUnderAnotherNameNamesTheAccountToRotate(t *testing.T) {
+	e := newEnv(t)
+	cfgPath := filepath.Join(t.TempDir(), "config.toml")
+	require.NoError(t, config.Save(cfgPath, config.Client{Accounts: []config.Account{
+		{Name: "work", ServerURL: e.url, Token: "rotated-away", Team: "acme"},
+	}}))
+
+	msg := refusedLogin(t, cfgPath, []string{e.tokens["me"], "rotated-away"}, "--server", e.url, "--token", e.tokens["me"])
+
+	require.Equal(t, "account work already uses team acme; to update it, run this login with --account work", msg)
+	loginAs(t, cfgPath, e, "me", "--account", "work")
 }
