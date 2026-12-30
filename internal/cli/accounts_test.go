@@ -120,7 +120,8 @@ func TestLoginRefusesSecondAccountOfSameTeam(t *testing.T) {
 	before, err := os.ReadFile(cfgPath)
 	require.NoError(t, err)
 	_, err = run(t, cfgPath, "login", "--server", e.url, "--token", e.tokens["jack"], "--account", "other")
-	require.EqualError(t, err, "account work already uses team acme")
+	require.EqualError(t, err, "account work already uses team acme; "+
+		"to replace its server or user, run this login with --account work --replace")
 	after, err := os.ReadFile(cfgPath)
 	require.NoError(t, err)
 	require.Equal(t, string(before), string(after))
