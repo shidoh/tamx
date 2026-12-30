@@ -123,12 +123,14 @@ if you use the prebuilt one. The config is at `/data/server.toml`; inside the im
 docker run --rm -v tamx-data:/data -v "$PWD/server.toml:/data/server.toml:ro" \
   --entrypoint /tamx tamx init --config /data/server.toml --admin sam
 
-docker run -d --name tamx -p 8443:8443 \
+docker run -d --name tamx -p 127.0.0.1:8443:8443 \
   -v tamx-data:/data -v "$PWD/server.toml:/data/server.toml:ro" tamx
 ```
 
-`init` needs `--entrypoint /tamx`: the image's entrypoint starts `serve` right away. Mount the TLS
-certificates into the container and give their paths in `server.toml`.
+`init` needs `--entrypoint /tamx`: the image's entrypoint starts `serve` right away. The port is
+published on the host's loopback only, as in compose: put a TLS-terminating reverse proxy on the host
+in front. To serve HTTPS from the container itself instead, mount the TLS certificates into it, give
+their paths in `server.toml` and publish the port with `-p 8443:8443`.
 
 Docker Compose with automatic HTTPS (Caddy) and backups, the Helm chart for Kubernetes, backups,
 restore, upgrades and monitoring are covered in [deploy.md](deploy.md).
@@ -159,7 +161,11 @@ given). Additional flags:
   HTTPS with a certificate from a private CA. It is trusted for this account on top of the system CAs
   (it does not replace them). The path is saved as an absolute one; a later `login` of the same
   account without `--ca-file` keeps it;
-- `--account NAME`, `--default`: several servers, see [usage.md](usage.md#multiple-accounts).
+- `--account NAME`, `--default`: several servers, see [usage.md](usage.md#multiple-accounts);
+- `--replace`: replace a saved account of the same name that belongs to another team, server URL or
+  user. Without it `login` changes nothing and says what to type, since the saved token was shown only
+  once. A moved server (`http://` to `https://` included) needs it; a rotated token does not. The
+  saved `ca_file` is kept: give `--ca-file` for the new server's CA, or `--ca-file ""` to drop it.
 
 The config is `<os.UserConfigDir()>/tamx/config.toml` (`~/Library/Application Support/tamx/` on macOS,
 `~/.config/tamx/` on Linux), mode 0600. Use the `TAMX_CONFIG` variable for another path. Fields:

@@ -85,7 +85,8 @@ logged as `user.delete`.
 the server answers with a `conflict` error. Grant admin rights to someone else first.
 
 **Rotating a token.** `tamx admin user token NAME` prints a new token and the old one stops working at
-once. The person runs `tamx login --server … --token <new>` again (the same account name is updated).
+once. The person runs `tamx login --server … --token <new>` again (the same account name is updated;
+if the server's URL has changed too, `login` also needs `--replace`).
 A **lost token** is handled the same way: there is nothing to recover, issue a new one. An
 administrator's token is rotated by another administrator, or by themselves.
 

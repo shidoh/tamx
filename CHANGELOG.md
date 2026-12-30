@@ -7,6 +7,55 @@ verbatim as the GitHub release notes, so write it for users, not for developers.
 
 ## [Unreleased]
 
+### Added
+
+- `tamx login --replace` replaces a saved account even when it belongs to another server, team or
+  user.
+
+### Changed
+
+- **Behaviour change:** `tamx login` refuses to replace a saved account of the same name that belongs
+  to another team, server URL or user (its token was shown only once): it changes nothing and says
+  what to type. A script that moves an account to another URL, `http://` to `https://` included, or
+  logs a second user in under the same name now needs `--replace`. Logging in again with a rotated
+  token needs no flag.
+- **Behaviour change:** the server limits each user to 100 filing rules (mutes and ignores included)
+  and `subject_contains` to 300 characters, and takes a new letter to at most 100 different
+  recipients; a recipient listed twice counts once, and a group counts as one. Existing rules above a
+  limit keep working and can be removed. Replies are not limited.
+- The agent's `awaiting` option of `inbox` now says what it lists: requests your user sent that
+  nobody has answered yet, not requests from others.
+
+### Fixed
+
+- The agent's first `watch` after `inbox` also reports letters that arrived between the two calls;
+  before, they were never reported. A letter `inbox` already showed may come again.
+- The agent's `read` shows the letter even when an attachment cannot be downloaded, the inbox folder
+  cannot be written or the letter cannot be marked read: a warning names what failed and what to do,
+  and a letter whose files were not saved is not marked read.
+- `tamx tui`: text typed in the external editor is no longer lost when the editor exits with an
+  error; if the draft file cannot be read, it is kept and its path is shown.
+- `tamx tui`: `ctrl+c` while writing or sending a letter asks before quitting; a second `ctrl+c`
+  quits.
+- `tamx tui`: the cursor stays on the same letter when new mail arrives, so `d` no longer lands on a
+  different one, and the delete questions name the letter by number and subject.
+- Deleting letters and listing all folders (`*`) no longer slow down as the mailbox grows: the
+  database has indexes for both.
+- The server no longer answers `database is locked` when another process, such as
+  `tamx admin blobs gc`, writes to the database at the same moment; it waits up to 5 seconds for its
+  turn.
+
+### Security
+
+- Release binaries and the container image are built with Go 1.27.5, which fixes security issues in
+  Go's HTTP, MIME/multipart and JSON handling that affect the tamx server and client.
+- The new limits on rules and recipients keep one account from slowing down the whole server.
+
+### Upgrade notes
+
+- Back up before upgrading the server: it adds a database migration. To go back to 0.8.x, restore
+  the backup.
+
 ## [0.8.1] - 2026-12-14
 
 ### Added

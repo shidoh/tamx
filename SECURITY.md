@@ -48,6 +48,12 @@ tamx is bounded:
 Keep secrets out of the repositories your agents work in (or list them in `.tamxignore`), allow extra
 folders sparingly, and review what your agent sends. Reports of ways around these bounds are in scope.
 
+**Self-update trusts the server.** `tamx self-update` takes both the binary and its SHA-256 from your
+team's server, so the hash detects a corrupted download but not a compromised server: whoever controls
+the server can hand out any binary, and it runs on every machine that updates. If that is more trust
+than you give the server, install the release archive and check it against its `SHA256SUMS`
+([docs/setup.md](docs/setup.md#11-binary)).
+
 **Disk quota per user.** Besides the limits per letter (`max_body`, `max_attachment`,
 `max_attachments`) and on uploads not yet sent (`max_pending_uploads`), each user may hold at most
 `max_user_storage` bytes (default 1 GiB): the attachments of his letters still on the server, each
