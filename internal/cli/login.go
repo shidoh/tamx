@@ -50,7 +50,7 @@ func newLoginCmd(deps Deps) *cobra.Command {
 	f.BoolVar(&o.replace, "replace", false, "replace the saved account of this name even if it is of another server, team or user")
 	f.StringVar(&o.inboxDir, "inbox-dir", "", "where letters and files are saved (default ~/.local/share/tamx/inbox, %LocalAppData%\\tamx\\inbox on Windows)")
 	f.StringArrayVar(&o.allow, "allow", nil, "extra folder the agent may attach files from (repeatable; replaces the saved list)")
-	f.StringVar(&o.caFile, caFileFlag, "", "PEM file of the CA that signed the server's certificate, trusted on top of the system CAs (kept by a later login without it)")
+	f.StringVar(&o.caFile, caFileFlag, "", "PEM file of the CA that signed the server's certificate, trusted on top of the system CAs (kept by a later login to the same server URL without it)")
 	_ = cmd.MarkFlagRequired("server")
 	return cmd
 }
@@ -72,7 +72,7 @@ func login(cmd *cobra.Command, deps Deps, o loginOpts) error {
 	if err != nil && !errors.Is(err, config.ErrNotConfigured) {
 		return err
 	}
-	caFile, err := loginCAFile(cmd, o.caFile, cfg, o.account)
+	caFile, err := loginCAFile(cmd, o, cfg)
 	if err != nil {
 		return err
 	}
@@ -204,16 +204,20 @@ func fillMissingTeams(cmd *cobra.Command, deps Deps, cfg config.Client, skip str
 
 const caFileFlag = "ca-file"
 
-// loginCAFile is the ca_file the account is saved with: --ca-file made absolute when given (a later
-// run from another folder, such as an agent's MCP server, must find it), otherwise the one saved
-// for the account before.
-func loginCAFile(cmd *cobra.Command, flag string, cfg config.Client, account string) (string, error) {
+// loginCAFile is the ca_file the server is verified with and the account is saved with: --ca-file
+// made absolute when given (a later run from another folder, such as an agent's MCP server, must
+// find it), otherwise the one saved for the account before. A saved one is not carried over to
+// another server URL: that would go on trusting the old private CA for the new server.
+func loginCAFile(cmd *cobra.Command, o loginOpts, cfg config.Client) (string, error) {
+	flag := o.caFile
 	if !cmd.Flags().Changed(caFileFlag) {
-		for _, a := range cfg.Accounts {
-			if a.Name == account {
-				return a.CAFile, nil
-			}
+		old, found := savedAccount(cfg, o.account)
+		if !found || old.CAFile == "" || serverKey(old.ServerURL) == serverKey(o.server) {
+			return old.CAFile, nil
 		}
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: the saved ca_file %s of account %s is not used for %s: "+
+			"it was saved for %s; pass --%s if the new server needs it\n",
+			field(old.CAFile), old.Name, field(o.server), field(old.ServerURL), caFileFlag)
 		return "", nil
 	}
 	if flag == "" || strings.HasPrefix(flag, "~") || filepath.IsAbs(flag) {
