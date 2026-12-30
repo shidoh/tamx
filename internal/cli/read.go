@@ -34,16 +34,29 @@ func newReadCmd(deps Deps) *cobra.Command {
 			}
 			saveCtx, cancelSave := transfer(cmd)
 			defer cancelSave()
-			_, paths, err := localstore.Save(saveCtx, accounts.InboxDir(s.cfg.InboxDir, acc), m, c.Download)
-			if err != nil {
-				return fmt.Errorf("saving letter %s locally: %w", mcpserver.Ref(acc.Team, id), err)
+			ref := mcpserver.Ref(acc.Team, id)
+			saved := localstore.SaveEach(saveCtx, accounts.InboxDir(s.cfg.InboxDir, acc), m, c.Download)
+			// A letter that is not saved completely stays unread, so it is not forgotten.
+			var markErr error
+			if saved.Complete() {
+				markCtx, cancelMark := call(cmd)
+				defer cancelMark()
+				markErr = c.MarkRead(markCtx, id)
 			}
-			markCtx, cancelMark := call(cmd)
-			defer cancelMark()
-			if err := c.MarkRead(markCtx, id); err != nil {
+			if err := printf(cmd, "%s", mcpserver.FormatLetter(acc.Team, m, saved.Paths())); err != nil {
 				return err
 			}
-			return printf(cmd, "%s", mcpserver.FormatLetter(acc.Team, m, paths))
+			switch {
+			case !saved.Complete():
+				fmt.Fprint(cmd.ErrOrStderr(), mcpserver.NotSavedLines(saved))
+				return fmt.Errorf("letter %s is not saved completely on this machine, so it was not marked read; "+
+					"run tamx read %s again; if that fails too, check the folder inbox_dir of the tamx config "+
+					"and the free disk space", ref, ref)
+			case markErr != nil:
+				fmt.Fprint(cmd.ErrOrStderr(), mcpserver.NotMarkedWarning(ref, markErr))
+				return fmt.Errorf("letter %s was not marked read", ref)
+			}
+			return nil
 		},
 	}
 }
