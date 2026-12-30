@@ -143,7 +143,7 @@ func (a app) enterFolder(f string) (app, tea.Cmd) {
 		return a, nil
 	}
 	a.folder, a.threadView, a.threads = f, nil, nil
-	a.list, a.cursor = api.MessageList{}, 0
+	a.list, a.cursor, a.returnTo = api.MessageList{}, 0, 0
 	a.open, a.opening = nil, 0
 	a.loaded, a.maxID, a.fresh = false, 0, nil
 	a = a.startLoad()

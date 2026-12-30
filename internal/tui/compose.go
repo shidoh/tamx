@@ -61,8 +61,9 @@ type composeForm struct {
 	matches []string
 	matchAt int
 	base    string
-	// sending is true while the letter is under way; discarding while "Discard letter?" is asked.
-	sending, discarding bool
+	// sending is true while the letter is under way; discarding while "Discard letter?" is asked
+	// and quitting while ctrl+c asks whether to quit.
+	sending, discarding, quitting bool
 	// err is why the last send or editor run failed.
 	err string
 }
@@ -127,14 +128,21 @@ func (a app) onDirectory(msg directoryMsg) app {
 	return a
 }
 
-// composeKey handles a key while the form is open; ctrl+c still quits.
+// composeKey handles a key while the form is open; ctrl+c asks before it loses a letter.
 func (a app) composeKey(msg tea.KeyPressMsg) (app, tea.Cmd) {
 	k := msg.String()
-	if k == "ctrl+c" {
-		return a, tea.Quit
-	}
 	c := *a.compose
+	if k == "ctrl+c" {
+		if c.quitting || !(c.sending || c.drafted()) {
+			return a, tea.Quit
+		}
+		c.quitting, c.discarding = true, false
+		a.compose = &c
+		return a, nil
+	}
 	switch {
+	case c.quitting:
+		return a.quitKey(keyOf(msg))
 	case c.discarding:
 		return a.discardKey(keyOf(msg))
 	case c.sending:
@@ -190,9 +198,36 @@ func (a app) discardKey(k string) (app, tea.Cmd) {
 	return a, nil
 }
 
+// quitKey answers whether to quit and lose the letter: only y or Y quits; n, enter or esc go
+// back to the form.
+func (a app) quitKey(k string) (app, tea.Cmd) {
+	switch k {
+	case "y", "Y":
+		return a, tea.Quit
+	case "n", "N", "enter", "esc":
+		c := *a.compose
+		c.quitting = false
+		a.compose = &c
+	}
+	return a, nil
+}
+
+// question is what the form asks on the status line, empty when nothing.
+func (c composeForm) question() string {
+	switch {
+	case c.quitting && c.sending:
+		return "Letter is still being sent. Quit anyway? y/N"
+	case c.quitting:
+		return "Quit and discard letter? y/N"
+	case c.discarding:
+		return "Discard letter? y/N"
+	}
+	return ""
+}
+
 // onPaste adds pasted text to the field with focus; a one-line field gets it as one line.
 func (a app) onPaste(msg tea.PasteMsg) app {
-	if a.compose == nil || a.compose.sending || a.compose.discarding {
+	if a.compose == nil || a.compose.sending || a.compose.question() != "" {
 		return a
 	}
 	c := *a.compose
