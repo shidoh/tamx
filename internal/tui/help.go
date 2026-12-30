@@ -3,7 +3,11 @@ package tui
 import "strings"
 
 // shortHints is the last line of the mail tab; ? shows every key.
-const shortHints = "enter open  esc back  c compose  r reply  t thread  ? help  q quit"
+const shortHints = "enter open  esc back  / search  c compose  r reply  t thread  ? help  q quit"
+
+// adminShortHints is shortHints without the search, which would not fit 80 columns beside
+// mailTabHint.
+const adminShortHints = "enter open  esc back  c compose  r reply  t thread  ? help  q quit"
 
 // helpKeyWidth is the key column of the help screen.
 const helpKeyWidth = 12
@@ -13,7 +17,8 @@ var helpKeys = [][2]string{
 	{"↑ ↓  k j", "Move in the focused pane; in an open letter, scroll it"},
 	{"tab", "Switch focus between the list and the folders"},
 	{"enter", "Open the folder, thread or letter under the cursor"},
-	{"esc", "Back: from a letter to the list, from a thread to where it was opened"},
+	{"esc", "Back: letter to list, thread or search to where it was opened"},
+	{"/", "Search every folder for letters with all the words typed"},
 	{"t", "Show the thread of the letter (or the thread under the cursor)"},
 	{"a", "Attachments of the open letter; enter there saves the letter and its files"},
 	{"c", "Write a new letter"},
@@ -32,7 +37,10 @@ var helpKeys = [][2]string{
 // helpPane renders the key list in h lines w cells wide, borders included.
 func (a app) helpPane(w, h int) string {
 	inner, rows := max(w-borderCells, 1), max(h-borderCells, 0)
-	lines := []string{fit("Keys (any key closes)", inner), ""}
+	lines := []string{fit("Keys (any key closes)", inner)}
+	if len(helpKeys)+len(lines) < rows {
+		lines = append(lines, "")
+	}
 	for _, k := range helpKeys {
 		lines = append(lines, fit(fit(k[0], helpKeyWidth)+k[1], inner))
 	}

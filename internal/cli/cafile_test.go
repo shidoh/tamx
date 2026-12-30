@@ -128,3 +128,51 @@ func TestSelfUpdateOverHTTPSWithCAFile(t *testing.T) {
 	require.Equal(t, 1, code)
 	require.Contains(t, stderr, "does not run")
 }
+
+// savedCA is the ca_file of the only account of the config at path.
+func savedCA(t *testing.T, path string) string {
+	t.Helper()
+	got, err := config.Read(path)
+	require.NoError(t, err)
+	require.Len(t, got.Accounts, 1)
+	return got.Accounts[0].CAFile
+}
+
+// An old private CA is not carried over to another server URL.
+func TestLoginToAnotherServerDropsTheSavedCAFile(t *testing.T) {
+	old := newEnv(t)
+	ca := tlsEnv(t, old)
+	path := filepath.Join(t.TempDir(), "config.toml")
+	loginAs(t, path, old, "me", "--ca-file", ca)
+	moved := newEnv(t)
+
+	_, stderr, code := runWith(t, cli.Deps{ConfigPath: path}, "login", "--server", moved.url, "--token", moved.tokens["me"], "--replace")
+
+	require.Zero(t, code, stderr)
+	require.Empty(t, savedCA(t, path))
+	require.Contains(t, stderr, "warning: the saved ca_file "+ca+" of account default is not used for "+moved.url+
+		": it was saved for "+old.url+"; pass --ca-file if the new server needs it\n")
+}
+
+// The CA that verifies the new server follows the same rule: the saved one is not trusted for it.
+func TestLoginToAnotherServerDoesNotTrustTheSavedCAFile(t *testing.T) {
+	e := newEnv(t)
+	ca := tlsEnv(t, e)
+	path := filepath.Join(t.TempDir(), "config.toml")
+	loginAs(t, path, e, "me", "--ca-file", ca)
+	old := e.url
+	tlsEnv(t, e) // the same data on another URL, signed by the same private CA
+	require.NotEqual(t, old, e.url)
+
+	_, stderr, code := runWith(t, cli.Deps{ConfigPath: path}, "login", "--server", e.url, "--token", e.tokens["me"], "--replace")
+
+	require.Equal(t, 1, code)
+	require.Contains(t, stderr, "pass --ca-file")
+	require.Contains(t, stderr, "certificate")
+	require.Equal(t, ca, savedCA(t, path), "a failed login changes nothing")
+
+	_, stderr, code = runWith(t, cli.Deps{ConfigPath: path}, "login", "--server", e.url, "--token", e.tokens["me"], "--replace", "--ca-file", ca)
+	require.Zero(t, code, stderr)
+	require.Equal(t, ca, savedCA(t, path))
+	require.NotContains(t, stderr, "saved ca_file")
+}

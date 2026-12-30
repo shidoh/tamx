@@ -69,6 +69,18 @@ func trimList(ss []string) []string {
 	return out
 }
 
+// kindVar adds the --kind flag of a command that sends a letter; checkKind validates it.
+func kindVar(cmd *cobra.Command, kind *string) {
+	cmd.Flags().StringVar(kind, "kind", kindInfo, "request (an answer is expected) or info")
+}
+
+func checkKind(kind string) error {
+	if kind != kindRequest && kind != kindInfo {
+		return fmt.Errorf("--kind must be %q or %q", kindRequest, kindInfo)
+	}
+	return nil
+}
+
 func newSendCmd(deps Deps) *cobra.Command {
 	var to, files []string
 	var subject, body, bodyFile, kind string
@@ -77,8 +89,8 @@ func newSendCmd(deps Deps) *cobra.Command {
 		Short: "Send a letter",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if kind != kindRequest && kind != kindInfo {
-				return fmt.Errorf("--kind must be %q or %q", kindRequest, kindInfo)
+			if err := checkKind(kind); err != nil {
+				return err
 			}
 			to = trimList(to)
 			if err := accounts.CheckRecipientTeams(to); err != nil {
@@ -115,7 +127,7 @@ func newSendCmd(deps Deps) *cobra.Command {
 	cmd.Flags().StringVar(&subject, "subject", "", "subject line")
 	cmd.Flags().StringVar(&body, "body", "", "letter text")
 	cmd.Flags().StringVar(&bodyFile, "body-file", "", "read the letter text from a file")
-	cmd.Flags().StringVar(&kind, "kind", kindInfo, "request (an answer is expected) or info")
+	kindVar(cmd, &kind)
 	cmd.Flags().StringArrayVar(&files, "file", nil, "file to attach (repeatable)")
 	_ = cmd.MarkFlagRequired("to")
 	_ = cmd.MarkFlagRequired("subject")

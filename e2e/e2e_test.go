@@ -253,7 +253,11 @@ func TestAcceptance(t *testing.T) {
 	// (4) b replies; a no longer awaits an answer.
 	require.Contains(t, sa.call("inbox", map[string]any{"folder": "Sent", "awaiting": true}), "Review spec",
 		"before the reply the request must be awaiting")
+	require.Contains(t, sb.call("inbox", map[string]any{"owed": true}), "Review spec",
+		"b owes the answer, though b's rule filed the request out of Inbox")
+	require.Contains(t, b.tamx(t, "owed"), "Review spec")
 	sb.call("reply", map[string]any{"id": sentID, "body": "Looks good."})
+	require.Equal(t, "No messages.", sb.call("inbox", map[string]any{"owed": true}))
 	require.Equal(t, "No messages.", sa.call("inbox", map[string]any{"awaiting": true}))
 	require.Equal(t, "No messages.", sa.call("inbox", map[string]any{"folder": "Sent", "awaiting": true}))
 

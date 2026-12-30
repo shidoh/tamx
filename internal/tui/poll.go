@@ -9,6 +9,7 @@ import (
 
 	"github.com/shidoh/tamx/internal/api"
 	"github.com/shidoh/tamx/internal/client"
+	"github.com/shidoh/tamx/internal/model"
 	"github.com/shidoh/tamx/internal/safetext"
 )
 
@@ -99,6 +100,10 @@ func (a app) startLoad() app {
 func (a app) loadView() tea.Cmd {
 	mail, folder, seq, gen, folders := a.mail(), a.folder, a.loadSeq, a.gen, countedFolders(a.folders())
 	var thread int64
+	var query string
+	if a.search != nil {
+		query = a.search.query
+	}
 	if a.threadView != nil {
 		thread = a.threadView.id
 	}
@@ -108,6 +113,10 @@ func (a app) loadView() tea.Cmd {
 		if folder == threadFolder {
 			list, err := mail.Thread(ctx, thread)
 			return listLoadedMsg{gen: gen, seq: seq, folder: folder, list: api.MessageList{Messages: treeOrder(list), Total: len(list)}, err: err}
+		}
+		if folder == searchFolder {
+			list, err := mail.List(ctx, client.ListOptions{Folder: model.FolderAll, All: true, Limit: listLimit, Search: query})
+			return listLoadedMsg{gen: gen, seq: seq, folder: folder, list: list, err: err}
 		}
 		if folder == threadsView {
 			list, err := loadFeed(ctx, mail, folders, threadWindow)
@@ -243,7 +252,7 @@ func (a app) onRules(msg rulesMsg) (app, tea.Cmd) {
 }
 
 // connStatus says what a failed poll means for the person: log in again, the server's own
-// refusal, or a connection that is retried on the next tick.
+// refusal, a server too old for the request, or a connection that is retried on the next tick.
 func connStatus(err error) string {
 	var apiErr *client.APIError
 	if errors.As(err, &apiErr) {
@@ -251,6 +260,10 @@ func connStatus(err error) string {
 			return "unauthorized: run tamx login"
 		}
 		return safetext.Line(apiErr.Error(), maxStatusRunes)
+	}
+	var old *client.OldServerError
+	if errors.As(err, &old) {
+		return safetext.Line(old.Error(), maxStatusRunes)
 	}
 	return safetext.Line("offline, retrying: "+err.Error(), maxStatusRunes)
 }

@@ -22,7 +22,8 @@ const (
 	sendFilesOn      = " Attach files by path: they must be inside the current repository or the allowed folders."
 	replyDescription = "Reply to a letter by its number (team#id, as shown by inbox), in the same thread. " +
 		"all=true answers everyone on that letter, not everyone in the thread: when the letter came to you " +
-		"personally, the reply is personal too. The result names who the reply went to."
+		"personally, the reply is personal too. The result names who the reply went to. Use kind=request when you ask " +
+		"something back and need an answer."
 	replyFilesOn = " Attached files must be inside the current repository or the allowed folders."
 	filesOff     = " Attaching files is turned off (mcp_attachments = false in the tamx config)."
 	readOn       = "Read a letter by its number (team#id) and save its files locally; returns the text and absolute file paths. " +

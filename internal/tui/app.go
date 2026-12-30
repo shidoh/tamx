@@ -131,6 +131,12 @@ type app struct {
 	adminChanges int
 	// threadView is the thread shown in place of the list (folder threadFolder), nil when none.
 	threadView *threadView
+	// search is the search shown in place of the list (folder searchFolder), or the one the shown
+	// thread was opened from; nil when none.
+	search *searchView
+	// viewSeq numbers the views shown in place of the list; a thread asked for in an earlier one
+	// is not shown.
+	viewSeq int
 	// watchAfter is where the watch of new letters goes on once watchStarted; watchLive tells
 	// that its last request answered, so ticks may reload less often. refreshedAt is when the
 	// view was last reloaded.
@@ -293,6 +299,9 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case editedMsg:
 		return a.onEdited(msg), nil
 	case tea.PasteMsg:
+		if a.prompt != nil && a.prompt.kind == promptSearch && a.compose == nil {
+			return a.onSearchPaste(msg), nil
+		}
 		return a.onPaste(msg), nil
 	case tickMsg:
 		return a.onTick()
@@ -337,6 +346,9 @@ func (a app) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a.switchAccount()
 	case k == "c":
 		return a.newLetter()
+	case k == "/":
+		a.prompt = &prompt{kind: promptSearch}
+		return a, nil
 	case (k == "r" || k == "R") && a.open != nil:
 		return a.reply(k == "r"), nil
 	case (k == "t" || (k == "enter" && a.focus == focusList)) && a.folder == threadsView:
@@ -345,6 +357,8 @@ func (a app) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a.showThread()
 	case k == "esc" && a.focus == focusList && a.threadView != nil:
 		return a.leaveThread()
+	case k == "esc" && a.focus == focusList && a.search != nil:
+		return a.leaveSearch()
 	}
 	if k == "x" {
 		if m, ok := a.closeKey(); ok {

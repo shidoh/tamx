@@ -40,9 +40,9 @@ func TestInboxListUsesIndexOrder(t *testing.T) {
 	}
 }
 
-// The all-folders listing must reach the user's deliveries and his own copies through indexes,
-// not by scanning the deliveries table, and walk them in order instead of sorting.
-func TestAllFoldersListUsesIndexes(t *testing.T) {
+// manyLetters is a store with 10000 letters of jack and pete, every one delivered to jack.
+func manyLetters(t *testing.T) (*DB, map[string]int64) {
+	t.Helper()
 	ctx := context.Background()
 	db := openTest(t)
 	u := seedUsers(t, db, "jack", "pete")
@@ -54,7 +54,13 @@ func TestAllFoldersListUsesIndexes(t *testing.T) {
 	_, err = db.sql.ExecContext(ctx, `INSERT INTO deliveries (message_id, user_id, folder)
 		SELECT id, ?, CASE WHEN id%3 THEN 'Inbox' ELSE 'Archive' END FROM messages`, u["jack"])
 	require.NoError(t, err)
+	return db, u
+}
 
+// The all-folders listing must reach the user's deliveries and his own copies through indexes,
+// not by scanning the deliveries table, and walk them in order instead of sorting.
+func TestAllFoldersListUsesIndexes(t *testing.T) {
+	db, u := manyLetters(t)
 	for _, q := range []store.ListQuery{
 		{Folder: model.FolderAll},
 		{Folder: model.FolderAll, BeforeID: 5000, Limit: 50},
@@ -68,6 +74,31 @@ func TestAllFoldersListUsesIndexes(t *testing.T) {
 		require.NotRegexp(t, `SCAN (dl|own|deliveries)\b`, joined)
 		require.NotContains(t, joined, "TEMP B-TREE", joined)
 		require.Contains(t, joined, "deliveries_user_message", joined)
+	}
+}
+
+// The owed listing must walk the user's deliveries in order and look each thread's later letters up
+// by index, not scan or sort; its count must not scan either.
+func TestOwedListUsesIndexes(t *testing.T) {
+	db, u := manyLetters(t)
+	for _, q := range []store.ListQuery{
+		{Owed: true},
+		{Owed: true, BeforeID: 5000, Limit: 50},
+		{Owed: true, UnreadOnly: true},
+		{Owed: true, Endpoint: "cli.laptop"},
+		{Owed: true, From: "pete"},
+	} {
+		sqlText, args := listSQL(u["jack"], q)
+		joined := queryPlan(t, db, sqlText, args...)
+		t.Logf("%+v:\n%s", q, joined)
+		require.NotContains(t, joined, "SCAN", joined)
+		require.NotContains(t, joined, "TEMP B-TREE", joined)
+		require.Contains(t, joined, "deliveries_user_message", joined)
+		require.Regexp(t, `SEARCH r USING .*messages_thread`, joined)
+
+		countText, countArgs, _ := listFilterSQL(u["jack"], q)
+		joined = queryPlan(t, db, `SELECT COUNT(*), SUM(is_read=0) FROM (`+countText+`)`, countArgs...)
+		require.NotContains(t, joined, "SCAN", joined)
 	}
 }
 

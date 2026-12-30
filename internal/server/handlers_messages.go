@@ -29,6 +29,7 @@ const (
 	// maxRecipients caps the different addresses in "to" of a new letter.
 	maxRecipients = 100
 	viewAwaiting  = "awaiting"
+	viewOwed      = "owed"
 )
 
 // checkLine checks a single-line text field: at most maxRunes runes, no control, format
@@ -231,6 +232,8 @@ func (s *server) listQuery(r *http.Request) (store.ListQuery, error) {
 	case "":
 	case viewAwaiting:
 		q.Awaiting = true
+	case viewOwed:
+		q.Owed = true
 	default:
 		return q, fmt.Errorf("%w: unknown view %q", errBadParam, view)
 	}
