@@ -31,7 +31,7 @@ func TestLoginSecondAccountAndDefault(t *testing.T) {
 		{Name: "home", ServerURL: home.url, Token: home.tokens["me"], Team: "fam"},
 	}, got.Accounts)
 
-	_, err = run(t, cfgPath, "login", "--server", home.url, "--token", home.tokens["jack"], "--account", "home", "--default")
+	_, err = run(t, cfgPath, "login", "--server", home.url, "--token", home.tokens["jack"], "--account", "home", "--default", "--replace")
 	require.NoError(t, err)
 	got, err = config.Read(cfgPath)
 	require.NoError(t, err)
