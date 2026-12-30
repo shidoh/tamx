@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"unicode/utf8"
 
 	"github.com/shidoh/tamx/internal/model"
 	"github.com/shidoh/tamx/internal/store"
@@ -24,6 +25,9 @@ func validateRule(r model.Rule) error {
 	}
 	if r.Cond == (model.Condition{}) {
 		return fmt.Errorf("%w: empty condition", store.ErrBadRule)
+	}
+	if utf8.RuneCountInString(r.Cond.SubjectContains) > store.MaxRuleSubjectRunes {
+		return fmt.Errorf("%w: subject_contains must be at most %d characters", store.ErrBadRule, store.MaxRuleSubjectRunes)
 	}
 	for _, n := range ruleNames(r.Cond) {
 		if err := model.ValidateName(n); err != nil {
@@ -116,6 +120,20 @@ func (d *DB) GroupsOf(ctx context.Context, userName string) ([]string, error) {
 	return groupNamesOf(ctx, d.sql, id)
 }
 
+// checkRuleRoom fails with store.ErrConflict when the user has no room for one more rule. It
+// runs in the transaction that adds the rule, so parallel adds cannot pass the cap.
+func checkRuleRoom(ctx context.Context, q queryer, userID int64) error {
+	var n int
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM rules WHERE user_id=?`, userID).Scan(&n); err != nil {
+		return fmt.Errorf("count rules: %w", err)
+	}
+	if n >= store.MaxRulesPerUser {
+		return fmt.Errorf("%w: at most %d rules per user; remove one before adding another",
+			store.ErrConflict, store.MaxRulesPerUser)
+	}
+	return nil
+}
+
 // AddRule validates and stores a rule; Position 0 appends it after the existing ones.
 func (d *DB) AddRule(ctx context.Context, userID int64, r model.Rule) (model.Rule, error) {
 	if err := validateRule(r); err != nil {
@@ -134,6 +152,9 @@ func (d *DB) AddRule(ctx context.Context, userID int64, r model.Rule) (model.Rul
 		return model.Rule{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := checkRuleRoom(ctx, tx, userID); err != nil {
+		return model.Rule{}, err
+	}
 	if err := checkRuleNames(ctx, tx, userID, r.Cond); err != nil {
 		return model.Rule{}, err
 	}
