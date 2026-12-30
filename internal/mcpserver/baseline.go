@@ -12,8 +12,6 @@ import (
 const (
 	// baselineGrace is the most an inbox listing waits for the baselines of its accounts.
 	baselineGrace = 2 * time.Second
-	// baselineTimeout ends the request for a baseline, which may outlive the listing.
-	baselineTimeout = 10 * time.Second
 )
 
 // baseline is where an account's server stood just before the first inbox listing: the first
@@ -37,8 +35,8 @@ func (b *baseline) failed() bool {
 
 // markBaselines asks the servers of entries that have no baseline yet for their position, and
 // waits for the answers no longer than baselineGrace. It is called before a listing: a letter
-// may then be both listed and watched, but not missed by both. A slow answer is still kept when
-// it comes, and startCursors waits for it; a failed request is repeated by the next listing.
+// may then be both listed and watched, but not missed by both. A failed request is repeated
+// by the next listing.
 func (t *tools) markBaselines(ctx context.Context, entries []accounts.Entry) {
 	pending := make([]*baseline, len(entries))
 	for i, e := range entries {
@@ -68,9 +66,21 @@ func (t *tools) startBaseline(ctx context.Context, e accounts.Entry) *baseline {
 	t.baselines[e.Account.Name] = b
 	go func() {
 		defer close(b.done)
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), baselineTimeout)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), baselineGrace)
 		defer cancel()
-		b.id, b.err = position(ctx, e.Client, client.WatchOptions{Folder: model.FolderAll, All: true, Limit: 1})
+		// A watch processed after the listing could skip intervening deliveries.
+		// Reserve half the grace period for a snapshot of the newest visible letter
+		// across all folders and endpoints if watch is slow or unavailable.
+		probe, stop := context.WithTimeout(ctx, baselineGrace/2)
+		b.id, b.err = position(probe, e.Client, client.WatchOptions{Folder: model.FolderAll, All: true, Limit: 1})
+		stop()
+		if b.err != nil {
+			list, err := e.Client.List(ctx, client.ListOptions{Folder: model.FolderAll, All: true, Limit: 1})
+			b.err = err
+			if err == nil && len(list.Messages) > 0 {
+				b.id = list.Messages[0].ID
+			}
+		}
 	}()
 	return b
 }
