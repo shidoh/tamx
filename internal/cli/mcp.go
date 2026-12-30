@@ -84,6 +84,9 @@ func mcpOptions(cfg config.Client, notice func() string) []mcpserver.Option {
 	if !cfg.MCPRulesOn() {
 		opts = append(opts, mcpserver.WithoutRules())
 	}
+	if cfg.MCPMailHintOn() {
+		opts = append(opts, mcpserver.WithMailHint())
+	}
 	return opts
 }
 

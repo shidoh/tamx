@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -14,6 +15,8 @@ type options struct {
 	notice        func() string
 	noAttachments bool
 	noRules       bool
+	mailHint      bool
+	hintEvery     time.Duration
 }
 
 // WithNotice adds the text notice returns, when not empty, to one tool result per session:

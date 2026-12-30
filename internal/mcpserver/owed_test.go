@@ -55,7 +55,7 @@ func TestReplyWithKindRequestAsks(t *testing.T) {
 
 	text, isErr = call(t, jack, "reply", map[string]any{"id": id, "body": "which one?", "kind": "question"})
 	require.True(t, isErr, text)
-	require.Contains(t, text, `kind must be "request" or "info"`)
+	require.Contains(t, text, "[request info]", "the error names the values")
 	text, isErr = call(t, jack, "reply", map[string]any{"id": id, "body": "which one?", "kind": "request"})
 	require.False(t, isErr, text)
 

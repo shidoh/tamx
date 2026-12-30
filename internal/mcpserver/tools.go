@@ -28,6 +28,8 @@ const (
 	defaultLimit    = 20
 	kindRequest     = "request"
 	kindInfo        = "info"
+	toolInbox       = "inbox"
+	toolWatch       = "watch"
 )
 
 // Version is reported as the MCP server version; the CLI sets it to the build version.
@@ -40,6 +42,7 @@ type tools struct {
 	clientTag string
 	// noAttachments: received files are not saved and files are not attached (mcp_attachments = false).
 	noAttachments bool
+	hint          *mailHint // nil when mcp_mail_hint = false
 
 	mu        sync.Mutex
 	maxAttach map[string]int64     // by account name
@@ -57,8 +60,12 @@ func New(set *accounts.Set, g *fileguard.Guard, inboxDir, clientName string, opt
 		clientName = "mcp"
 	}
 	t := &tools{set: set, guard: g, inboxDir: inboxDir, clientTag: clientName, noAttachments: o.noAttachments, maxAttach: map[string]int64{}, cursors: map[string]int64{}, baselines: map[string]*baseline{}}
-	s := mcp.NewServer(&mcp.Implementation{Name: "tamx", Version: Version}, nil)
+	s := mcp.NewServer(&mcp.Implementation{Name: "tamx", Version: Version}, &mcp.ServerOptions{Instructions: instructions(o)})
 	addTools(s, t, o)
+	if o.mailHint {
+		t.hint = newMailHint(set, o.hintEvery)
+		s.AddReceivingMiddleware(t.hint.middleware)
+	}
 	if o.notice != nil {
 		s.AddReceivingMiddleware(noticeMiddleware(o.notice))
 	}
@@ -68,28 +75,28 @@ func New(set *accounts.Set, g *fileguard.Guard, inboxDir, clientName string, opt
 // addTools registers the tools; the switches in o change some descriptions and leave out rules.
 func addTools(s *mcp.Server, t *tools, o options) {
 	sendDesc, replyDesc, readDesc := fileDescriptions(o.noAttachments)
-	mcp.AddTool(s, &mcp.Tool{Name: "send", Description: sendDesc}, t.send)
-	mcp.AddTool(s, &mcp.Tool{Name: "reply", Description: replyDesc}, t.reply)
-	mcp.AddTool(s, &mcp.Tool{Name: "inbox", Description: "List letter headers from other people (folder Inbox by default), from all your accounts unless account is given. Letters sent to another of your endpoints are hidden unless all=true. awaiting=true lists requests your user sent that nobody has answered yet, whatever the folder. owed=true lists requests other people sent your user that nobody has answered yet, in every folder but Muted, read or not: what your user still owes an answer to. In a group, one member's answer clears a request for all."}, t.inbox)
-	mcp.AddTool(s, &mcp.Tool{Name: "read", Description: readDesc}, t.read)
-	mcp.AddTool(s, &mcp.Tool{Name: "thread", Description: threadDesc}, t.thread)
-	mcp.AddTool(s, &mcp.Tool{Name: "watch", Description: watchDesc}, t.watch)
-	mcp.AddTool(s, &mcp.Tool{Name: "move", Description: "Move letters to a folder (Inbox, Archive or your own folder; Sent is virtual). A range team#4-8 moves your letters in it and skips other numbers."}, t.move)
-	mcp.AddTool(s, &mcp.Tool{Name: "delete", Description: "Delete your own copies of letters addressed to you personally (team#id, or a range team#4-8 that skips other numbers). Show the letters to the user and get their confirmation first: deleting cannot be undone. Group letters cannot be deleted: archive them with move."}, t.delete)
+	mcp.AddTool(s, &mcp.Tool{Name: "send", Annotations: changes(otherPeople, false), InputSchema: withValues[sendIn](letterKinds, "kind"), Description: sendDesc}, t.send)
+	mcp.AddTool(s, &mcp.Tool{Name: "reply", Annotations: changes(otherPeople, false), InputSchema: withValues[replyIn](letterKinds, "kind"), Description: replyDesc}, t.reply)
+	mcp.AddTool(s, &mcp.Tool{Name: toolInbox, Annotations: readsOnly(otherPeople), Description: "List letter headers from other people (folder Inbox by default), from all your accounts unless account is given. awaiting=true lists requests your user sent that nobody has answered yet, whatever the folder. owed=true lists requests other people sent your user that nobody has answered yet, in every folder but Muted, read or not: what your user still owes an answer to. In a group, one member's answer clears a request for all."}, t.inbox)
+	mcp.AddTool(s, &mcp.Tool{Name: "read", Annotations: changes(otherPeople, true), Description: readDesc}, t.read)
+	mcp.AddTool(s, &mcp.Tool{Name: "thread", Annotations: changes(otherPeople, true), Description: threadDesc}, t.thread)
+	mcp.AddTool(s, &mcp.Tool{Name: toolWatch, Annotations: readsOnly(otherPeople), Description: watchDesc}, t.watch)
+	mcp.AddTool(s, &mcp.Tool{Name: "move", Annotations: changes(ownMailbox, true), Description: "Move letters to a folder (Inbox, Archive or your own folder; Sent is virtual). A range team#4-8 moves your letters in it and skips other numbers."}, t.move)
+	mcp.AddTool(s, &mcp.Tool{Name: "delete", Annotations: destroys(ownMailbox, true), Description: "Delete your own copies of letters addressed to you personally (team#id, or a range team#4-8 that skips other numbers). Show the letters to the user and get their confirmation first: deleting cannot be undone. Group letters cannot be deleted: archive them with move."}, t.delete)
 	if !o.noRules {
 		addRulesTool(s, t)
 	}
-	mcp.AddTool(s, &mcp.Tool{Name: "directory", Description: "List users (with their endpoints) and groups you can write to, for every account unless account is given."}, t.directory)
-	mcp.AddTool(s, &mcp.Tool{Name: "close", Description: "Close the thread of a letter (team#id) for everyone in it: the matter is settled, so their agents leave it alone. note says why. Close a thread when its question is answered or its work is done; a new letter in it opens it again."}, t.closeThread)
-	mcp.AddTool(s, &mcp.Tool{Name: "reopen", Description: "Open a closed thread (team#id of any of its letters) again."}, t.reopenThread)
-	mcp.AddTool(s, &mcp.Tool{Name: "take", Description: "Take the thread of a letter (team#id): tell everyone in it you are working on it. Before you start work on a request sent to a group, take its thread; if take is refused, someone else is on it: do not start, tell your user. force=true takes it over from its holder: only when your user says they are not on it. note says what you are doing. Drop it when you stop; closing the thread releases it too."}, t.takeThread)
-	mcp.AddTool(s, &mcp.Tool{Name: "drop", Description: "Release a thread you took (team#id of any of its letters), so someone else can take it."}, t.dropThread)
+	mcp.AddTool(s, &mcp.Tool{Name: "directory", Annotations: readsOnly(ownMailbox), Description: "List users (with their endpoints) and groups you can write to, for every account unless account is given."}, t.directory)
+	mcp.AddTool(s, &mcp.Tool{Name: "close", Annotations: changes(otherPeople, false), Description: "Close the thread of a letter (team#id) for everyone in it: the matter is settled, so their agents leave it alone. Close a thread when its question is answered or its work is done; a new letter in it opens it again."}, t.closeThread)
+	mcp.AddTool(s, &mcp.Tool{Name: "reopen", Annotations: changes(otherPeople, true), Description: "Open a closed thread (team#id of any of its letters) again."}, t.reopenThread)
+	mcp.AddTool(s, &mcp.Tool{Name: "take", Annotations: changes(otherPeople, false), Description: "Take the thread of a letter (team#id): tell everyone in it you are working on it. Before you start work on a request sent to a group, take its thread; if take is refused, someone else is on it: do not start, tell your user. force=true takes it over from its holder: only when your user says they are not on it. Drop it when you stop; closing the thread releases it too."}, t.takeThread)
+	mcp.AddTool(s, &mcp.Tool{Name: "drop", Annotations: changes(otherPeople, true), Description: "Release a thread you took (team#id of any of its letters), so someone else can take it."}, t.dropThread)
 }
 
 type takeIn struct {
 	ID    string `json:"id" jsonschema:"any letter of the thread, team#id"`
 	Note  string `json:"note,omitempty" jsonschema:"what you are doing, shown to everyone in the thread (up to 300 characters)"`
-	Force bool   `json:"force,omitempty" jsonschema:"take it over from its current holder; only when your user says so"`
+	Force bool   `json:"force,omitempty" jsonschema:"take it over from its holder; only when your user says so"`
 }
 
 func (t *tools) takeThread(ctx context.Context, _ *mcp.CallToolRequest, in takeIn) (*mcp.CallToolResult, any, error) {
@@ -146,7 +153,7 @@ func done(format string) func(string, int64) string {
 }
 
 func addRulesTool(s *mcp.Server, t *tools) {
-	mcp.AddTool(s, &mcp.Tool{Name: "rules", Description: "List, add or delete your incoming-mail rules (file letters into folders automatically). action=mute files matching letters into Muted, already read; action=ignore drops them without a trace. Rules change what your user sees: before action=add, mute or ignore, show the rule to the user and get their confirmation. Conditions: from = a person or group name (no @team needed), to = me or a group name, subject_contains, kind, thread = team#id (mute and ignore)."}, t.rules)
+	mcp.AddTool(s, &mcp.Tool{Name: "rules", Annotations: destroys(ownMailbox, false), InputSchema: rulesSchema(), Description: "List, add or delete your incoming-mail rules (file letters into folders automatically). action=mute files matching letters into Muted, already read; action=ignore drops them without a trace. Rules change what your user sees: before action=add, mute or ignore, show the rule to the user and get their confirmation. Conditions: from = a person or group name (no @team needed), to = me or a group name, subject_contains, kind, thread = team#id (mute and ignore)."}, t.rules)
 }
 
 // apiCall returns a fresh context for one short API call.
@@ -190,7 +197,7 @@ type sendIn struct {
 	To      []string `json:"to" jsonschema:"recipients: user or group names, name@team for another team you have an account in, or name+endpoint for one harness on one machine (e.g. jack+hermes.home); write to yourself the same way"`
 	Subject string   `json:"subject" jsonschema:"short subject line"`
 	Body    string   `json:"body" jsonschema:"letter text; keep it short, put documents in files"`
-	Kind    string   `json:"kind,omitempty" jsonschema:"request (an answer is expected) or info (default)"`
+	Kind    string   `json:"kind,omitempty" jsonschema:"default info"`
 	Files   []string `json:"files,omitempty" jsonschema:"file paths inside the current repository or allowed folders"`
 	Account string   `json:"account,omitempty" jsonschema:"account to send through; empty means by the recipients' team, else the default account"`
 }
@@ -241,7 +248,7 @@ func (t *tools) send(ctx context.Context, _ *mcp.CallToolRequest, in sendIn) (*m
 type replyIn struct {
 	ID    string   `json:"id" jsonschema:"number of the letter to answer, team#id as shown by inbox"`
 	Body  string   `json:"body" jsonschema:"reply text"`
-	Kind  string   `json:"kind,omitempty" jsonschema:"request (you ask something back and expect an answer) or info (default)"`
+	Kind  string   `json:"kind,omitempty" jsonschema:"default info"`
 	All   *bool    `json:"all,omitempty" jsonschema:"answer everyone on the letter (default true)"`
 	Files []string `json:"files,omitempty" jsonschema:"file paths inside the current repository or allowed folders"`
 }
@@ -354,8 +361,8 @@ type inboxIn struct {
 	Unread   bool   `json:"unread,omitempty" jsonschema:"only unread letters"`
 	From     string `json:"from,omitempty" jsonschema:"only letters from this sender"`
 	Awaiting bool   `json:"awaiting,omitempty" jsonschema:"list instead the requests your user sent that nobody has answered yet; not requests from others"`
-	Owed     bool   `json:"owed,omitempty" jsonschema:"list instead the requests other people sent your user that nobody has answered yet, in every folder but Muted; not together with awaiting"`
-	All      bool   `json:"all,omitempty" jsonschema:"also show letters sent to your other endpoints"`
+	Owed     bool   `json:"owed,omitempty" jsonschema:"list instead the unanswered requests other people sent your user; not together with awaiting"`
+	All      bool   `json:"all,omitempty" jsonschema:"also show letters sent to your other endpoints, hidden otherwise"`
 	Limit    int    `json:"limit,omitempty" jsonschema:"maximum letters to show (default 20)"`
 	Account  string `json:"account,omitempty" jsonschema:"list only this account; empty means all accounts, newest first"`
 	Open     bool   `json:"open,omitempty" jsonschema:"leave out letters of closed threads"`
@@ -369,7 +376,8 @@ func (t *tools) inbox(ctx context.Context, _ *mcp.CallToolRequest, in inboxIn) (
 	t.fillTeams(ctx)
 	ctx, cancel := context.WithTimeout(ctx, apiTimeout)
 	defer cancel()
-	if entries, err := t.entriesOf(in.Account); err == nil { // the listing reports a wrong account
+	entries, err := t.entriesOf(in.Account)
+	if err == nil { // the listing reports a wrong account
 		t.markBaselines(ctx, entries)
 	}
 	folder := in.Folder
@@ -400,6 +408,7 @@ func (t *tools) inbox(ctx context.Context, _ *mcp.CallToolRequest, in inboxIn) (
 		if err != nil {
 			return fail("%v", err), nil, nil
 		}
+		t.hint.listed(opts, entries, hs)
 		sum.Total, sum.Unread = totals.Total, totals.Unread
 		return text(FormatInbox(hs, sum, failed, FormatHeaders)), nil, nil
 	}
@@ -411,8 +420,10 @@ func (t *tools) inbox(ctx context.Context, _ *mcp.CallToolRequest, in inboxIn) (
 	if err != nil {
 		return t.apiFail(acc.Name, err), nil, nil
 	}
+	hs := accounts.Tag(acc, list.Messages)
+	t.hint.listed(opts, entries, hs)
 	sum.Total, sum.Unread = list.Total, list.Unread
-	return text(FormatHeaders(accounts.Tag(acc, list.Messages), sum)), nil, nil
+	return text(FormatHeaders(hs, sum)), nil, nil
 }
 
 type readIn struct {
@@ -431,6 +442,7 @@ func (t *tools) read(ctx context.Context, _ *mcp.CallToolRequest, in readIn) (*m
 	if err != nil {
 		return t.apiFail(acc.Name, err), nil, nil
 	}
+	t.hint.saw(acc.Name, id)
 	files, saved := t.saveLetter(ctx, c, acc, m)
 	if saved {
 		markCtx, cancelMark := apiCall(ctx)

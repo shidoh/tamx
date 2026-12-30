@@ -32,6 +32,7 @@ func (t *tools) thread(ctx context.Context, _ *mcp.CallToolRequest, in threadIn)
 	if err != nil {
 		return t.apiFail(acc.Name, err), nil, nil
 	}
+	t.hint.saw(acc.Name, letterIDs(hs)...)
 	if in.Bodies && len(hs) > 0 {
 		return text(t.threadBodies(ctx, c, acc.Team, m, hs)), nil, nil
 	}
