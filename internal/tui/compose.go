@@ -13,17 +13,17 @@ import (
 	"github.com/shidoh/tamx/internal/api"
 	"github.com/shidoh/tamx/internal/client"
 	"github.com/shidoh/tamx/internal/mcpserver"
+	"github.com/shidoh/tamx/internal/model"
 	"github.com/shidoh/tamx/internal/safetext"
 )
 
 const (
-	// sendKind and sendClient are what a letter from the TUI is sent as, the same as from the CLI.
-	sendKind   = "info"
+	// sendClient is what a letter from the TUI is sent as, the same as from the CLI.
 	sendClient = "cli"
-	// composeHints is the last line of the screen while a letter is being written.
 	// maxErrorLines caps a send error on screen; its end, which says what to do, is kept.
 	maxErrorLines = 3
-	composeHints  = "ctrl+s send  ctrl+e editor  tab complete/next  shift+tab back  enter next/newline  esc discard"
+	// minBodyLines is the Body label and one line of text.
+	minBodyLines = 2
 )
 
 var errNoRecipient = errors.New("a recipient is required")
@@ -50,6 +50,8 @@ type composeForm struct {
 	// to and attach are comma-separated; body may hold several lines.
 	to, subject, body, attach string
 	field                     composeField
+	// kind says whether an answer is expected.
+	kind model.Kind
 	// reply is the letter answered, nil for a new letter; its recipients are not editable.
 	reply *replyTo
 	// startSubject is the subject the form opened with, so that only typing counts as a draft.
@@ -66,6 +68,8 @@ type composeForm struct {
 	sending, discarding, quitting bool
 	// err is why the last send or editor run failed.
 	err string
+	// draft is how the letter stands to the draft saved on disk.
+	draft draftState
 }
 
 // directoryMsg answers Directory for recipient completion.
@@ -84,9 +88,14 @@ type sentMsg struct {
 
 // newLetter opens the form for a new letter and loads the directory for completion.
 func (a app) newLetter() (app, tea.Cmd) {
-	a.compose = &composeForm{field: fieldTo}
+	a, look := a.openForm(composeForm{field: fieldTo, kind: model.KindInfo})
+	return a, tea.Batch(look, a.loadDirectory())
+}
+
+// loadDirectory asks for the recipients to complete.
+func (a app) loadDirectory() tea.Cmd {
 	mail, gen := a.mail(), a.gen
-	return a, func() tea.Msg {
+	return func() tea.Msg {
 		ctx, cancel := a.call()
 		defer cancel()
 		dir, err := mail.Directory(ctx)
@@ -96,7 +105,7 @@ func (a app) newLetter() (app, tea.Cmd) {
 
 // reply opens the form for a reply to the open letter, to everyone on it when all, else to its
 // sender; the recipients are shown, the server picks them.
-func (a app) reply(all bool) app {
+func (a app) reply(all bool) (app, tea.Cmd) {
 	m := a.open.msg
 	shown := []string{m.From}
 	if all {
@@ -107,9 +116,8 @@ func (a app) reply(all bool) app {
 		}
 	}
 	subject := mcpserver.ReplySubject(m.Subject)
-	a.compose = &composeForm{field: fieldBody, subject: subject, startSubject: subject,
-		reply: &replyTo{id: m.ID, all: all, shown: shown}}
-	return a
+	return a.openForm(composeForm{field: fieldBody, kind: model.KindInfo, subject: subject, startSubject: subject,
+		reply: &replyTo{id: m.ID, all: all, shown: shown}})
 }
 
 // onDirectory keeps the directory for completion.
@@ -128,23 +136,25 @@ func (a app) onDirectory(msg directoryMsg) app {
 	return a
 }
 
-// composeKey handles a key while the form is open; ctrl+c asks before it loses a letter.
+// composeKey handles a key while the form is open.
 func (a app) composeKey(msg tea.KeyPressMsg) (app, tea.Cmd) {
-	k := msg.String()
+	k := keyOf(msg)
 	c := *a.compose
-	if k == "ctrl+c" {
-		if c.quitting || !(c.sending || c.drafted()) {
-			return a, tea.Quit
-		}
-		c.quitting, c.discarding = true, false
+	switch {
+	case k == "ctrl+c":
+		return a.interruptLetter()
+	case c.draft.then != thenNothing:
+		return a, nil // the editor opens or the program ends in a moment
+	case c.quitting:
+		return a.quitKey(k)
+	case c.discarding:
+		return a.discardKey(k)
+	case c.draft.found != nil:
+		return a.restoreKey(k)
+	case c.draft.looking && k != "esc":
+		c.draft.early = append(slices.Clone(c.draft.early), msg)
 		a.compose = &c
 		return a, nil
-	}
-	switch {
-	case c.quitting:
-		return a.quitKey(keyOf(msg))
-	case c.discarding:
-		return a.discardKey(keyOf(msg))
 	case c.sending:
 		return a, nil
 	}
@@ -154,8 +164,7 @@ func (a app) composeKey(msg tea.KeyPressMsg) (app, tea.Cmd) {
 	switch k {
 	case "esc":
 		if !c.drafted() {
-			a.compose = nil
-			return a, nil
+			return a.closeForm()
 		}
 		c.discarding = true
 	case "ctrl+s":
@@ -163,7 +172,12 @@ func (a app) composeKey(msg tea.KeyPressMsg) (app, tea.Cmd) {
 		return a.sendLetter()
 	case "ctrl+e":
 		a.compose = &c
+		if c.draft.on && c.drafted() {
+			return a.saveDraft(thenEdit)
+		}
 		return a.editBody()
+	case "ctrl+r":
+		c.kind = c.otherKind()
 	case "tab":
 		c = c.tab()
 	case "shift+tab":
@@ -185,11 +199,46 @@ func (a app) composeKey(msg tea.KeyPressMsg) (app, tea.Cmd) {
 	return a, nil
 }
 
+// interruptLetter handles ctrl+c: with a letter in the form it asks before quitting, and saves
+// the draft meanwhile, so that the question tells whether it is kept. A second one quits, and a
+// third does not wait for the save.
+func (a app) interruptLetter() (app, tea.Cmd) {
+	c := *a.compose
+	switch {
+	case c.draft.then == thenQuit:
+		return a, tea.Quit
+	case c.quitting:
+		return a.quitLetter()
+	case !c.sending && !c.drafted():
+		if c.draft.on && c.draft.dirty { // the text deleted again may be on disk still
+			return a.saveDraft(thenQuit)
+		}
+		return a, tea.Quit
+	}
+	c.quitting, c.discarding, c.draft.then = true, false, thenNothing
+	a.compose = &c
+	if !c.draft.on {
+		return a, nil
+	}
+	return a.saveDraft(thenNothing)
+}
+
+// quitLetter quits, once the draft is saved if it can be.
+func (a app) quitLetter() (app, tea.Cmd) {
+	if !a.compose.keepsDraft() {
+		return a, tea.Quit
+	}
+	return a.saveDraft(thenQuit)
+}
+
+// keepsDraft tells whether the letter is on disk after quitting, as far as is known.
+func (c composeForm) keepsDraft() bool { return c.draft.on && !c.draft.failed }
+
 // discardKey answers Discard letter?: only y or Y closes the form; n, enter or esc go back to it.
 func (a app) discardKey(k string) (app, tea.Cmd) {
 	switch k {
 	case "y", "Y":
-		a.compose = nil
+		return a.closeForm()
 	case "n", "N", "enter", "esc":
 		c := *a.compose
 		c.discarding = false
@@ -198,12 +247,11 @@ func (a app) discardKey(k string) (app, tea.Cmd) {
 	return a, nil
 }
 
-// quitKey answers whether to quit and lose the letter: only y or Y quits; n, enter or esc go
-// back to the form.
+// quitKey answers whether to quit: only y or Y quits; n, enter or esc go back to the form.
 func (a app) quitKey(k string) (app, tea.Cmd) {
 	switch k {
 	case "y", "Y":
-		return a, tea.Quit
+		return a.quitLetter()
 	case "n", "N", "enter", "esc":
 		c := *a.compose
 		c.quitting = false
@@ -212,25 +260,34 @@ func (a app) quitKey(k string) (app, tea.Cmd) {
 	return a, nil
 }
 
-// question is what the form asks on the status line, empty when nothing.
-func (c composeForm) question() string {
+// question is what the form asks on the status line, w cells wide; empty when nothing.
+func (c composeForm) question(w int) string {
 	switch {
 	case c.quitting && c.sending:
 		return "Letter is still being sent. Quit anyway? y/N"
+	case c.quitting && c.keepsDraft():
+		return "Quit? The letter is kept as a draft. y/N"
 	case c.quitting:
-		return "Quit and discard letter? y/N"
+		return "Draft not saved. Quit and lose it? y/N"
 	case c.discarding:
 		return "Discard letter? y/N"
+	case c.draft.found != nil:
+		return aboutDraft(`Restore the saved draft "`, c.draft.found.Subject, `"? y/N`, w)
 	}
 	return ""
 }
 
 // onPaste adds pasted text to the field with focus; a one-line field gets it as one line.
 func (a app) onPaste(msg tea.PasteMsg) app {
-	if a.compose == nil || a.compose.sending || a.compose.question() != "" {
+	if a.compose == nil || a.compose.sending || a.compose.draft.then != thenNothing || a.compose.question(0) != "" {
 		return a
 	}
 	c := *a.compose
+	if c.draft.looking {
+		c.draft.early = append(slices.Clone(c.draft.early), msg)
+		a.compose = &c
+		return a
+	}
 	text := msg.Content
 	if c.field != fieldBody {
 		text = strings.Join(strings.Fields(text), " ")
@@ -244,6 +301,28 @@ func (a app) onPaste(msg tea.PasteMsg) app {
 // drafted tells whether anything was typed.
 func (c composeForm) drafted() bool {
 	return c.to != "" || c.subject != c.startSubject || c.body != "" || c.attach != ""
+}
+
+// otherKind is the kind ctrl+r switches to.
+func (c composeForm) otherKind() model.Kind {
+	if c.kind == model.KindRequest {
+		return model.KindInfo
+	}
+	return model.KindRequest
+}
+
+// kindLine names the kind of the letter and what it asks of the reader.
+func (c composeForm) kindLine() string {
+	meaning := "no answer needed"
+	if c.kind == model.KindRequest {
+		meaning = "an answer is expected"
+	}
+	return "  Kind: " + string(c.kind) + ", " + meaning + "  (ctrl+r: " + string(c.otherKind()) + ")"
+}
+
+// hints is the last line of the screen while a letter is being written.
+func (c composeForm) hints() string {
+	return "ctrl+s send " + string(c.kind) + "  ctrl+r kind  ctrl+e editor  tab complete/next  shift+tab back  enter next/newline  esc discard"
 }
 
 // fields are the editable fields in order; a reply has no To.
@@ -353,7 +432,7 @@ func (c composeForm) candidates() []string {
 // refuse anyway.
 func (c composeForm) request() (api.SendRequest, []string, error) {
 	files := splitList(c.attach)
-	r := api.SendRequest{Subject: c.subject, Body: c.body, Kind: sendKind, Client: sendClient}
+	r := api.SendRequest{Subject: c.subject, Body: c.body, Kind: string(c.kind), Client: sendClient}
 	if c.reply != nil {
 		id := c.reply.id
 		r.InReplyTo, r.ReplyAll = &id, c.reply.all
@@ -393,7 +472,7 @@ func (a app) sendLetter() (app, tea.Cmd) {
 	c.sending, c.err = true, ""
 	a.compose = &c
 	mail, parent, gen := a.mail(), a.opts.Context, a.gen
-	return a, func() tea.Msg {
+	deliver := func() tea.Msg {
 		atts, err := uploadFiles(parent, mail, files)
 		if err != nil {
 			return sentMsg{gen: gen, err: err}
@@ -402,6 +481,11 @@ func (a app) sendLetter() (app, tea.Cmd) {
 		ref, err := mail.SendRetry(parent, apiTimeout, req)
 		return sentMsg{gen: gen, ref: ref, err: err}
 	}
+	if !c.draft.on {
+		return a, deliver
+	}
+	a, save := a.saveDraft(thenNothing) // the outcome may stay unknown
+	return a, tea.Batch(save, deliver)
 }
 
 // uploadFiles uploads the files within the server's attachment size, as the CLI does.
@@ -438,9 +522,10 @@ func (a app) onSent(msg sentMsg) (app, tea.Cmd) {
 		a.compose = &c
 		return a, nil
 	}
-	a.compose = nil
+	a, remove := a.closeForm()
 	a.notice = safetext.Line("Sent "+mcpserver.Ref(a.team(), msg.ref.ID), maxStatusRunes)
-	return a.reload()
+	a, load := a.reload()
+	return a, tea.Batch(remove, load)
 }
 
 // sendStatus is why a send failed as one safe line, kept whole: a "delivery status unknown"
@@ -470,6 +555,9 @@ func (a app) composePane(w, h int) string {
 	status = status[max(len(status)-rows, 0):]
 	room := rows - len(status)
 	head := c.headLines()
+	if len(head)+minBodyLines < room { // else the hints alone name the kind
+		head = append(head, c.kindLine())
+	}
 	head = head[:min(len(head), room)]
 	room -= len(head)
 	lines := slices.Concat(head, status)
@@ -491,6 +579,10 @@ func (c composeForm) statusLines(w int) []string {
 	switch {
 	case c.sending:
 		return []string{"sending…"}
+	case c.draft.looking && len(c.draft.early) > 0:
+		return []string{"looking for a saved draft…"}
+	case c.draft.then != thenNothing:
+		return []string{"saving the draft…"}
 	case c.err != "":
 		lines := wrapLines("not sent: "+safetext.Line(c.err, 0), w)
 		return lines[max(len(lines)-maxErrorLines, 0):]

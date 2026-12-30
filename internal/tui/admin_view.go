@@ -46,7 +46,7 @@ func (a app) tabBar() string {
 func (a app) hints() string {
 	switch {
 	case a.compose != nil:
-		return composeHints
+		return a.compose.hints()
 	case a.tab == tabMail && a.isAdmin():
 		return mailTabHint + adminShortHints
 	case a.tab == tabMail:

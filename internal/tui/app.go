@@ -15,6 +15,7 @@ import (
 
 	"github.com/shidoh/tamx/internal/api"
 	"github.com/shidoh/tamx/internal/human"
+	"github.com/shidoh/tamx/internal/localstore"
 	"github.com/shidoh/tamx/internal/safetext"
 )
 
@@ -120,6 +121,8 @@ type app struct {
 	prompt *prompt
 	// compose is the letter being written, nil when none; it takes every key while open.
 	compose *composeForm
+	// drafts keeps the unfinished letters on disk, nil when there is no folder for them.
+	drafts *localstore.Drafts
 	// notice tells how the last thing done went (a letter sent); the next key clears it.
 	notice string
 	// execProcess runs the editor with the terminal handed over: tea.ExecProcess.
@@ -160,13 +163,20 @@ func New(o Options) tea.Model {
 	if o.Getenv == nil {
 		o.Getenv = os.Getenv
 	}
+	if o.DraftDelay == 0 {
+		o.DraftDelay = DefaultDraftDelay
+	}
+	var drafts *localstore.Drafts
+	if o.DraftDir != "" {
+		drafts = localstore.NewDrafts(o.DraftDir)
+	}
 	start := o.StartFolder
 	if start == "" {
 		start = threadsView
 	}
 	// Init loads the folder and, after the rules, every counter.
 	return app{opts: o, folder: start, folderAt: start, loading: true, counting: true,
-		meLoading: true, execProcess: tea.ExecProcess}
+		meLoading: true, execProcess: tea.ExecProcess, drafts: drafts}
 }
 
 // Run shows the TUI until the person quits or ctx is cancelled.
@@ -175,7 +185,8 @@ func Run(ctx context.Context, o Options) error {
 		return errors.New("no accounts configured")
 	}
 	o.Context = ctx
-	_, err := tea.NewProgram(New(o), tea.WithContext(ctx)).Run()
+	final, err := tea.NewProgram(New(o), tea.WithContext(ctx)).Run()
+	keepLetter(final)
 	return err
 }
 
@@ -238,6 +249,14 @@ func msgGen(msg tea.Msg) (gen int, ok bool) {
 		return m.gen, true
 	case watchStartMsg:
 		return m.gen, true
+	case draftFoundMsg:
+		return m.gen, true
+	case draftTickMsg:
+		return m.gen, true
+	case draftSavedMsg:
+		return m.gen, true
+	case draftRemovedMsg:
+		return m.gen, true
 	}
 	return 0, false
 }
@@ -250,6 +269,7 @@ func (a app) switchAccount() (app, tea.Cmd) {
 	next.cur, next.gen = (a.cur+1)%len(a.opts.Accounts), a.gen+1
 	next.width, next.height, next.execProcess = a.width, a.height, a.execProcess
 	next.loadSeq = a.loadSeq + 1
+	next.drafts = a.drafts // one store, so that file work of the previous account keeps its order
 	return next, tea.Batch(next.loadMe(), next.loadRules(), next.loadView(), next.nextWatch())
 }
 
@@ -271,6 +291,7 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		me := msg.me
 		a.me, a.status = &me, ""
+		return a.lookForDraft()
 	case rulesMsg:
 		return a.onRules(msg)
 	case listLoadedMsg:
@@ -297,12 +318,20 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case adminDoneMsg:
 		return a.onAdminDone(msg)
 	case editedMsg:
-		return a.onEdited(msg), nil
+		return a.letterUpdate(func(a app) (app, tea.Cmd) { return a.onEdited(msg), nil })
+	case draftFoundMsg:
+		return a.onDraftFound(msg)
+	case draftTickMsg:
+		return a.onDraftTick(msg)
+	case draftSavedMsg:
+		return a.onDraftSaved(msg)
+	case draftRemovedMsg:
+		return a.onDraftRemoved(msg), nil
 	case tea.PasteMsg:
 		if a.prompt != nil && a.prompt.kind == promptSearch && a.compose == nil {
 			return a.onSearchPaste(msg), nil
 		}
-		return a.onPaste(msg), nil
+		return a.letterUpdate(func(a app) (app, tea.Cmd) { return a.onPaste(msg), nil })
 	case tickMsg:
 		return a.onTick()
 	case watchMsg:
@@ -321,7 +350,7 @@ func (a app) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	k := keyOf(msg)
 	a.notice, a.actionConn = "", ""
 	if a.compose != nil {
-		return a.composeKey(msg)
+		return a.letterUpdate(func(a app) (app, tea.Cmd) { return a.composeKey(msg) })
 	}
 	if a.prompt != nil {
 		return a.promptKey(msg)
@@ -350,7 +379,7 @@ func (a app) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		a.prompt = &prompt{kind: promptSearch}
 		return a, nil
 	case (k == "r" || k == "R") && a.open != nil:
-		return a.reply(k == "r"), nil
+		return a.reply(k == "r")
 	case (k == "t" || (k == "enter" && a.focus == focusList)) && a.folder == threadsView:
 		return a.openThreadAt(a.cursor)
 	case k == "t":
@@ -499,8 +528,10 @@ func (a app) mainHeights(h int) (list, letter int) {
 // statusLine joins what went wrong: the account's /me, then the last list load, then the
 // last count, the same failure shown once.
 func (a app) statusLine() string {
-	if a.compose != nil && a.compose.question() != "" {
-		return a.compose.question()
+	if a.compose != nil {
+		if q := a.compose.question(a.lineWidth()); q != "" {
+			return q
+		}
 	}
 	if a.prompt != nil {
 		return a.promptLine()
