@@ -277,8 +277,11 @@ const takenByExpr = `(SELECT ` + holderExpr + ` FROM thread_claims tc JOIN users
 const holderExpr = `tu.name || CASE WHEN tc.endpoint<>'' THEN '+' || tc.endpoint ELSE '' END`
 
 // listCols is the column list every listing selects, in the order listMessages scans it;
-// the two %s are the is_read and folder expressions.
-var listCols = `SELECT m.id, m.thread_id, ` + fromExpr("su") + `, m.subject, m.kind, %s AS is_read, %s AS folder,
+// the three %s are the id, is_read and folder expressions. allFoldersSQL joins two listings with
+// UNION ALL, and SQLite takes each branch in index order only when both give a column the same
+// type affinity (a bare literal has none) and the id is the column the branch's index is on;
+// otherwise it builds the whole result and sorts it.
+var listCols = `SELECT %s AS id, m.thread_id, ` + fromExpr("su") + `, m.subject, m.kind, %s AS is_read, %s AS folder,
 		(SELECT COUNT(*) FROM attachments a WHERE a.message_id=m.id), m.created_at, m.recipients_json,
 		m.in_reply_to, ` + closedExpr + ` AS closed, ` + takenByExpr + ` AS taken_by
 		FROM messages m JOIN users su ON su.id=m.sender_id `
@@ -328,7 +331,7 @@ func allFoldersSQL(userID int64, q store.ListQuery) (string, []any) {
 // sentSQL lists the letters the user sent, or with q.Awaiting his requests awaiting an answer.
 func sentSQL(userID int64, q store.ListQuery) (string, []any) {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, listCols, "1", `'`+model.FolderSent+`'`)
+	fmt.Fprintf(&sb, listCols, "m.id", "CAST(1 AS INTEGER)", `CAST('`+model.FolderSent+`' AS TEXT)`)
 	sb.WriteString(`WHERE m.sender_id=?`)
 	args := []any{userID}
 	if q.Awaiting {
@@ -344,7 +347,7 @@ func sentSQL(userID int64, q store.ListQuery) (string, []any) {
 // deliveriesSQL lists the user's deliveries in folder, or in every folder when folder is "".
 func deliveriesSQL(userID int64, q store.ListQuery, folder string) (string, []any) {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, listCols, "dl.is_read", "dl.folder")
+	fmt.Fprintf(&sb, listCols, "dl.message_id", "dl.is_read", "dl.folder")
 	sb.WriteString(`JOIN deliveries dl ON dl.message_id=m.id WHERE dl.user_id=?`)
 	args := []any{userID}
 	if folder != "" {
@@ -450,7 +453,7 @@ func (d *DB) ListMessages(ctx context.Context, userID int64, q store.ListQuery) 
 // ListMessagesCounted lists as ListMessages and counts as CountMessages do, in one transaction:
 // the counts describe the same state of the mailbox as the letters listed.
 func (d *DB) ListMessagesCounted(ctx context.Context, userID int64, q store.ListQuery) (hs []store.Header, total, unread int, err error) {
-	err = d.inTx(ctx, func(tx *sql.Tx) error {
+	err = d.inReadTx(ctx, func(tx *sql.Tx) error {
 		var err error
 		if hs, err = listMessages(ctx, tx, userID, q); err != nil {
 			return err
@@ -661,7 +664,6 @@ func (d *DB) HasAttachmentAccess(ctx context.Context, userID int64, sha string) 
 // *store.StorageQuotaError. An upload he already has a record of is always accepted.
 func (d *DB) ClaimBlobUpload(ctx context.Context, userID int64, sha string, size int64, limits store.UploadLimits) error {
 	err := d.inTx(ctx, func(tx *sql.Tx) error {
-		// The insert comes first so that the transaction takes the write lock before it reads.
 		res, err := tx.ExecContext(ctx,
 			`INSERT OR IGNORE INTO blob_uploads (user_id, sha256, created_at, size) VALUES (?, ?, ?, ?)`,
 			userID, sha, time.Now().UTC().Format(time.RFC3339), size)
@@ -772,22 +774,33 @@ func (d *DB) ForgetUploadsBefore(ctx context.Context, cutoff time.Time) (int64, 
 	return res.RowsAffected()
 }
 
+// blobUsedExpr says whether a letter carries a blob or an upload record of it is left; it takes the sha twice.
+const blobUsedExpr = `(EXISTS (SELECT 1 FROM attachments WHERE sha256=?) OR EXISTS (SELECT 1 FROM blob_uploads WHERE sha256=?))`
+
 // ForgetBlobUploads drops the upload records of the blob sha made before cutoff, whoever
 // holds them and whether or not a letter carries the blob. When then no letter carries it
 // and no upload record is left, it calls remove (inside the transaction, so that no new
-// record can slip in between) and reports true.
+// record can slip in between) and reports true. A blob in use with no record to drop costs
+// only a read.
 func (d *DB) ForgetBlobUploads(ctx context.Context, sha string, cutoff time.Time, remove func() error) (bool, error) {
+	before := cutoff.UTC().Format(time.RFC3339)
+	// This read only decides whether to open a write transaction, never whether to remove: the
+	// transaction asks again. A blob that falls out of use right after it waits for the next gc.
+	var idle bool
+	if err := d.sql.QueryRowContext(ctx, `SELECT `+blobUsedExpr+`
+		AND NOT EXISTS (SELECT 1 FROM blob_uploads WHERE sha256=? AND created_at<=?)`, sha, sha, sha, before).Scan(&idle); err != nil {
+		return false, fmt.Errorf("forget blob %s: %w", sha, err)
+	}
+	if idle {
+		return false, nil
+	}
 	var removed bool
 	err := d.inTx(ctx, func(tx *sql.Tx) error {
-		// The delete comes first so that the transaction takes the write lock before it reads.
-		if _, err := tx.ExecContext(ctx, `DELETE FROM blob_uploads WHERE sha256=? AND created_at<=?`,
-			sha, cutoff.UTC().Format(time.RFC3339)); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM blob_uploads WHERE sha256=? AND created_at<=?`, sha, before); err != nil {
 			return err
 		}
 		var used bool
-		if err := tx.QueryRowContext(ctx,
-			`SELECT EXISTS (SELECT 1 FROM attachments WHERE sha256=?)
-			     OR EXISTS (SELECT 1 FROM blob_uploads WHERE sha256=?)`, sha, sha).Scan(&used); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT `+blobUsedExpr, sha, sha).Scan(&used); err != nil {
 			return err
 		}
 		if used {

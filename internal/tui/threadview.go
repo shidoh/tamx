@@ -22,6 +22,8 @@ type threadView struct {
 	subject    string
 	from       string
 	fromCursor int
+	// fromID is the letter (or thread) that was under the cursor there.
+	fromID int64
 }
 
 // threadOpenedMsg answers t: the letters of thread id, at being the letter t was pressed on.
@@ -55,7 +57,9 @@ func (a app) onThreadOpened(msg threadOpenedMsg) app {
 		a.actionConn = "thread not shown: " + safetext.Line(msg.err.Error(), maxStatusRunes)
 		return a
 	}
-	a.threadView = &threadView{id: msg.id, subject: threadSubject(msg.id, msg.letters), from: a.folder, fromCursor: a.cursor}
+	a.threadView = &threadView{id: msg.id, subject: threadSubject(msg.id, msg.letters), from: a.folder,
+		fromCursor: a.cursor, fromID: a.cursorID()}
+	a.returnTo = 0
 	a.folder = threadFolder
 	a = a.showThreadLetters(msg.letters)
 	a.cursor = max(a.listIndex(msg.at), 0)
@@ -75,12 +79,12 @@ func (a app) showThreadLetters(letters []api.Header) app {
 	return a
 }
 
-// leaveThread goes back to the folder the thread was opened from, the cursor where it was.
+// leaveThread goes back to the folder the thread was opened from, the cursor on the letter it was on.
 func (a app) leaveThread() (app, tea.Cmd) {
 	tv := a.threadView
 	a.threadView = nil
 	a.folder = tv.from
-	a.list, a.cursor = api.MessageList{}, tv.fromCursor
+	a.list, a.cursor, a.returnTo = api.MessageList{}, tv.fromCursor, tv.fromID
 	a.loaded, a.maxID, a.fresh = false, 0, nil
 	a = a.startLoad()
 	return a, a.loadView()

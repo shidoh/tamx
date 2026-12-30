@@ -77,6 +77,7 @@ func TestOpeningClearsNewMark(t *testing.T) {
 	m, _ = send(t, m, tickMsg{})
 	require.True(t, m.(app).fresh[4])
 
+	m, _ = send(t, m, tea.KeyPressMsg{Code: tea.KeyUp}) // the cursor stayed on letter 3
 	m, _ = send(t, m, enterKey)
 
 	require.False(t, m.(app).fresh[4])

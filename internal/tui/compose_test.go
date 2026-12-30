@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -21,10 +22,14 @@ var (
 	shiftTabKey = tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
 	ctrlS       = tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}
 	ctrlE       = tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl}
+	ctrlC       = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 )
 
 // fakeEditorEnv names the file the test binary edits when it runs as the editor.
 const fakeEditorEnv = "TAMX_FAKE_EDITOR_FILE"
+
+// fakeEditorExitEnv is the status the fake editor exits with after saving, 0 when unset.
+const fakeEditorExitEnv = "TAMX_FAKE_EDITOR_EXIT"
 
 // TestMain lets the test binary stand in for the editor of TestEditorRoundTrip: run with
 // fakeEditorEnv naming a file, it expects the draft "draft" there and replaces it with "hello".
@@ -43,7 +48,8 @@ func fakeEditor(path string) int {
 	if err := os.WriteFile(path, []byte("hello"), 0o600); err != nil {
 		return 1
 	}
-	return 0
+	status, _ := strconv.Atoi(os.Getenv(fakeEditorExitEnv)) // unset: 0
+	return status
 }
 
 // composeMailbox has twoLetters, a directory and a send answer.
@@ -438,6 +444,104 @@ func TestSendErrorStaysVisibleOnShortTerminals(t *testing.T) {
 			if h >= 12 {
 				require.Contains(t, view, "Body:")
 			}
+		})
+	}
+}
+
+const quitDraftQuestion = "Quit and discard letter? y/N"
+
+// quits tells whether cmd ends the program.
+func quits(cmd tea.Cmd) bool {
+	if cmd == nil {
+		return false
+	}
+	_, ok := cmd().(tea.QuitMsg)
+	return ok
+}
+
+func TestComposeCtrlCAsksBeforeLosingDraft(t *testing.T) {
+	m := start(t, New(samOptions(composeMailbox())))
+	m = compose(t, m, "jack", "Deploy", "", "done")
+
+	m, cmd := m.Update(ctrlC)
+	require.False(t, quits(cmd))
+	require.Contains(t, m.View().Content, quitDraftQuestion)
+
+	m, _ = m.Update(key('x'))
+	m, _ = m.Update(tea.PasteMsg{Content: "pasted"})
+	require.Contains(t, m.View().Content, quitDraftQuestion, "other keys leave the question open")
+
+	for _, no := range []tea.KeyPressMsg{key('n'), key('N'), enterKey, escKey} {
+		m, cmd = m.Update(no)
+		require.False(t, quits(cmd))
+		require.NotContains(t, m.View().Content, quitDraftQuestion)
+		require.Equal(t, "done", m.(app).compose.body)
+		m, _ = m.Update(ctrlC)
+	}
+
+	for _, yes := range []tea.KeyPressMsg{key('y'), key('Y'), key('н'), ctrlC} {
+		_, cmd = m.Update(yes)
+		require.True(t, quits(cmd), "%s", yes)
+	}
+}
+
+func TestComposeCtrlCQuitsEmptyFormAtOnce(t *testing.T) {
+	m := start(t, New(samOptions(composeMailbox())))
+	m, _ = send(t, m, key('c'))
+	_, cmd := m.Update(ctrlC)
+	require.True(t, quits(cmd))
+
+	m, _ = send(t, m, escKey)
+	m, _ = send(t, m, enterKey)
+	m, _ = send(t, m, key('r'))
+	_, cmd = m.Update(ctrlC)
+	require.True(t, quits(cmd), "the prefilled subject of a reply is not typing")
+}
+
+func TestComposeCtrlCOverDiscardQuestionAsksToQuit(t *testing.T) {
+	m := start(t, New(samOptions(composeMailbox())))
+	m = compose(t, m, "jack", "Deploy", "", "done")
+	m, _ = send(t, m, escKey)
+
+	m, cmd := m.Update(ctrlC)
+	require.False(t, quits(cmd))
+	require.Contains(t, m.View().Content, quitDraftQuestion)
+
+	m, _ = send(t, m, key('n'))
+	require.Equal(t, "done", m.(app).compose.body)
+	require.NotContains(t, m.View().Content, "y/N", "no goes back to the draft, not to the other question")
+}
+
+func TestComposeCtrlCWhileSending(t *testing.T) {
+	const question = "Letter is still being sent. Quit anyway? y/N"
+	for name, sendErr := range map[string]error{"sent": nil, "failed": unknownDelivery()} {
+		t.Run(name, func(t *testing.T) {
+			mail := composeMailbox()
+			mail.sendErr = sendErr
+			m := start(t, New(samOptions(mail)))
+			m = compose(t, m, "jack", "Deploy", "", "done")
+			m, sending := m.Update(ctrlS)
+
+			m, cmd := m.Update(ctrlC)
+			require.False(t, quits(cmd))
+			require.Contains(t, m.View().Content, question)
+			_, cmd = m.Update(ctrlC)
+			require.True(t, quits(cmd))
+			m, _ = m.Update(key('n'))
+			require.NotContains(t, m.View().Content, question)
+			require.True(t, m.(app).compose.sending, "no lets the letter go on")
+			m, _ = m.Update(ctrlC)
+
+			m, _ = drive(t, m, sending) // the answer comes while the question is open
+
+			if sendErr == nil {
+				require.Nil(t, m.(app).compose)
+				require.Contains(t, m.View().Content, "Sent acme#7")
+				require.NotContains(t, m.View().Content, "y/N")
+				return
+			}
+			require.Equal(t, "done", m.(app).compose.body)
+			require.Contains(t, m.View().Content, quitDraftQuestion, "the letter is a draft again")
 		})
 	}
 }

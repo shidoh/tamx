@@ -99,7 +99,7 @@ func TestDeleteOwnCopyKeepsLetterAcrossPoll(t *testing.T) {
 		)
 	})
 	m, _ = send(t, m, tickMsg{})
-	require.Equal(t, int64(9), m.(app).list.Messages[m.(app).cursor].ID, "the new letter is under the cursor now")
+	require.Equal(t, int64(4), m.(app).list.Messages[m.(app).cursor].ID, "the cursor stays on its letter")
 	require.Contains(t, m.View().Content, "Delete this letter? y/N")
 
 	_, _ = send(t, m, key('y'))
