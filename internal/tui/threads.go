@@ -87,6 +87,7 @@ func (a app) openThreadAt(i int) (app, tea.Cmd) {
 		return a, nil
 	}
 	t := a.threads[i]
+	a.viewSeq++
 	mail, gen, view := a.mail(), a.gen, a.viewSeq
 	return a, func() tea.Msg {
 		ctx, cancel := a.call()

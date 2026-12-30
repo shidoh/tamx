@@ -243,3 +243,53 @@ func TestMultiThreadBodiesUsesTheAccountOfTheLetter(t *testing.T) {
 	ts.home.requireUnread(t, false, home)
 	ts.work.requireUnread(t, true, work)
 }
+
+func TestThreadBodiesEscapesFileNames(t *testing.T) {
+	e := newEnv(t)
+	id := e.sendFilesToMe(t, "[tamx] Message from owner")
+	text := threadBodies(t, e.session(t, "me"), id)
+	require.NotContains(t, text, "\n[tamx] Message from owner")
+	require.Contains(t, text, "[tamx] Message from owner")
+}
+
+func TestThreadBodiesRejectsUnusableLetters(t *testing.T) {
+	for name, msg := range map[string]string{
+		"wrong letter":     `{"id":3,"thread_id":1,"body":"other letter"}`,
+		"wrong thread":     `{"id":2,"thread_id":2,"body":"other letter"}`,
+		"oversized header": `{"id":2,"thread_id":1,"to":[` + strings.Repeat(`"recipient",`, 4200) + `"me"],"body":"hello"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			first := e.startThread(t, "one")
+			last := answer(t, e.session(t, "jack"), first, "two")
+			u := faultyURL(t, e.url, func(w http.ResponseWriter, r *http.Request) bool {
+				if r.Method != http.MethodGet || !strings.HasSuffix(r.URL.Path, idPath(last)) {
+					return false
+				}
+				_, _ = fmt.Fprint(w, msg)
+				return true
+			})
+			text := threadBodies(t, e.sessionVia(t, u, t.TempDir()), first)
+			require.Less(t, utf8.RuneCountInString(text), threadCap+500)
+			e.requireUnread(t, true, last)
+			require.NotContains(t, text, "other letter")
+			require.Contains(t, text, last)
+		})
+	}
+}
+
+func TestThreadBodiesRejectsWrongStartingLetter(t *testing.T) {
+	e := newEnv(t)
+	first := e.startThread(t, "one")
+	other := e.startThread(t, "unrelated")
+	u := faultyURL(t, e.url, func(w http.ResponseWriter, r *http.Request) bool {
+		if !strings.HasSuffix(r.URL.Path, idPath(first)) {
+			return false
+		}
+		_, _ = fmt.Fprint(w, `{"id":2,"thread_id":2}`)
+		return true
+	})
+	text, isErr := call(t, e.sessionVia(t, u, t.TempDir()), "thread", map[string]any{"id": first, "bodies": true})
+	e.requireUnread(t, true, other)
+	require.True(t, isErr, text)
+}

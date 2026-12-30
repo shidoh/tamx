@@ -241,6 +241,8 @@ func msgGen(msg tea.Msg) (gen int, ok bool) {
 		return m.gen, true
 	case sentMsg:
 		return m.gen, true
+	case editedMsg:
+		return m.gen, true
 	case adminLoadedMsg:
 		return m.gen, true
 	case adminDoneMsg:

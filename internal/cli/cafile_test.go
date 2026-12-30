@@ -154,6 +154,20 @@ func TestLoginToAnotherServerDropsTheSavedCAFile(t *testing.T) {
 		": it was saved for "+old.url+"; pass --ca-file if the new server needs it\n")
 }
 
+func TestLoginPreservesEscapedSlashWhenComparingCAFileScope(t *testing.T) {
+	e := newEnv(t)
+	ca := tlsEnv(t, e)
+	root := e.url
+	e.url += "/%2F"
+	path := saveTLS(t, e, "me", ca)
+
+	_, stderr, code := runWith(t, cli.Deps{ConfigPath: path}, "login", "--server", root, "--token", e.tokens["me"], "--replace")
+
+	require.Equal(t, 1, code)
+	require.Contains(t, stderr, "certificate")
+	require.Equal(t, e.url, savedAccounts(t, path)[0].ServerURL)
+}
+
 // The CA that verifies the new server follows the same rule: the saved one is not trusted for it.
 func TestLoginToAnotherServerDoesNotTrustTheSavedCAFile(t *testing.T) {
 	e := newEnv(t)

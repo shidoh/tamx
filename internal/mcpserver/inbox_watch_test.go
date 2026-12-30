@@ -237,3 +237,35 @@ func TestInboxLeavesWatchCursorsAlone(t *testing.T) {
 	require.Contains(t, text, "jack: second")
 	require.NotContains(t, text, "jack: first")
 }
+
+func TestWatchAfterLateOrFailedInboxPosition(t *testing.T) {
+	for _, name := range []string{"late", "failed"} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			release := make(chan struct{})
+			var started atomic.Bool
+			me := e.sessionVia(t, faultyURL(t, e.url, func(w http.ResponseWriter, r *http.Request) bool {
+				if !isWatch(r) || started.Swap(true) {
+					return false
+				}
+				if name == "failed" {
+					http.Error(w, "unavailable", http.StatusBadGateway)
+					return true
+				}
+				select {
+				case <-release:
+				case <-r.Context().Done():
+				}
+				return false
+			}), t.TempDir())
+			e.sendToMe(t, "old")
+			list, _ := call(t, me, "inbox", map[string]any{"folder": "Archive"})
+			between := e.sendToMe(t, "between")
+			close(release)
+			require.NotContains(t, list, between)
+			text, _ := call(t, me, "watch", map[string]any{"timeout_seconds": 0})
+			require.Contains(t, text, "jack: between")
+			require.NotContains(t, text, "jack: old")
+		})
+	}
+}

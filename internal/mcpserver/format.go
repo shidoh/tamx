@@ -272,7 +272,7 @@ func attachmentList(m api.Message) string {
 	var b strings.Builder
 	b.WriteString("Files:\n")
 	for _, a := range m.Attachments {
-		fmt.Fprintf(&b, "%s (%d bytes)\n", clean(a.Name), a.Size)
+		fmt.Fprintf(&b, "%s (%d bytes)\n", escapeBody(clean(a.Name)), a.Size)
 	}
 	return b.String()
 }

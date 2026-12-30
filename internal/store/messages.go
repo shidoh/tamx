@@ -77,6 +77,9 @@ type NewMessage struct {
 	// IdempotencyKey, when set, makes a repeat of the send within IdempotencyWindow return
 	// the letter stored the first time instead of a new one.
 	IdempotencyKey string
+	// CheckAttachment, if set, checks that gc has not removed the file since
+	// validation. It runs under the write lock and must not call the store.
+	CheckAttachment func(model.Attachment) error
 }
 
 // IdempotencyWindow is how long a send key is remembered.

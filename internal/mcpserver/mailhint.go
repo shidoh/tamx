@@ -109,9 +109,9 @@ func (h *mailHint) saw(account string, ids ...int64) {
 	h.mail[account] = s
 }
 
-// after is the state once the letters up to upTo are no news and nothing is left to announce.
+// after keeps the check results beyond upTo: a limited watch may only show the oldest ones.
 func (s mailState) after(upTo int64) mailState {
-	out := mailState{upTo: max(s.upTo, upTo), shown: map[int64]bool{}}
+	out := mailState{upTo: max(s.upTo, upTo), shown: map[int64]bool{}, found: s.found, more: s.more}
 	for id := range s.shown {
 		if id > out.upTo {
 			out.shown[id] = true

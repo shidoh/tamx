@@ -17,6 +17,8 @@ const draftPattern = "tamx-letter-*.txt"
 // editedMsg carries the body back from the editor; keepBody tells that there is none and the
 // form keeps its own.
 type editedMsg struct {
+	gen      int
+	letter   int64
 	body     string
 	keepBody bool
 	err      error
@@ -32,7 +34,12 @@ func (a app) editBody() (app, tea.Cmd) {
 		a.compose = &c
 		return a, nil
 	}
-	return a, a.execProcess(a.editor(path), func(err error) tea.Msg { return readDraft(path, err) })
+	gen, letter := a.gen, a.compose.draft.letter
+	return a, a.execProcess(a.editor(path), func(err error) tea.Msg {
+		msg := readDraft(path, err)
+		msg.gen, msg.letter = gen, letter
+		return msg
+	})
 }
 
 // writeDraft saves body to a new temporary file, which only its owner can read.
@@ -82,7 +89,7 @@ func joinErrs(first, second error) error {
 
 // onEdited puts the edited body into the form and says what went wrong, if anything.
 func (a app) onEdited(msg editedMsg) app {
-	if a.compose == nil {
+	if a.compose == nil || a.compose.draft.letter != msg.letter {
 		return a
 	}
 	c := *a.compose

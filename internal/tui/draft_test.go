@@ -575,3 +575,43 @@ func TestLetterIsKeptWhenTheProgramIsStopped(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, string(b), "jack")
 }
+
+func TestDraftBufferedTextPromptsBeforeLeaving(t *testing.T) {
+	for _, k := range []tea.KeyPressMsg{escKey, ctrlC} {
+		t.Run(k.String(), func(t *testing.T) {
+			m, _ := openTUI(t, t.TempDir())
+			m, look := m.Update(key('c'))
+			m, _ = m.Update(tea.PasteMsg{Content: "jack"})
+			m, cmd := m.Update(k)
+			require.False(t, quits(cmd))
+			m, _ = drive(t, m, look)
+			require.Contains(t, screen(m), "To: jack")
+			require.Contains(t, screen(m), "y/N")
+		})
+	}
+}
+
+func TestLateEditorReplyCannotBecomeAnotherAccountsDraft(t *testing.T) {
+	dir := t.TempDir()
+	o := draftOptions(composeMailbox(), dir)
+	other := composeMailbox()
+	other.me = api.Me{Name: "jack", Team: "club"}
+	o.Accounts = append(o.Accounts, Account{Name: "home", Team: "club", Server: "https://club.example.test", Mail: other})
+	o.Editor = func(path string) *exec.Cmd { return exec.Command("unused", path) }
+	a := start(t, New(o)).(app)
+	a.execProcess = func(c *exec.Cmd, fn tea.ExecCallback) tea.Cmd {
+		return func() tea.Msg {
+			require.NoError(t, os.WriteFile(c.Args[1], []byte("private"), 0o600))
+			return fn(nil)
+		}
+	}
+	m, _ := send(t, a, key('c'))
+	m, edit := m.Update(ctrlE)
+	result := edit()
+	m, _ = send(t, m, escKey)
+	m, _ = send(t, m, key('A'))
+	m, _ = send(t, m, key('c'))
+	m, _ = send(t, m, result)
+	require.Empty(t, m.(app).compose.body)
+	requireNoDraft(t, dir)
+}
