@@ -9,10 +9,19 @@ import (
 	"github.com/shidoh/tamx/internal/model"
 )
 
+// Limits on filing rules. All rules of a recipient are loaded and evaluated inside the send
+// transaction, so an unbounded set slows every writer. They apply to adding only: rules stored
+// above a limit keep loading, working and being removable.
+const (
+	MaxRulesPerUser     = 100
+	MaxRuleSubjectRunes = 300
+)
+
 var (
 	// ErrNotFound means the requested user, group or membership does not exist.
 	ErrNotFound = errors.New("not_found")
-	// ErrConflict means the name is already taken (users and groups share one namespace).
+	// ErrConflict means the change clashes with what is stored: a name already taken (users and
+	// groups share one namespace), or no room for one more rule.
 	ErrConflict = errors.New("conflict")
 	// ErrUnauthorized means the token matches no user.
 	ErrUnauthorized = errors.New("unauthorized")
