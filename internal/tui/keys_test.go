@@ -45,6 +45,9 @@ func TestKeyOf(t *testing.T) {
 		{key('d'), "d"},
 		{tea.KeyPressMsg{Code: tea.KeyEnter}, "enter"},
 		{tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}, "ctrl+c"},
+		{tea.KeyPressMsg{Code: 'к', Mod: tea.ModCtrl}, "ctrl+r"},
+		{tea.KeyPressMsg{Code: 'к', BaseCode: 'r', Mod: tea.ModCtrl}, "ctrl+r"},
+		{tea.KeyPressMsg{Code: tea.KeyUp, Mod: tea.ModCtrl}, "ctrl+up"},
 		{key('ß'), "ß"},
 	} {
 		require.Equal(t, c.want, keyOf(c.msg), "%q", c.msg.Text)

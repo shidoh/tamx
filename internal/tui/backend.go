@@ -54,6 +54,8 @@ type Admin interface {
 // Account is one configured account as the TUI sees it.
 type Account struct {
 	Name, Team string
+	// Server is the server's URL. With Name and the signed-in user it says whose a saved draft is.
+	Server string
 	// InboxDir is where saved letters and attachments of the account go.
 	InboxDir string
 	Mail     Mailbox
@@ -79,7 +81,14 @@ type Options struct {
 	Getenv func(string) string
 	// StartFolder is the view shown first; empty means the Threads view.
 	StartFolder string
+	// DraftDir is where the unfinished letter of each account is kept; empty keeps none.
+	DraftDir string
+	// DraftDelay is how long after a change the letter is saved; zero means DefaultDraftDelay.
+	DraftDelay time.Duration
 }
+
+// DefaultDraftDelay is the wait before a changed letter is saved when Options.DraftDelay is zero.
+const DefaultDraftDelay = time.Second
 
 // DefaultPoll is the reload interval when Options.Poll is zero.
 const DefaultPoll = 15 * time.Second
