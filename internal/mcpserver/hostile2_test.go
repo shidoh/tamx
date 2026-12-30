@@ -30,9 +30,9 @@ func TestReadSaveErrorIsCleaned(t *testing.T) {
 	me := ts.session(t, config.Account{Name: "evil", ServerURL: srv.URL, Token: "x", Team: "evil"})
 
 	text, isErr := call(t, me, "read", map[string]any{"id": "evil#5"})
-	require.True(t, isErr)
+	require.False(t, isErr, "the letter itself is delivered")
+	require.Contains(t, text, `[tamx] not saved: "a.txt": `)
 	require.NotContains(t, text, "\x1b")
-	require.NotContains(t, text, "\n")
 	requireNoForgedLines(t, text)
 }
 
