@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -53,39 +54,105 @@ type frontmatterAt struct {
 // Save writes the letter to <inboxDir>/<date>-<id>-<slug>/ as message.md plus its
 // attachments. It returns the absolute directory and the absolute attachment paths
 // in attachment order. Re-saving is idempotent: intact files are not downloaded again.
+// It stops at the first failure; SaveEach goes on.
 func Save(ctx context.Context, inboxDir string, m api.Message, dl Downloader) (string, []string, error) {
-	absInbox, err := filepath.Abs(inboxDir)
+	dir, err := makeLetterDir(inboxDir, m)
 	if err != nil {
-		return "", nil, fmt.Errorf("resolve inbox dir: %w", err)
+		return "", nil, err
 	}
-	dir := filepath.Join(absInbox, fmt.Sprintf("%s-%d-%s", m.CreatedAt.UTC().Format("2006-01-02"), m.ID, slug(m.Subject)))
-	if err := os.MkdirAll(dir, dirMode); err != nil {
-		return "", nil, fmt.Errorf("create message dir: %w", err)
-	}
-
 	names := attachmentNames(m.Attachments)
 	files := make([]string, 0, len(names))
-	meta := make([]frontmatterAt, 0, len(names))
 	for i, a := range m.Attachments {
 		dst := filepath.Join(dir, names[i])
 		if err := ensureFile(ctx, dst, a.SHA256, a.Size, dl); err != nil {
 			return "", nil, fmt.Errorf("attachment %q: %w", names[i], err)
 		}
 		files = append(files, dst)
-		meta = append(meta, frontmatterAt{Name: names[i], SHA256: a.SHA256, Size: a.Size})
 	}
+	if err := writeLetter(dir, m, names); err != nil {
+		return "", nil, err
+	}
+	return dir, files, nil
+}
 
+// SavedFile is one attachment after SaveEach: saved at the absolute Path, or not, with Err.
+type SavedFile struct {
+	Name string // as the sender named it: not safe to print or to use as a path
+	Path string // "" when Err is set
+	Err  error
+}
+
+// Saved is what SaveEach saved: the files in attachment order and message.md, unless LetterErr.
+type Saved struct {
+	Files     []SavedFile
+	LetterErr error
+}
+
+// Complete tells whether everything was saved.
+func (s Saved) Complete() bool { return s.LetterErr == nil }
+
+// errIncomplete keeps message.md, which lists the attachments, out of a folder that lacks some.
+var errIncomplete = errors.New("skipped, because some of its files are missing")
+
+// SaveEach saves the letter like Save, but a file that fails does not keep the others from
+// being saved. message.md is written last and only once every file is there, so a folder that
+// has it is complete.
+func SaveEach(ctx context.Context, inboxDir string, m api.Message, dl Downloader) Saved {
+	out := Saved{Files: make([]SavedFile, len(m.Attachments))}
+	dir, dirErr := makeLetterDir(inboxDir, m)
+	names := attachmentNames(m.Attachments)
+	for i, a := range m.Attachments {
+		f := SavedFile{Name: a.Name, Err: dirErr}
+		if dirErr == nil {
+			dst := filepath.Join(dir, names[i])
+			if f.Err = ensureFile(ctx, dst, a.SHA256, a.Size, dl); f.Err == nil {
+				f.Path = dst
+			}
+		}
+		if f.Err != nil {
+			out.LetterErr = errIncomplete
+		}
+		out.Files[i] = f
+	}
+	switch {
+	case dirErr != nil:
+		out.LetterErr = dirErr
+	case out.LetterErr == nil:
+		out.LetterErr = writeLetter(dir, m, names)
+	}
+	return out
+}
+
+// makeLetterDir creates the letter's folder in inboxDir and returns its absolute path.
+func makeLetterDir(inboxDir string, m api.Message) (string, error) {
+	absInbox, err := filepath.Abs(inboxDir)
+	if err != nil {
+		return "", fmt.Errorf("resolve inbox dir: %w", err)
+	}
+	dir := filepath.Join(absInbox, fmt.Sprintf("%s-%d-%s", m.CreatedAt.UTC().Format("2006-01-02"), m.ID, slug(m.Subject)))
+	if err := os.MkdirAll(dir, dirMode); err != nil {
+		return "", fmt.Errorf("create message dir: %w", err)
+	}
+	return dir, nil
+}
+
+// writeLetter writes message.md into dir; names are the attachments' local file names.
+func writeLetter(dir string, m api.Message, names []string) error {
+	meta := make([]frontmatterAt, len(names))
+	for i, a := range m.Attachments {
+		meta[i] = frontmatterAt{Name: names[i], SHA256: a.SHA256, Size: a.Size}
+	}
 	letter, err := renderLetter(m, meta)
 	if err != nil {
-		return "", nil, err
+		return err
 	}
 	if err := writeAtomic(filepath.Join(dir, letterFileName), func(w io.Writer) error {
 		_, err := w.Write(letter)
 		return err
 	}); err != nil {
-		return "", nil, fmt.Errorf("write %s: %w", letterFileName, err)
+		return fmt.Errorf("write %s: %w", letterFileName, err)
 	}
-	return dir, files, nil
+	return nil
 }
 
 func renderLetter(m api.Message, atts []frontmatterAt) ([]byte, error) {

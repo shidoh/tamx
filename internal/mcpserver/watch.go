@@ -22,7 +22,9 @@ const (
 )
 
 const watchDesc = "Wait for new letters instead of polling inbox: blocks up to timeout_seconds (default 25, max 50) " +
-	"and returns the letters delivered since the previous watch call, oldest first; the first call starts now. " +
+	"and returns the letters delivered since the previous watch call with the same filters, oldest first. The first call " +
+	"starts just before your first inbox call, so nothing that arrived in between is missed (a letter inbox already " +
+	"showed may come again); without an inbox call it starts now. " +
 	"At the start of work check inbox unread=true once, then wait with watch. Watching does not mark letters read."
 
 type watchIn struct {
@@ -101,12 +103,18 @@ func (t *tools) watchEntries(in watchIn) ([]accounts.Entry, *int64, error) {
 		}
 		return []accounts.Entry{{Account: acc, Client: c}}, &id, nil
 	}
-	if in.Account != "" || t.set.Single() {
-		c, acc, err := t.set.ForName(in.Account)
+	out, err := t.entriesOf(in.Account)
+	return out, nil, err
+}
+
+// entriesOf is the named account, or with no name every account that is not refused.
+func (t *tools) entriesOf(account string) ([]accounts.Entry, error) {
+	if account != "" || t.set.Single() {
+		c, acc, err := t.set.ForName(account)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		return []accounts.Entry{{Account: acc, Client: c}}, nil, nil
+		return []accounts.Entry{{Account: acc, Client: c}}, nil
 	}
 	var out []accounts.Entry
 	for _, e := range t.set.All() {
@@ -115,15 +123,15 @@ func (t *tools) watchEntries(in watchIn) ([]accounts.Entry, *int64, error) {
 		}
 	}
 	if len(out) == 0 {
-		return nil, nil, errors.New("no account to watch")
+		return nil, errors.New("no account to watch")
 	}
-	return out, nil, nil
+	return out, nil
 }
 
-// startCursors fixes "now" for the entries that have no cursor for these filters yet, with a
-// watch that does not wait, before any of them waits: a watch cancelled or failed later then
-// leaves a cursor behind, and the next call misses nothing. An entry whose server does not
-// answer is returned as a failure and not watched.
+// startCursors fixes where the entries that have no cursor for these filters yet start (their
+// startingPoint), before any of them waits: a watch cancelled or failed later then leaves a
+// cursor behind, and the next call misses nothing. An entry whose server does not answer is
+// returned as a failure and not watched.
 func (t *tools) startCursors(ctx context.Context, entries []accounts.Entry, base client.WatchOptions) ([]accounts.Entry, []accounts.Failure) {
 	var missing []accounts.Entry
 	for _, e := range entries {
@@ -134,22 +142,16 @@ func (t *tools) startCursors(ctx context.Context, entries []accounts.Entry, base
 	if len(missing) == 0 {
 		return entries, nil
 	}
-	now := base
-	now.FromNow, now.Timeout = true, 0
 	errs := make([]error, len(missing))
 	var wg sync.WaitGroup
 	for i, e := range missing {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			res, err := e.Client.Watch(ctx, now)
+			start, err := t.startingPoint(ctx, e, base)
 			if err != nil {
 				errs[i] = err
 				return
-			}
-			start := res.Next
-			if len(res.Messages) > 0 { // a letter came in just now: the waiting watch reports it
-				start = res.Messages[0].ID - 1
 			}
 			t.setCursor(cursorKey(e.Account.Name, base), start)
 		}()

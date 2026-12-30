@@ -42,8 +42,9 @@ type tools struct {
 	noAttachments bool
 
 	mu        sync.Mutex
-	maxAttach map[string]int64 // by account name
-	cursors   map[string]int64 // by account and filters (cursorKey): where the next watch continues
+	maxAttach map[string]int64     // by account name
+	cursors   map[string]int64     // by account and filters (cursorKey): where the next watch continues
+	baselines map[string]*baseline // by account name: where a watch without a cursor starts
 }
 
 // New builds the MCP server over the accounts of set. clientName is recorded as the letters' Client field.
@@ -55,7 +56,7 @@ func New(set *accounts.Set, g *fileguard.Guard, inboxDir, clientName string, opt
 	if clientName == "" {
 		clientName = "mcp"
 	}
-	t := &tools{set: set, guard: g, inboxDir: inboxDir, clientTag: clientName, noAttachments: o.noAttachments, maxAttach: map[string]int64{}, cursors: map[string]int64{}}
+	t := &tools{set: set, guard: g, inboxDir: inboxDir, clientTag: clientName, noAttachments: o.noAttachments, maxAttach: map[string]int64{}, cursors: map[string]int64{}, baselines: map[string]*baseline{}}
 	s := mcp.NewServer(&mcp.Implementation{Name: "tamx", Version: Version}, nil)
 	addTools(s, t, o)
 	if o.notice != nil {
@@ -69,7 +70,7 @@ func addTools(s *mcp.Server, t *tools, o options) {
 	sendDesc, replyDesc, readDesc := fileDescriptions(o.noAttachments)
 	mcp.AddTool(s, &mcp.Tool{Name: "send", Description: sendDesc}, t.send)
 	mcp.AddTool(s, &mcp.Tool{Name: "reply", Description: replyDesc}, t.reply)
-	mcp.AddTool(s, &mcp.Tool{Name: "inbox", Description: "List letter headers from other people (folder Inbox by default), from all your accounts unless account is given. Letters sent to another of your endpoints are hidden unless all=true. awaiting=true shows requests still waiting for an answer."}, t.inbox)
+	mcp.AddTool(s, &mcp.Tool{Name: "inbox", Description: "List letter headers from other people (folder Inbox by default), from all your accounts unless account is given. Letters sent to another of your endpoints are hidden unless all=true. awaiting=true lists requests your user sent that nobody has answered yet, whatever the folder; it does not show what others ask of your user."}, t.inbox)
 	mcp.AddTool(s, &mcp.Tool{Name: "read", Description: readDesc}, t.read)
 	mcp.AddTool(s, &mcp.Tool{Name: "thread", Description: threadDesc}, t.thread)
 	mcp.AddTool(s, &mcp.Tool{Name: "watch", Description: watchDesc}, t.watch)
@@ -339,7 +340,7 @@ type inboxIn struct {
 	Folder   string `json:"folder,omitempty" jsonschema:"folder to list (default Inbox; Sent shows letters you sent)"`
 	Unread   bool   `json:"unread,omitempty" jsonschema:"only unread letters"`
 	From     string `json:"from,omitempty" jsonschema:"only letters from this sender"`
-	Awaiting bool   `json:"awaiting,omitempty" jsonschema:"only requests that have no answer yet"`
+	Awaiting bool   `json:"awaiting,omitempty" jsonschema:"list instead the requests your user sent that nobody has answered yet; not requests from others"`
 	All      bool   `json:"all,omitempty" jsonschema:"also show letters sent to your other endpoints"`
 	Limit    int    `json:"limit,omitempty" jsonschema:"maximum letters to show (default 20)"`
 	Account  string `json:"account,omitempty" jsonschema:"list only this account; empty means all accounts, newest first"`
@@ -351,6 +352,9 @@ func (t *tools) inbox(ctx context.Context, _ *mcp.CallToolRequest, in inboxIn) (
 	t.fillTeams(ctx)
 	ctx, cancel := context.WithTimeout(ctx, apiTimeout)
 	defer cancel()
+	if entries, err := t.entriesOf(in.Account); err == nil { // the listing reports a wrong account
+		t.markBaselines(ctx, entries)
+	}
 	folder := in.Folder
 	switch {
 	case folder != "":
@@ -359,12 +363,12 @@ func (t *tools) inbox(ctx context.Context, _ *mcp.CallToolRequest, in inboxIn) (
 	default:
 		folder = model.FolderInbox
 	}
-	sum := Summary{Folder: ListLabel(folder, in.Awaiting)}
-	if in.Search != "" {
-		sum.Folder = SearchLabel(in.Search, folder)
-	}
+	sum := Summary{Folder: folder}
 	if in.Awaiting {
-		sum.Now = time.Now()
+		sum = Summary{Folder: awaitingLabel, Warning: awaitingWarning, Now: time.Now()}
+	}
+	if in.Search != "" {
+		sum.Folder = SearchLabel(in.Search, sum.Folder)
 	}
 	limit := in.Limit
 	if limit <= 0 {
@@ -407,31 +411,38 @@ func (t *tools) read(ctx context.Context, _ *mcp.CallToolRequest, in readIn) (*m
 	if err != nil {
 		return t.apiFail(acc.Name, err), nil, nil
 	}
-	out, refusal := t.letterText(ctx, c, acc, m)
-	if refusal != nil {
-		return refusal, nil, nil
+	files, saved := t.saveLetter(ctx, c, acc, m)
+	if saved {
+		markCtx, cancelMark := apiCall(ctx)
+		defer cancelMark()
+		if err := c.MarkRead(markCtx, id); err != nil {
+			files += notMarkedWarning(Ref(acc.Team, id), err)
+		}
 	}
-	markCtx, cancelMark := apiCall(ctx)
-	defer cancelMark()
-	if err := c.MarkRead(markCtx, id); err != nil {
-		return t.apiFail(acc.Name, err), nil, nil
-	}
-	return text(out), nil, nil
+	return text(formatLetter(acc.Team, m, files)), nil, nil
 }
 
-// letterText saves the letter and its files locally and renders it with their paths; with
-// attachments off nothing is saved and the files are only listed. A non-nil result is a failure.
-func (t *tools) letterText(ctx context.Context, c *client.Client, acc config.Account, m api.Message) (string, *mcp.CallToolResult) {
+// saveLetter saves the letter and its files locally and renders the files block of the letter:
+// the paths, then a warning about what was not saved. saved is false when anything is missing:
+// the letter then stays unread, so it is not forgotten. With attachments off nothing is saved,
+// on purpose, and the files are only listed.
+func (t *tools) saveLetter(ctx context.Context, c *client.Client, acc config.Account, m api.Message) (files string, saved bool) {
 	if t.noAttachments {
-		return FormatLetterUnsaved(acc.Team, m), nil
+		return unsavedBlock(acc.Team, m), true
 	}
 	ctx, cancel := context.WithTimeout(ctx, transferTimeout)
 	defer cancel()
-	_, paths, err := localstore.Save(ctx, accounts.InboxDir(t.inboxDir, acc), m, c.Download)
-	if err != nil {
-		return "", fail("saving letter %s locally: %s", Ref(acc.Team, m.ID), safetext.Line(err.Error(), maxErrorRunes))
+	res := localstore.SaveEach(ctx, accounts.InboxDir(t.inboxDir, acc), m, c.Download)
+	var paths []string
+	for _, f := range res.Files {
+		if f.Err == nil {
+			paths = append(paths, f.Path)
+		}
 	}
-	return FormatLetter(acc.Team, m, paths), nil
+	if res.Complete() {
+		return filesBlock(paths), true
+	}
+	return filesBlock(paths) + notSavedWarning(Ref(acc.Team, m.ID), res), false
 }
 
 type moveIn struct {
