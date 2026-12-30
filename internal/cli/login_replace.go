@@ -136,7 +136,9 @@ func lookupFailure(err error) string {
 // serverKey is a server URL in the form two spellings of one server share: the host in lower case,
 // without the scheme's default port and trailing slashes. A string that is no URL stands for itself.
 func serverKey(server string) string {
-	u, err := url.Parse(server)
+	// Trim literal slashes as client.New does. Trimming the decoded path also
+	// discards a trailing %2F, which can select a different server behind a proxy.
+	u, err := url.Parse(strings.TrimRight(server, "/"))
 	if err != nil || u.Host == "" {
 		return server
 	}
@@ -152,6 +154,5 @@ func serverKey(server string) string {
 	default:
 		u.Host = host
 	}
-	u.Path, u.RawPath = strings.TrimRight(u.Path, "/"), strings.TrimRight(u.RawPath, "/")
 	return u.String()
 }
