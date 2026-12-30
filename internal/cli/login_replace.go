@@ -85,6 +85,17 @@ func checkReplace(cmd *cobra.Command, deps Deps, cfg config.Client, o loginOpts,
 	return nil
 }
 
+// teamTaken refuses a login under a second name for the team of account other, and names the
+// login that works: under other, with --replace when checkReplace would ask for it there.
+func teamTaken(cmd *cobra.Command, deps Deps, cfg config.Client, o loginOpts, me api.Me, other string) error {
+	o.account, o.replace = other, false
+	what, flags := "update it", "--account "+other
+	if checkReplace(cmd, deps, cfg, o, me) != nil {
+		what, flags = "replace its server or user", flags+" --replace"
+	}
+	return fmt.Errorf("account %s already uses team %s; to %s, run this login with %s", other, field(me.Team), what, flags)
+}
+
 // blockingAccount is the saved account in the way of a login, with what is known about its user.
 type blockingAccount struct {
 	config.Account
