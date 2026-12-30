@@ -48,7 +48,8 @@ type Account struct {
 // Client is the tamx client configuration. Machine names this computer in endpoints
 // ("<harness>.<machine>"); empty means the short host name. The other top-level fields are
 // shared by all accounts. MCPAttachments and MCPRules limit what an agent may do through
-// "tamx mcp" (nil means on); use MCPAttachmentsOn and MCPRulesOn to read them.
+// "tamx mcp", MCPMailHint what it is told unasked (nil means on); use MCPAttachmentsOn,
+// MCPRulesOn and MCPMailHintOn to read them.
 type Client struct {
 	Machine        string    `toml:"machine,omitempty"`
 	InboxDir       string    `toml:"inbox_dir,omitempty"`
@@ -56,6 +57,7 @@ type Client struct {
 	DefaultAccount string    `toml:"default_account,omitempty"`
 	MCPAttachments *bool     `toml:"mcp_attachments,omitempty"`
 	MCPRules       *bool     `toml:"mcp_rules,omitempty"`
+	MCPMailHint    *bool     `toml:"mcp_mail_hint,omitempty"`
 	Accounts       []Account `toml:"accounts"`
 }
 
@@ -65,6 +67,10 @@ func (c *Client) MCPAttachmentsOn() bool { return switchOn(c.MCPAttachments) }
 
 // MCPRulesOn reports whether agents get the rules tool in "tamx mcp": true unless mcp_rules = false.
 func (c *Client) MCPRulesOn() bool { return switchOn(c.MCPRules) }
+
+// MCPMailHintOn reports whether "tamx mcp" tells agents in tool results how many new letters came
+// in: true unless mcp_mail_hint = false.
+func (c *Client) MCPMailHintOn() bool { return switchOn(c.MCPMailHint) }
 
 // switchOn reads an optional switch that is on when absent.
 func switchOn(v *bool) bool { return v == nil || *v }

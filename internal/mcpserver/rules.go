@@ -12,10 +12,10 @@ import (
 )
 
 type ruleIn struct {
-	From            string `json:"from,omitempty" jsonschema:"match sender: a person or group name, no @team needed"`
-	To              string `json:"to,omitempty" jsonschema:"match recipient: me (you personally) or a group name"`
+	From            string `json:"from,omitempty" jsonschema:"match sender"`
+	To              string `json:"to,omitempty" jsonschema:"match recipient; me = you personally"`
 	SubjectContains string `json:"subject_contains,omitempty" jsonschema:"match text in subject"`
-	Kind            string `json:"kind,omitempty" jsonschema:"match kind: request or info"`
+	Kind            string `json:"kind,omitempty" jsonschema:"match kind"`
 	ThreadID        int64  `json:"thread_id,omitempty" jsonschema:"match thread id"`
 	Thread          string `json:"thread,omitempty" jsonschema:"for mute or ignore: match the thread of this letter (team#id)"`
 	Folder          string `json:"folder,omitempty" jsonschema:"folder to file matching letters into"`
@@ -23,7 +23,7 @@ type ruleIn struct {
 }
 
 type rulesIn struct {
-	Action  string  `json:"action" jsonschema:"list, add, delete, mute or ignore"`
+	Action  string  `json:"action"`
 	Rule    *ruleIn `json:"rule,omitempty" jsonschema:"the rule, for action=add; for mute and ignore only the conditions are used"`
 	ID      int64   `json:"id,omitempty" jsonschema:"rule number as shown by list, for action=delete"`
 	Account string  `json:"account,omitempty" jsonschema:"account whose rules to manage; empty means the default account"`

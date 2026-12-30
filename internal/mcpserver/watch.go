@@ -21,7 +21,7 @@ const (
 	defaultWatchLimit   = 50
 )
 
-const watchDesc = "Wait for new letters instead of polling inbox: blocks up to timeout_seconds (default 25, max 50) " +
+const watchDesc = "Wait for new letters instead of polling inbox: blocks up to timeout_seconds " +
 	"and returns the letters delivered since the previous watch call with the same filters, oldest first. The first call " +
 	"starts just before your first inbox call, so nothing that arrived in between is missed (a letter inbox already " +
 	"showed may come again); without an inbox call it starts now. " +
@@ -83,6 +83,7 @@ func (t *tools) watch(ctx context.Context, _ *mcp.CallToolRequest, in watchIn) (
 			continue
 		}
 		t.setCursor(cursorKey(o.Account, base), o.Result.Next)
+		t.hint.watched(o.Account, base, o.Result)
 		for _, h := range o.Result.Messages {
 			hs = append(hs, accounts.Header{Account: o.Account, Team: o.Team, Header: h})
 		}
