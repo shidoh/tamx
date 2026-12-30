@@ -14,7 +14,10 @@ import (
 )
 
 // threadFolder keys the view of one thread shown in place of the letter list.
-const threadFolder = "*thread"
+const (
+	threadFolder = "*thread"
+	threadLabel  = "thread"
+)
 
 // threadView is the thread shown in place of the list, and the folder to go back to.
 type threadView struct {
@@ -26,9 +29,11 @@ type threadView struct {
 	fromID int64
 }
 
-// threadOpenedMsg answers t: the letters of thread id, at being the letter t was pressed on.
+// threadOpenedMsg answers t: the letters of thread id, at being the letter t was pressed on in
+// view number view.
 type threadOpenedMsg struct {
 	gen     int
+	view    int
 	id, at  int64
 	letters []api.Header
 	err     error
@@ -41,18 +46,22 @@ func (a app) showThread() (app, tea.Cmd) {
 	if !ok || t.thread == 0 || a.threadView != nil {
 		return a, nil
 	}
-	mail, gen := a.mail(), a.gen
+	mail, gen, view := a.mail(), a.gen, a.viewSeq
 	return a, func() tea.Msg {
 		ctx, cancel := a.call()
 		defer cancel()
 		hs, err := mail.Thread(ctx, t.thread)
-		return threadOpenedMsg{gen: gen, id: t.thread, at: t.id, letters: hs, err: err}
+		return threadOpenedMsg{gen: gen, view: view, id: t.thread, at: t.id, letters: hs, err: err}
 	}
 }
 
 // onThreadOpened shows the thread in place of the list, as a tree, the cursor on the letter t
-// was pressed on; a failure (a server before 0.5.0) is told on the status line.
+// was pressed on; a failure (a server before 0.5.0) is told on the status line. A thread asked for
+// in a view that was left since is dropped.
 func (a app) onThreadOpened(msg threadOpenedMsg) app {
+	if msg.view != a.viewSeq {
+		return a
+	}
 	if msg.err != nil {
 		a.actionConn = "thread not shown: " + safetext.Line(msg.err.Error(), maxStatusRunes)
 		return a
@@ -60,6 +69,7 @@ func (a app) onThreadOpened(msg threadOpenedMsg) app {
 	a.threadView = &threadView{id: msg.id, subject: threadSubject(msg.id, msg.letters), from: a.folder,
 		fromCursor: a.cursor, fromID: a.cursorID()}
 	a.returnTo = 0
+	a.viewSeq++
 	a.folder = threadFolder
 	a = a.showThreadLetters(msg.letters)
 	a.cursor = max(a.listIndex(msg.at), 0)
@@ -86,6 +96,7 @@ func (a app) leaveThread() (app, tea.Cmd) {
 	a.folder = tv.from
 	a.list, a.cursor, a.returnTo = api.MessageList{}, tv.fromCursor, tv.fromID
 	a.loaded, a.maxID, a.fresh = false, 0, nil
+	a.viewSeq++
 	a = a.startLoad()
 	return a, a.loadView()
 }

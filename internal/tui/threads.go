@@ -87,11 +87,11 @@ func (a app) openThreadAt(i int) (app, tea.Cmd) {
 		return a, nil
 	}
 	t := a.threads[i]
-	mail, gen := a.mail(), a.gen
+	mail, gen, view := a.mail(), a.gen, a.viewSeq
 	return a, func() tea.Msg {
 		ctx, cancel := a.call()
 		defer cancel()
 		hs, err := mail.Thread(ctx, t.ID)
-		return threadOpenedMsg{gen: gen, id: t.ID, at: t.Last.ID, letters: hs, err: err}
+		return threadOpenedMsg{gen: gen, view: view, id: t.ID, at: t.Last.ID, letters: hs, err: err}
 	}
 }
