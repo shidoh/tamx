@@ -48,7 +48,9 @@ func newTUICmd(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return tui.Run(cmd.Context(), tui.Options{Accounts: accs, Poll: poll, Getenv: deps.getenv()})
+			// Without a home folder there is no place for drafts; the TUI then says so when it matters.
+			drafts, _ := config.DraftsDir()
+			return tui.Run(cmd.Context(), tui.Options{Accounts: accs, Poll: poll, Getenv: deps.getenv(), DraftDir: drafts})
 		},
 	}
 	cmd.Flags().DurationVar(&poll, "poll", tui.DefaultPoll, "how often to reload the view (at least 5s); with a 0.6.0 server new letters show at once and the view is reloaded once a minute")
@@ -85,5 +87,6 @@ func tuiAccounts(s session, chosen string) ([]tui.Account, error) {
 }
 
 func tuiAccount(inboxBase string, acc config.Account, c *client.Client) tui.Account {
-	return tui.Account{Name: acc.Name, Team: acc.Team, InboxDir: accounts.InboxDir(inboxBase, acc), Mail: c, Admin: c}
+	return tui.Account{Name: acc.Name, Team: acc.Team, Server: acc.ServerURL,
+		InboxDir: accounts.InboxDir(inboxBase, acc), Mail: c, Admin: c}
 }

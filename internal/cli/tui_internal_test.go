@@ -50,6 +50,7 @@ func TestTUIAccountsDefaultFirstThenConfigOrder(t *testing.T) {
 	accs, err := tuiAccounts(s, "")
 	require.NoError(t, err)
 	require.Equal(t, "fam", accs[0].Team)
+	require.Equal(t, "http://home.invalid", accs[0].Server, "keys the saved draft")
 	require.Equal(t, filepath.Join("/inbox", "fam"), accs[0].InboxDir)
 	require.Equal(t, filepath.Join("/inbox", "lab"), accs[2].InboxDir, "the account name stands in for an unknown team")
 }

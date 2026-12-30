@@ -22,6 +22,7 @@ const (
 	configFileName  = "config.toml"
 	legacyInboxDir  = "~/tamx/inbox"
 	inboxSubdir     = "inbox"
+	draftsSubdir    = "drafts"
 	envXDGDataHome  = "XDG_DATA_HOME"
 	envLocalAppData = "LocalAppData"
 	configDirPerm   = 0o700
@@ -341,19 +342,26 @@ func resolveInboxDir(configured string) (string, error) {
 // with the data dir $XDG_DATA_HOME or ~/.local/share, and %LocalAppData% on Windows. The path is
 // under the home directory and has no spaces, so agents read it without quoting trouble or macOS
 // privacy prompts. An older ~/tamx/inbox that already exists is kept instead (see Load).
-func DefaultInboxDir() (string, error) {
+func DefaultInboxDir() (string, error) { return dataDir(inboxSubdir) }
+
+// DraftsDir is where "tamx tui" keeps unfinished letters: <data dir>/tamx/drafts, with the data
+// dir of DefaultInboxDir. inbox_dir does not move it.
+func DraftsDir() (string, error) { return dataDir(draftsSubdir) }
+
+// dataDir is the folder sub of tamx's data in the user's local data dir.
+func dataDir(sub string) (string, error) {
 	env, fallback := envXDGDataHome, filepath.Join(".local", "share")
 	if runtime.GOOS == "windows" {
 		env, fallback = envLocalAppData, filepath.Join("AppData", "Local")
 	}
 	if base := os.Getenv(env); filepath.IsAbs(base) {
-		return filepath.Join(base, configDirName, inboxSubdir), nil
+		return filepath.Join(base, configDirName, sub), nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("resolve home dir: %w", err)
 	}
-	return filepath.Join(home, fallback, configDirName, inboxSubdir), nil
+	return filepath.Join(home, fallback, configDirName, sub), nil
 }
 
 // ExpandHome replaces a leading "~" or "~/" in p with the user's home directory, as Load does.
