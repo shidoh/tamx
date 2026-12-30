@@ -82,7 +82,7 @@ func login(cmd *cobra.Command, deps Deps, o loginOpts) error {
 	}
 	cfg = fillMissingTeams(cmd, deps, cfg, o.account)
 	if other := cfg.TeamOwner(me.Team, o.account); other != "" {
-		return fmt.Errorf("account %s already uses team %s", other, me.Team)
+		return teamTaken(cmd, deps, cfg, o, me, other)
 	}
 	if err := checkReplace(cmd, deps, cfg, o, me); err != nil {
 		return err
