@@ -31,7 +31,7 @@ const (
 type loginOpts struct {
 	server, token, inboxDir, account, caFile string
 	allow                                    []string
-	makeDefault                              bool
+	makeDefault, replace                     bool
 }
 
 func newLoginCmd(deps Deps) *cobra.Command {
@@ -47,6 +47,7 @@ func newLoginCmd(deps Deps) *cobra.Command {
 	f.StringVar(&o.token, "token", "", "your token; - reads it from stdin (default: $"+envToken+")")
 	f.StringVar(&o.account, "account", defaultAccountName, "name of the account to add or update")
 	f.BoolVar(&o.makeDefault, "default", false, "make this account the default one")
+	f.BoolVar(&o.replace, "replace", false, "replace the saved account of this name even if it is of another server, team or user")
 	f.StringVar(&o.inboxDir, "inbox-dir", "", "where letters and files are saved (default ~/.local/share/tamx/inbox, %LocalAppData%\\tamx\\inbox on Windows)")
 	f.StringArrayVar(&o.allow, "allow", nil, "extra folder the agent may attach files from (repeatable; replaces the saved list)")
 	f.StringVar(&o.caFile, caFileFlag, "", "PEM file of the CA that signed the server's certificate, trusted on top of the system CAs (kept by a later login without it)")
@@ -82,6 +83,9 @@ func login(cmd *cobra.Command, deps Deps, o loginOpts) error {
 	cfg = fillMissingTeams(cmd, deps, cfg, o.account)
 	if other := cfg.TeamOwner(me.Team, o.account); other != "" {
 		return fmt.Errorf("account %s already uses team %s", other, me.Team)
+	}
+	if err := checkReplace(cmd, deps, cfg, o, me); err != nil {
+		return err
 	}
 	cfg = withAccount(cfg, o, config.Account{Name: o.account, ServerURL: o.server, Token: o.token, Team: me.Team, CAFile: caFile})
 	if err := config.Save(path, cfg); err != nil {
