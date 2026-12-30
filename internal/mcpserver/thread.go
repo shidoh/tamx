@@ -20,6 +20,15 @@ func FormatThread(team string, threadID int64, hs []api.Header) string {
 		return "No messages."
 	}
 	subject := threadSubject(threadID, hs)
+	lines := []string{threadTitle(team, threadID, subject, hs)}
+	for _, h := range hs {
+		lines = append(lines, threadLine(team, h, subject))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// threadTitle renders the lines that lead a thread: the warning, its title and its counts.
+func threadTitle(team string, threadID int64, subject string, hs []api.Header) string {
 	unread := 0
 	for _, h := range hs {
 		if !h.Read {
@@ -35,12 +44,7 @@ func FormatThread(team string, threadID int64, hs []api.Header) string {
 	if slices.ContainsFunc(hs, func(h api.Header) bool { return h.Closed }) {
 		title += " (closed)"
 	}
-	lines := []string{inboxWarning, title,
-		fmt.Sprintf("%s, %d unread (oldest first)", plural(len(hs), "letter"), unread)}
-	for _, h := range hs {
-		lines = append(lines, threadLine(team, h, subject))
-	}
-	return strings.Join(lines, "\n")
+	return fmt.Sprintf("%s\n%s\n%s, %d unread (oldest first)", inboxWarning, title, plural(len(hs), "letter"), unread)
 }
 
 // threadSubject is the subject of the thread's first letter, "" when the caller does not have it.

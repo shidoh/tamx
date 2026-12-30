@@ -255,34 +255,58 @@ func unsavedBlock(team string, m api.Message) string {
 	if len(m.Attachments) == 0 {
 		return ""
 	}
+	return attachmentList(m) + fmt.Sprintf(
+		"[tamx] attachments not saved: mcp_attachments is off in the tamx config; the user can save them with `tamx read %s`\n", Ref(team, m.ID))
+}
+
+// attachmentList lists the files of a letter that has some by name and size.
+func attachmentList(m api.Message) string {
 	var b strings.Builder
 	b.WriteString("Files:\n")
 	for _, a := range m.Attachments {
 		fmt.Fprintf(&b, "%s (%d bytes)\n", clean(a.Name), a.Size)
 	}
-	fmt.Fprintf(&b, "[tamx] attachments not saved: mcp_attachments is off in the tamx config; the user can save them with `tamx read %s`\n", Ref(team, m.ID))
 	return b.String()
 }
 
 // formatLetter renders the warning, the header lines, the files block as given, and the body.
 func formatLetter(team string, m api.Message, files string) string {
+	return letterHead(team, m, files) + bodyBlock(safeBody(m.Body))
+}
+
+// letterHead renders what precedes a letter's body; files goes last, as given.
+func letterHead(team string, m api.Message, files string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, untrustedWarning+"\n", clean(m.From))
-	if m.Closed != nil {
-		b.WriteString(closedLine(m.Closed) + "\n")
-	}
-	if m.Taken != nil {
-		b.WriteString(takenLine(m.Taken) + "\n")
-	}
+	b.WriteString(threadStateLines(m))
 	fmt.Fprintf(&b, "From: %s\nTo: %s\nDate: %s\nSubject: %s\nKind: %s\nRef: %s\n",
 		clean(m.From), cleanAll(m.To), m.CreatedAt.Local().Format(letterTimeLayout), clean(m.Subject), clean(m.Kind), Ref(team, m.ID))
 	if m.InReplyTo != nil {
 		fmt.Fprintf(&b, "In-Reply-To: %s\nThread: %s\n", Ref(team, *m.InReplyTo), Ref(team, m.ThreadID))
 	}
 	b.WriteString(files)
-	nonce := bodyNonce()
-	fmt.Fprintf(&b, bodyBeginMarker+"\n%s\n"+bodyEndMarker+"\n", nonce, escapeBody(safetext.Body(m.Body)), nonce)
 	return b.String()
+}
+
+// threadStateLines says that the letter's thread is closed or taken, "" when it is neither.
+func threadStateLines(m api.Message) string {
+	out := ""
+	if m.Closed != nil {
+		out += closedLine(m.Closed) + "\n"
+	}
+	if m.Taken != nil {
+		out += takenLine(m.Taken) + "\n"
+	}
+	return out
+}
+
+// safeBody is a letter's text as it may stand between the body markers.
+func safeBody(body string) string { return escapeBody(safetext.Body(body)) }
+
+// bodyBlock puts a text made by safeBody, or its beginning, between markers with a fresh nonce.
+func bodyBlock(safe string) string {
+	nonce := bodyNonce()
+	return fmt.Sprintf(bodyBeginMarker+"\n%s\n"+bodyEndMarker+"\n", nonce, safe, nonce)
 }
 
 // bodyNonce returns bodyNonceBytes random bytes in hex.
