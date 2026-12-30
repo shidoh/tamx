@@ -192,7 +192,17 @@ func (s *server) handleSend(w http.ResponseWriter, r *http.Request, u store.User
 	msg, err := s.st.CreateMessage(r.Context(), store.NewMessage{
 		SenderID: u.ID, SenderEndpoint: endpointOf(r), To: to, Subject: in.Subject, Body: in.Body, Kind: kind, Client: client,
 		Attachments: atts, InReplyTo: in.InReplyTo, ReplyAll: in.ReplyAll, IdempotencyKey: key,
+		CheckAttachment: func(a model.Attachment) error {
+			if !s.blobs.Has(a.SHA256) {
+				return unavailableAttachment(a.Name)
+			}
+			return nil
+		},
 	}, rules.Router())
+	if errors.As(err, &bad) {
+		badRequest(w, "%v", err)
+		return
+	}
 	if err != nil {
 		s.fail(w, err)
 		return

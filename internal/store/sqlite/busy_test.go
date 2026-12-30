@@ -180,3 +180,25 @@ func TestForgetBlobUploadsRechecksUnderWriteLock(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, removed)
 }
+
+// A second upload before sending makes the pending record fresh again.
+func TestGCLeavesReuploadedBlob(t *testing.T) {
+	ctx := context.Background()
+	db, other := openTwo(t)
+	users := seedUsers(t, db, "me", "jack")
+	me := users["me"]
+	limits := store.UploadLimits{MaxPending: 1, MaxStorage: 1}
+	require.NoError(t, db.ClaimBlobUpload(ctx, users["jack"], "again", 1, limits))
+	require.NoError(t, db.ClaimBlobUpload(ctx, me, "again", 1, limits))
+	_, err := db.sql.Exec("UPDATE blob_uploads SET created_at='2025-01-01T00:00:00Z'")
+	require.NoError(t, err)
+	require.NoError(t, db.ClaimBlobUpload(ctx, me, "again", 1, limits))
+	_, err = other.ForgetUploadsBefore(ctx, time.Now().Add(-24*time.Hour))
+	require.NoError(t, err)
+	ok, err := db.CanAttach(ctx, me, "again")
+	require.NoError(t, err)
+	require.True(t, ok, "the sender should still be able to attach a fresh upload")
+	ok, err = db.CanAttach(ctx, users["jack"], "again")
+	require.NoError(t, err)
+	require.False(t, ok, "another user's claim must still expire")
+}

@@ -63,6 +63,13 @@ func (d *DB) CreateMessage(ctx context.Context, m store.NewMessage, route store.
 		// e.g. the only member of a group writes to it: nobody would ever see the letter.
 		return model.Message{}, store.ErrNoRecipients
 	}
+	if m.CheckAttachment != nil {
+		for _, a := range m.Attachments {
+			if err := m.CheckAttachment(a); err != nil {
+				return model.Message{}, err
+			}
+		}
+	}
 
 	from := model.Address{Name: sender, Endpoint: m.SenderEndpoint}.Local()
 	msg := model.Message{
@@ -686,7 +693,13 @@ func (d *DB) ClaimBlobUpload(ctx context.Context, userID int64, sha string, size
 			return err
 		}
 		added, err := res.RowsAffected()
-		if err != nil || added == 0 {
+		if err != nil {
+			return err
+		}
+		if added == 0 {
+			// A repeated upload renews just this user's claim, even at quota.
+			_, err = tx.ExecContext(ctx, `UPDATE blob_uploads SET created_at=? WHERE user_id=? AND sha256=?`,
+				time.Now().UTC().Format(time.RFC3339), userID, sha)
 			return err
 		}
 		if err := checkPendingLimit(ctx, tx, userID, limits.MaxPending); err != nil {
