@@ -30,18 +30,21 @@ const (
 // MaxEndpointsPerUser, the endpoint seen least recently makes room and is returned as evicted.
 func (d *DB) TouchEndpoint(ctx context.Context, userID int64, endpoint string) (evicted string, err error) {
 	now := time.Now().UTC()
+	// Every request comes here and most find nothing to write: a plain read first keeps them
+	// from taking the write lock.
+	if _, fresh, err := endpointSeen(ctx, d.sql, userID, endpoint, now); err != nil {
+		return "", fmt.Errorf("touch endpoint %s: %w", endpoint, err)
+	} else if fresh {
+		return "", nil
+	}
 	err = d.inTx(ctx, func(tx *sql.Tx) error {
-		var seen string
-		err := tx.QueryRowContext(ctx, `SELECT last_seen FROM endpoints WHERE user_id=? AND name=?`, userID, endpoint).Scan(&seen)
-		switch {
-		case err == nil:
-			if t, perr := time.Parse(time.RFC3339, seen); perr == nil && now.Sub(t) < lastSeenResolution {
-				return nil
-			}
+		known, fresh, err := endpointSeen(ctx, tx, userID, endpoint, now)
+		if err != nil || fresh {
+			return err
+		}
+		if known {
 			_, err = tx.ExecContext(ctx, `UPDATE endpoints SET last_seen=? WHERE user_id=? AND name=?`,
 				now.Format(time.RFC3339), userID, endpoint)
-			return err
-		case !errors.Is(err, sql.ErrNoRows):
 			return err
 		}
 		var n int
@@ -61,6 +64,21 @@ func (d *DB) TouchEndpoint(ctx context.Context, userID int64, endpoint string) (
 		return "", fmt.Errorf("touch endpoint %s: %w", endpoint, err)
 	}
 	return evicted, nil
+}
+
+// endpointSeen reports whether the user has the endpoint and whether its last_seen is recent
+// enough at now to leave as it is.
+func endpointSeen(ctx context.Context, q queryer, userID int64, endpoint string, now time.Time) (known, fresh bool, err error) {
+	var seen string
+	err = q.QueryRowContext(ctx, `SELECT last_seen FROM endpoints WHERE user_id=? AND name=?`, userID, endpoint).Scan(&seen)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, err
+	}
+	t, err := time.Parse(time.RFC3339, seen)
+	return true, err == nil && now.Sub(t) < lastSeenResolution, nil // an unreadable time is rewritten
 }
 
 // evictOldestEndpoint removes the user's endpoint seen least recently and returns its name.
