@@ -150,12 +150,29 @@ var migrations = []string{
 		note           TEXT NOT NULL DEFAULT '',
 		took_over_from TEXT NOT NULL DEFAULT ''
 	);`,
+	// Deleting a letter looks up its replies and send keys, and the listing of every folder walks
+	// the user's deliveries in order; without these it scanned the tables and sorted.
+	`CREATE INDEX messages_in_reply_to ON messages(in_reply_to);
+	CREATE INDEX send_keys_message ON send_keys(message_id);
+	CREATE INDEX deliveries_user_message ON deliveries(user_id, message_id);`,
 }
 
-// inTx runs fn in a transaction and commits it when fn succeeds.
+// inTx runs fn in a transaction that holds the write lock from its start (see _txlock in Open)
+// and commits it when fn succeeds.
 // Inside fn use only tx: the pool has one connection, so d.sql would wait forever.
 func (d *DB) inTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
-	tx, err := d.sql.BeginTx(ctx, nil)
+	return d.runTx(ctx, nil, fn)
+}
+
+// inReadTx is inTx for a fn that only reads: it sees one snapshot of the database and neither
+// takes the write lock nor waits for it. The driver begins a ReadOnly transaction as a plain
+// deferred one and does not stop fn from writing, so keeping writes out is up to the caller.
+func (d *DB) inReadTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
+	return d.runTx(ctx, &sql.TxOptions{ReadOnly: true}, fn)
+}
+
+func (d *DB) runTx(ctx context.Context, opts *sql.TxOptions, fn func(tx *sql.Tx) error) error {
+	tx, err := d.sql.BeginTx(ctx, opts)
 	if err != nil {
 		return fmt.Errorf("begin: %w", err)
 	}
@@ -190,6 +207,10 @@ func Open(path string, opts ...Option) (*DB, error) {
 	q.Add("_pragma", "busy_timeout(5000)")
 	q.Add("_pragma", "journal_mode(WAL)")
 	q.Add("_pragma", "foreign_keys(ON)")
+	// A transaction takes the write lock when it begins. One that read first and then wrote would
+	// get SQLITE_BUSY at once, without busy_timeout, when another process is writing or has written
+	// since the read. Transactions that only read go through inReadTx and take no write lock.
+	q.Set("_txlock", "immediate")
 	conn, err := sql.Open("sqlite", "file:"+path+"?"+q.Encode())
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)

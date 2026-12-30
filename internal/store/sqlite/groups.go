@@ -151,7 +151,7 @@ func (d *DB) Groups(ctx context.Context) ([]store.Group, error) { return d.loadG
 // links are read in one transaction, so they come from one snapshot of the database.
 func (d *DB) loadGroups(ctx context.Context, only string) ([]store.Group, error) {
 	var out []store.Group
-	err := d.inTx(ctx, func(tx *sql.Tx) error {
+	err := d.inReadTx(ctx, func(tx *sql.Tx) error {
 		var err error
 		out, err = readGroups(ctx, tx, only)
 		return err
