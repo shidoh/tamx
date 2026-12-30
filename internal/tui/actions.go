@@ -27,6 +27,7 @@ const (
 	promptArchive                    // a group letter cannot be deleted: archive it? y/N
 	promptClose                      // close the thread: the note, which may stay empty
 	promptReopen                     // open the closed thread again? y/N
+	promptSearch                     // the words to search every folder for
 )
 
 // maxCloseNoteRunes caps the note typed when closing a thread, as the server does.
@@ -47,8 +48,8 @@ type letterRef struct {
 type prompt struct {
 	kind   promptKind
 	target letterRef
-	// input is the folder (promptMove) or the note (promptClose) typed so far; err is why a
-	// folder was refused.
+	// input is the folder (promptMove), the note (promptClose) or the words (promptSearch) typed
+	// so far; err is why a folder or the words were refused.
 	input, err string
 }
 
@@ -153,6 +154,8 @@ func (a app) promptKey(msg tea.KeyPressMsg) (app, tea.Cmd) {
 		return a.closeNoteKey(p, msg)
 	case promptReopen:
 		return a.reopenKey(p.target, k)
+	case promptSearch:
+		return a.searchKey(p, msg)
 	}
 	return a.muteKey(p.target, k)
 }
@@ -313,6 +316,11 @@ func (a app) onAction(msg actionMsg) (app, tea.Cmd) {
 			a.focus = focusList
 		}
 	}
+	if msg.gone && a.search != nil && a.search.open != nil && a.search.open.msg.ID == msg.id {
+		sv := *a.search
+		sv.open = nil
+		a.search = &sv
+	}
 	if msg.threadAction && a.open != nil && (a.open.msg.ID == msg.id || (msg.thread != 0 && a.open.msg.ThreadID == msg.thread)) {
 		a, cmd := a.reload()
 		return a, tea.Batch(cmd, a.refreshOpen())
@@ -377,6 +385,9 @@ func (a app) promptLine() string {
 		return "Close the thread, note (optional): " + safetext.Line(p.input, maxCloseNoteRunes) + "▏  (enter closes, esc cancels)"
 	case promptReopen:
 		return "Reopen the thread? y/N"
+	case promptSearch:
+		w, _ := a.size()
+		return searchPromptLine(*p, w)
 	case promptMove:
 		line := "Move to folder: " + safetext.Line(p.input, maxFieldRunes) + "▏"
 		if p.err != "" {

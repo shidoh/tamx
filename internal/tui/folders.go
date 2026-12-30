@@ -102,6 +102,10 @@ func folderLabel(f string) string {
 		return feedLabel
 	case threadsView:
 		return threadsLabel
+	case threadFolder:
+		return threadLabel
+	case searchFolder:
+		return searchLabel
 	}
 	return safeLine(f)
 }
@@ -142,7 +146,8 @@ func (a app) enterFolder(f string) (app, tea.Cmd) {
 	if f == a.folder {
 		return a, nil
 	}
-	a.folder, a.threadView, a.threads = f, nil, nil
+	a.folder, a.threadView, a.threads, a.search = f, nil, nil, nil
+	a.viewSeq++
 	a.list, a.cursor, a.returnTo = api.MessageList{}, 0, 0
 	a.open, a.opening = nil, 0
 	a.loaded, a.maxID, a.fresh = false, 0, nil

@@ -19,10 +19,13 @@ var russianKeys = map[rune]rune{
 // keyOf is a key as the command keys name it. A letter of another layout becomes the US key in
 // the same place: the one the terminal reports (BaseCode, with the kitty keyboard protocol),
 // else the Russian layout's. Shift keeps the letter upper case; other modifiers, named keys and
-// letters with no US place are left as they are. Typed text (folder names, letters) is read from
+// letters with no US place are left as they are. The / key types a full stop in the Russian layout. Typed text (folder names, letters) is read from
 // the key's Text, not from here, so it stays as written.
 func keyOf(msg tea.KeyPressMsg) string {
 	k := msg.String()
+	if k == "." && (msg.BaseCode == 0 || msg.BaseCode == '/') {
+		return "/" // the / key of the Russian layout; no command is on the full stop
+	}
 	r, size := utf8.DecodeRuneInString(msg.Text)
 	if size == 0 || size != len(msg.Text) || r < utf8.RuneSelf || msg.Mod&^tea.ModShift != 0 {
 		return k

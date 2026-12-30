@@ -21,17 +21,23 @@ const (
 
 var newLetterStyle = lipgloss.NewStyle().Bold(true)
 
-// listPane renders rows lines of the letter list, each w cells wide.
+// listPane renders rows lines of the letter list, each w cells wide, under its title if it has one
+// and there is room for both.
 func (a app) listPane(rows, w int) []string {
+	if title := a.listTitle(w); title != "" && rows > 1 {
+		return append([]string{title}, a.listRows(rows-1, w)...)
+	}
+	return a.listRows(rows, w)
+}
+
+// listRows renders rows lines of the letters, each w cells wide.
+func (a app) listRows(rows, w int) []string {
 	letters := a.list.Messages
 	if a.folder == threadsView && a.loaded && len(letters) > 0 {
 		return a.threadsPane(rows, w)
 	}
-	switch {
-	case !a.loaded:
-		return padRows([]string{fit("loading…", w)}, rows, w)[:rows]
-	case len(letters) == 0:
-		return padRows([]string{fit("(no letters)", w)}, rows, w)[:rows]
+	if !a.loaded || len(letters) == 0 {
+		return padRows([]string{fit(a.emptyList(), w)}, rows, w)[:rows]
 	}
 	if a.threadView != nil {
 		return a.threadPane(rows, w)
@@ -40,7 +46,7 @@ func (a app) listPane(rows, w int) []string {
 }
 
 // folderRows renders rows lines of a folder or the Feed, each w cells wide, as tamx inbox prints
-// them on a terminal: number, time, the folder in the Feed, who wrote to whom, subject, files and
+// them on a terminal: number, time, the folder in the Feed and a search, who wrote to whom, subject, files and
 // the thread's state. The cursor row is highlighted while the list has focus and keeps its mark
 // otherwise; letters that came in while the folder was open are bold.
 func (a app) folderRows(rows, w int) []string {
@@ -62,7 +68,7 @@ func (a app) folderRows(rows, w int) []string {
 	for i := top; i < len(letters) && len(out) < rows; i++ {
 		h := letters[i]
 		folder := ""
-		if a.folder == feedView {
+		if a.folder == feedView || a.folder == searchFolder {
 			folder = fit(folderLabel(h.Folder), min(folderColumnWidth, inner/6))
 		}
 		row := fit(cursorMark(i == a.cursor)+human.InboxRow(h, refs[i], folder, dirWidth, sh, now, inner, st), w)
