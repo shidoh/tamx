@@ -123,8 +123,7 @@ func TestMailHintIsNotOnListingsAndErrors(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 
-	_, hint, _ := callHinted(t, me, "directory", nil)
-	require.Equal(t, oneNewLetter, hint, "an error result does not use the hint up")
+	require.Equal(t, oneNewLetter, nextHint(t, me), "an error result does not use the hint up")
 
 	e.sendToMe(t, "two")
 	for range 10 {
@@ -264,6 +263,8 @@ func TestMailHintIgnoresLettersToAnotherEndpointAndFolder(t *testing.T) {
 	e.sendToMe(t, "digest")
 
 	noHint(t, me, "neither letter is in this endpoint's Inbox")
+	e.sendToMe(t, "for this endpoint")
+	require.Equal(t, oneNewLetter, nextHint(t, me))
 }
 
 func TestMailHintOffWithoutTheOption(t *testing.T) {
@@ -293,7 +294,7 @@ func TestMailHintChecksOnceAMinute(t *testing.T) {
 		return false
 	}), mcpserver.WithMailHint())
 	noHint(t, me, "no letters")
-	require.EqualValues(t, 1, checks.Load())
+	require.Eventually(t, func() bool { return checks.Load() == 1 }, 2*time.Second, 10*time.Millisecond)
 	e.sendToMe(t, "one")
 	noHint(t, me, "not checked again yet")
 	require.EqualValues(t, 1, checks.Load())
@@ -380,6 +381,48 @@ func TestMailHintCarriesNoTextOfLetters(t *testing.T) {
 
 	require.Equal(t, "[tamx] 2 new letters since you last looked: inbox unread=true.", nextHint(t, me))
 	noHint(t, me, "announced already")
+}
+
+// open=true hides letters of closed threads, so a newer letter it shows says nothing of them.
+func TestMailHintAnnouncesWhatAnOpenListingHides(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	me := e.hintedVia(t, e.url, everyCall)
+	_, _, _ = callHinted(t, me, "inbox", nil)
+	closed := e.sendToMe(t, "settled")
+	text, isErr := call(t, e.session(t, "jack"), "close", map[string]any{"id": closed})
+	require.False(t, isErr, text)
+	e.sendToMe(t, "still open")
+
+	text, _, _ = callHinted(t, me, "inbox", map[string]any{"open": true})
+
+	require.Contains(t, text, "still open")
+	require.NotContains(t, text, "settled")
+	require.Equal(t, oneNewLetter, nextHint(t, me))
+}
+
+func TestMailHintSaysMoreThoughOneWasRead(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	jack := e.session(t, "jack")
+	last := ""
+	for i := range 103 {
+		text, isErr := call(t, jack, "send", map[string]any{"to": []string{"me"}, "subject": fmt.Sprint(i), "body": "b"})
+		require.False(t, isErr, text)
+		last = sendID(t, text)
+	}
+	// the letter is shown but stays unread, so a check still finds it among the newest
+	me := e.hintedVia(t, faultyURL(t, e.url, func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Method != http.MethodPost {
+			return false
+		}
+		http.Error(w, "boom", http.StatusBadGateway)
+		return true
+	}), everyCall)
+	_, _, isErr := callHinted(t, me, "thread", map[string]any{"id": last})
+	require.False(t, isErr)
+
+	require.Equal(t, "[tamx] 99+ new letters since you last looked: inbox unread=true.", nextHint(t, me))
 }
 
 func TestMailHintCapsTheCount(t *testing.T) {

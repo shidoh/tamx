@@ -87,9 +87,9 @@ func addTools(s *mcp.Server, t *tools, o options) {
 		addRulesTool(s, t)
 	}
 	mcp.AddTool(s, &mcp.Tool{Name: "directory", Annotations: readsOnly(ownMailbox), Description: "List users (with their endpoints) and groups you can write to, for every account unless account is given."}, t.directory)
-	mcp.AddTool(s, &mcp.Tool{Name: "close", Annotations: changes(otherPeople, true), Description: "Close the thread of a letter (team#id) for everyone in it: the matter is settled, so their agents leave it alone. Close a thread when its question is answered or its work is done; a new letter in it opens it again."}, t.closeThread)
+	mcp.AddTool(s, &mcp.Tool{Name: "close", Annotations: changes(otherPeople, false), Description: "Close the thread of a letter (team#id) for everyone in it: the matter is settled, so their agents leave it alone. Close a thread when its question is answered or its work is done; a new letter in it opens it again."}, t.closeThread)
 	mcp.AddTool(s, &mcp.Tool{Name: "reopen", Annotations: changes(otherPeople, true), Description: "Open a closed thread (team#id of any of its letters) again."}, t.reopenThread)
-	mcp.AddTool(s, &mcp.Tool{Name: "take", Annotations: changes(otherPeople, true), Description: "Take the thread of a letter (team#id): tell everyone in it you are working on it. Before you start work on a request sent to a group, take its thread; if take is refused, someone else is on it: do not start, tell your user. force=true takes it over from its holder: only when your user says they are not on it. Drop it when you stop; closing the thread releases it too."}, t.takeThread)
+	mcp.AddTool(s, &mcp.Tool{Name: "take", Annotations: changes(otherPeople, false), Description: "Take the thread of a letter (team#id): tell everyone in it you are working on it. Before you start work on a request sent to a group, take its thread; if take is refused, someone else is on it: do not start, tell your user. force=true takes it over from its holder: only when your user says they are not on it. Drop it when you stop; closing the thread releases it too."}, t.takeThread)
 	mcp.AddTool(s, &mcp.Tool{Name: "drop", Annotations: changes(otherPeople, true), Description: "Release a thread you took (team#id of any of its letters), so someone else can take it."}, t.dropThread)
 }
 

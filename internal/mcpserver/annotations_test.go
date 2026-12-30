@@ -49,10 +49,11 @@ func TestToolAnnotations(t *testing.T) {
 		"send":  {openWorld: true},
 		"reply": {openWorld: true},
 		// everyone in the thread sees these
-		"close":  {idempotent: true, openWorld: true},
 		"reopen": {idempotent: true, openWorld: true},
-		"take":   {idempotent: true, openWorld: true},
 		"drop":   {idempotent: true, openWorld: true},
+		// and these: a second call writes who did it and when anew
+		"close": {openWorld: true},
+		"take":  {openWorld: true},
 		// the user's own mailbox
 		"move":   {idempotent: true},
 		"delete": {destructive: true, idempotent: true},

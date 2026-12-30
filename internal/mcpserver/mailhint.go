@@ -123,7 +123,7 @@ func (s mailState) after(upTo int64) mailState {
 // listed notes a listing of inbox with the options opts. One of the whole Inbox covers every letter
 // up to the newest it shows; a narrower one covers only what it shows, since it hides others.
 func (h *mailHint) listed(opts client.ListOptions, asked []accounts.Entry, hs []accounts.Header) {
-	whole := !opts.Awaiting && !opts.Owed && opts.Search == "" && wholeInbox(opts.Folder, opts.From)
+	whole := !opts.Awaiting && !opts.Owed && !opts.Open && opts.Search == "" && wholeInbox(opts.Folder, opts.From)
 	for _, e := range asked {
 		var ids []int64
 		for _, l := range hs {
@@ -185,7 +185,7 @@ func (h *mailHint) take() string {
 			continue
 		}
 		mark := ""
-		if s.more && len(news) == len(s.found) { // all it looked at are new, so older ones may be too
+		if s.more && slices.Min(s.found) > s.upTo { // the older ones it did not look at may be new too
 			mark, plus = "+", "+"
 		}
 		total += len(news)
