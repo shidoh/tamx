@@ -70,7 +70,7 @@ func addTools(s *mcp.Server, t *tools, o options) {
 	sendDesc, replyDesc, readDesc := fileDescriptions(o.noAttachments)
 	mcp.AddTool(s, &mcp.Tool{Name: "send", Description: sendDesc}, t.send)
 	mcp.AddTool(s, &mcp.Tool{Name: "reply", Description: replyDesc}, t.reply)
-	mcp.AddTool(s, &mcp.Tool{Name: "inbox", Description: "List letter headers from other people (folder Inbox by default), from all your accounts unless account is given. Letters sent to another of your endpoints are hidden unless all=true. awaiting=true lists requests your user sent that nobody has answered yet, whatever the folder; it does not show what others ask of your user."}, t.inbox)
+	mcp.AddTool(s, &mcp.Tool{Name: "inbox", Description: "List letter headers from other people (folder Inbox by default), from all your accounts unless account is given. Letters sent to another of your endpoints are hidden unless all=true. awaiting=true lists requests your user sent that nobody has answered yet, whatever the folder. owed=true lists requests other people sent your user that nobody has answered yet, in every folder but Muted, read or not: what your user still owes an answer to. In a group, one member's answer clears a request for all."}, t.inbox)
 	mcp.AddTool(s, &mcp.Tool{Name: "read", Description: readDesc}, t.read)
 	mcp.AddTool(s, &mcp.Tool{Name: "thread", Description: threadDesc}, t.thread)
 	mcp.AddTool(s, &mcp.Tool{Name: "watch", Description: watchDesc}, t.watch)
@@ -195,13 +195,21 @@ type sendIn struct {
 	Account string   `json:"account,omitempty" jsonschema:"account to send through; empty means by the recipients' team, else the default account"`
 }
 
-func (t *tools) send(ctx context.Context, _ *mcp.CallToolRequest, in sendIn) (*mcp.CallToolResult, any, error) {
-	kind := in.Kind
-	if kind == "" {
-		kind = kindInfo
+// letterKind is the kind to send a letter with: info when none is given.
+func letterKind(kind string) (string, error) {
+	switch kind {
+	case "":
+		return kindInfo, nil
+	case kindRequest, kindInfo:
+		return kind, nil
 	}
-	if kind != kindRequest && kind != kindInfo {
-		return fail("kind must be %q or %q", kindRequest, kindInfo), nil, nil
+	return "", fmt.Errorf("kind must be %q or %q", kindRequest, kindInfo)
+}
+
+func (t *tools) send(ctx context.Context, _ *mcp.CallToolRequest, in sendIn) (*mcp.CallToolResult, any, error) {
+	kind, err := letterKind(in.Kind)
+	if err != nil {
+		return fail("%v", err), nil, nil
 	}
 	if err := accounts.CheckRecipientTeams(in.To); err != nil {
 		return fail("%v", err), nil, nil
@@ -233,11 +241,16 @@ func (t *tools) send(ctx context.Context, _ *mcp.CallToolRequest, in sendIn) (*m
 type replyIn struct {
 	ID    string   `json:"id" jsonschema:"number of the letter to answer, team#id as shown by inbox"`
 	Body  string   `json:"body" jsonschema:"reply text"`
+	Kind  string   `json:"kind,omitempty" jsonschema:"request (you ask something back and expect an answer) or info (default)"`
 	All   *bool    `json:"all,omitempty" jsonschema:"answer everyone on the letter (default true)"`
 	Files []string `json:"files,omitempty" jsonschema:"file paths inside the current repository or allowed folders"`
 }
 
 func (t *tools) reply(ctx context.Context, _ *mcp.CallToolRequest, in replyIn) (*mcp.CallToolResult, any, error) {
+	kind, err := letterKind(in.Kind)
+	if err != nil {
+		return fail("%v", err), nil, nil
+	}
 	if len(in.Files) > 0 && t.noAttachments {
 		return fail(attachmentsOffRefusal), nil, nil
 	}
@@ -262,7 +275,7 @@ func (t *tools) reply(ctx context.Context, _ *mcp.CallToolRequest, in replyIn) (
 	subject := ReplySubject(orig.Subject)
 	replyAll := in.All == nil || *in.All
 	ref, err := c.SendRetry(ctx, apiTimeout, api.SendRequest{
-		Subject: subject, Body: in.Body, Kind: kindInfo, Client: t.clientTag,
+		Subject: subject, Body: in.Body, Kind: kind, Client: t.clientTag,
 		Attachments: atts, InReplyTo: &id, ReplyAll: replyAll,
 	})
 	if err != nil {
@@ -341,6 +354,7 @@ type inboxIn struct {
 	Unread   bool   `json:"unread,omitempty" jsonschema:"only unread letters"`
 	From     string `json:"from,omitempty" jsonschema:"only letters from this sender"`
 	Awaiting bool   `json:"awaiting,omitempty" jsonschema:"list instead the requests your user sent that nobody has answered yet; not requests from others"`
+	Owed     bool   `json:"owed,omitempty" jsonschema:"list instead the requests other people sent your user that nobody has answered yet, in every folder but Muted; not together with awaiting"`
 	All      bool   `json:"all,omitempty" jsonschema:"also show letters sent to your other endpoints"`
 	Limit    int    `json:"limit,omitempty" jsonschema:"maximum letters to show (default 20)"`
 	Account  string `json:"account,omitempty" jsonschema:"list only this account; empty means all accounts, newest first"`
@@ -349,6 +363,9 @@ type inboxIn struct {
 }
 
 func (t *tools) inbox(ctx context.Context, _ *mcp.CallToolRequest, in inboxIn) (*mcp.CallToolResult, any, error) {
+	if in.Owed && in.Awaiting {
+		return fail("use either owed or awaiting, not both: owed lists requests to your user, awaiting those your user sent"), nil, nil
+	}
 	t.fillTeams(ctx)
 	ctx, cancel := context.WithTimeout(ctx, apiTimeout)
 	defer cancel()
@@ -364,8 +381,11 @@ func (t *tools) inbox(ctx context.Context, _ *mcp.CallToolRequest, in inboxIn) (
 		folder = model.FolderInbox
 	}
 	sum := Summary{Folder: folder}
-	if in.Awaiting {
+	switch {
+	case in.Awaiting:
 		sum = Summary{Folder: awaitingLabel, Warning: awaitingWarning, Now: time.Now()}
+	case in.Owed:
+		sum = Summary{Folder: owedLabel, Warning: owedWarning, Now: time.Now()}
 	}
 	if in.Search != "" {
 		sum.Folder = SearchLabel(in.Search, sum.Folder)
@@ -374,7 +394,7 @@ func (t *tools) inbox(ctx context.Context, _ *mcp.CallToolRequest, in inboxIn) (
 	if limit <= 0 {
 		limit = defaultLimit
 	}
-	opts := client.ListOptions{Folder: folder, Unread: in.Unread, Awaiting: in.Awaiting, From: in.From, Limit: limit, All: in.All, Search: in.Search, Open: in.Open}
+	opts := client.ListOptions{Folder: folder, Unread: in.Unread, Awaiting: in.Awaiting, Owed: in.Owed, From: in.From, Limit: limit, All: in.All, Search: in.Search, Open: in.Open}
 	if in.Account == "" && !t.set.Single() {
 		hs, totals, failed, err := t.set.List(ctx, opts)
 		if err != nil {

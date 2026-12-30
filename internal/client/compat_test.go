@@ -169,3 +169,18 @@ func TestSearchRefusedBeforeSendingToOldServer(t *testing.T) {
 	_, err = c.List(context.Background(), client.ListOptions{Folder: "*"})
 	require.NoError(t, err)
 }
+
+func TestOwedRefusedBeforeSendingToOldServer(t *testing.T) {
+	var query atomic.Value
+	old := threadServer(t, "0.8.1", &query)
+	_, err := old.List(context.Background(), client.ListOptions{Owed: true})
+	var ose *client.OldServerError
+	require.ErrorAs(t, err, &ose)
+	require.ErrorContains(t, err, "(tamx 0.8.1) does not support requests waiting for your answer")
+	require.ErrorContains(t, err, "needs tamx server 0.9.0 or newer")
+	require.Nil(t, query.Load(), "the listing must not reach a server without the view")
+
+	_, err = threadServer(t, "0.9.0", &query).List(context.Background(), client.ListOptions{Owed: true})
+	require.NoError(t, err)
+	require.Equal(t, "view=owed", query.Load())
+}

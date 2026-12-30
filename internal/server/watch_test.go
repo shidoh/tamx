@@ -77,7 +77,7 @@ func TestWatchIgnoresOwnSentLetters(t *testing.T) {
 func TestWatchBadParameters(t *testing.T) {
 	e := newEnv(t)
 	for _, q := range []string{
-		"timeout=soon", "timeout=-1s", "timeout=0&after=-1", "timeout=0&after=x", "timeout=0&view=awaiting",
+		"timeout=soon", "timeout=-1s", "timeout=0&after=-1", "timeout=0&after=x", "timeout=0&view=awaiting", "timeout=0&view=owed",
 		"timeout=0&before=5", "timeout=0&folder=Sent", "timeout=0&limit=x",
 	} {
 		requireError(t, e.do(t, "me", http.MethodGet, watchPath+"?"+q, nil), http.StatusBadRequest, api.CodeBadRequest)
